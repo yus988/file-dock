@@ -35,12 +35,26 @@ public partial class App : Application
 
         // DESIGN 4.10: 既に起動していれば、解釈したパスを渡して終了する
         var targets = ParseTargets(_options.Paths, new FileDock.Shell.KnownLocations().ResolveShellPath);
-        _singleInstance = SingleInstance.TryAcquire();
-        if (_singleInstance is null && SingleInstance.SendToExisting(targets))
+        _singleInstance = SingleInstance.TryAcquire(out var accessDenied);
+        if (_singleInstance is null)
         {
+            // 既存のインスタンスがある。2 つ目を丸ごと起動するとセッション・設定を互いに上書きするので、送れなくても起動しない
+            if (!SingleInstance.SendToExisting(targets))
+            {
+                MessageBox.Show(accessDenied
+                        ? "FileDock は管理者として実行中です。そちらのウィンドウを使うか、終了してから起動してください。"
+                        : "起動中の FileDock が応答しません。しばらくしてからもう一度起動してください。",
+                    "FileDock", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
             Shutdown(0);
             return;
         }
+        // 受信はすぐ始める（起動処理が長くても 2 つ目の起動が待ちきれずに諦めないように）。
+        // 受け取った場所はディスパッチャーに積まれ、この OnStartup が終わってウィンドウができてから処理される
+        _singleInstance.StartListening(received => Dispatcher.InvokeAsync(() =>
+        {
+            if (MainWindow is MainWindow w) w.OpenFromOtherInstance(received);
+        }));
 
         try
         {
@@ -73,11 +87,6 @@ public partial class App : Application
             window.Tabs.OpenFolderTab(start);
         }
         window.Show();
-
-        _singleInstance?.StartListening(received => Dispatcher.InvokeAsync(() =>
-        {
-            if (MainWindow is MainWindow w) w.OpenFromOtherInstance(received);
-        }));
     }
 
     /// <summary>コマンドラインのパスを PathInput で解釈する（解釈できないものは捨てる）。</summary>
@@ -122,8 +131,15 @@ public partial class App : Application
             e.Handled = true;
             return;
         }
-        // 致命的でない UI の例外は落とさずに知らせる
         e.Handled = true;
+        if (MainWindow is not { IsLoaded: true })
+        {
+            // 起動処理中の失敗: ウィンドウが無いまま（OnMainWindowClose で終わらない）プロセスを残さない
+            MessageBox.Show($"起動できませんでした。\n\n{e.Exception.Message}", "FileDock", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+        // 致命的でない UI の例外は落とさずに知らせる
         MessageBox.Show($"問題が発生しました。操作を続けられますが、結果を確認してください。\n\n{e.Exception.Message}",
             "FileDock", MessageBoxButton.OK, MessageBoxImage.Warning);
     }

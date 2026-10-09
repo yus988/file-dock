@@ -184,7 +184,26 @@ public partial class FolderView : UserControl, IDisposable
         _typeAhead = string.Empty;
         EndAddressEdit();
         AddressBorder.BorderBrush = (Brush)FindResource("ChromeBorderBrush");
+
+        // 別の場所へ移ったら絞り込み（文字列・タグ）を外す。同じ場所の読み直し（F5 など）では保つ
+        var location = (object?)ViewModel.CurrentPath ?? ViewModel.Source;
+        var moved = _lastLocation is not null && !SameLocation(_lastLocation, location);
+        _lastLocation = location;
+        if (moved && (ViewModel.FilterText.Length > 0 || ViewModel.TagFilter.Count > 0))
+        {
+            SetFilterText(string.Empty);
+            SetTagFilter([]);
+        }
     }
+
+    private object? _lastLocation;
+
+    private static bool SameLocation(object a, object? b) => (a, b) switch
+    {
+        (string p, string q) => PathUtil.PathEquals(p, q),
+        (TagItemSource s, TagItemSource t) => s.TagId == t.TagId,
+        _ => ReferenceEquals(a, b),
+    };
 
     private void UpdateNavigationButtons()
     {
@@ -614,8 +633,12 @@ public partial class FolderView : UserControl, IDisposable
         if (item.IsDirectory) return item.FullPath;
         if (string.Equals(Path.GetExtension(item.Name), ".lnk", StringComparison.OrdinalIgnoreCase))
         {
-            var target = _services.Launcher.TryResolveShortcut(item.FullPath);
-            if (target is not null && Directory.Exists(target)) return target;
+            var target = _services.Launcher.TryResolveShortcut(item.FullPath, out var isDirectory);
+            if (target is null) return null;
+            // ネットワーク上の参照先は、止まっているサーバーで UI を固めないよう、リンクに記録された属性で決める
+            // （無くなっていれば、開いたタブの読み込みエラーとして知らせる）
+            if (PathUtil.IsNetworkPath(target)) return isDirectory == true ? target : null;
+            if (Directory.Exists(target)) return target;
         }
         return null;
     }

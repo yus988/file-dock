@@ -134,6 +134,20 @@ public partial class FolderView
             tagItems.Add(new ShellMenuItem("タグをすべて外す", () => ClearTags(live), IsEnabled: live.Any(i => i.TagIds.Count > 0)));
             list.Add(new ShellMenuItem("タグ", Children: tagItems));
         }
+        else if (items.Any(i => i.TagIds.Count > 0))
+        {
+            // 見つからない項目: タグを付けることはせず、外すことだけできる（全体の整理を使わずに 1 件ずつ片付けられるように）
+            var tagItems = new List<ShellMenuItem>();
+            foreach (var tag in _services.Tags.Tags)
+            {
+                var t = tag;
+                if (!items.All(i => i.HasTag(t.Id))) continue;
+                tagItems.Add(new ShellMenuItem(EscapeMenuText(t.Name), () => ToggleTag(items, t), IsChecked: true, DotColor: t.MediaColor));
+            }
+            if (tagItems.Count > 0) tagItems.Add(ShellMenuItem.Separator);
+            tagItems.Add(new ShellMenuItem("タグをすべて外す", () => ClearTags(items)));
+            list.Add(new ShellMenuItem("タグ", Children: tagItems));
+        }
 
         var folders = live.Select(ResolveFolderTarget).OfType<string>().ToList();
         if (folders.Count > 0 && folders.Count == live.Count)
@@ -163,6 +177,8 @@ public partial class FolderView
     [
         new("新しいフォルダー", CreateNewFolder),
         new("新しいテキスト ドキュメント", CreateNewTextFile),
+        // 背景のシェルメニュー（CreateViewObject）には「貼り付け」が無いので独自に出す
+        new("貼り付け", () => PasteFiles(folder), IsEnabled: _services.Clipboard.ContainsShellPasteData()),
         new("パスをコピー", Children: BuildPathCopyItems([folder])),
         new("ターミナルで開く", () => _services.Launcher.OpenTerminal(folder)),
         new("このフォルダーをお気に入りに追加", () => Favorites.Add(_services, folder, this)),
@@ -203,6 +219,8 @@ public partial class FolderView
                 Dispatcher.InvokeAsync(() => DeletePaths(paths, permanent), DispatcherPriority.Background);
                 return true;
             case "paste":
+                // CF_HDROP のときだけアプリで貼り付ける。それ以外（Outlook の添付、MTP の写真など）はシェルに任せる
+                if (!_services.Clipboard.ContainsFiles()) return false;
                 var target = items.Count == 1 && items[0].IsDirectory ? items[0].FullPath : ViewModel.CurrentPath;
                 if (target is null) return false;
                 Dispatcher.InvokeAsync(() => PasteFiles(target), DispatcherPriority.Background);
@@ -217,6 +235,7 @@ public partial class FolderView
         switch (verb.ToLowerInvariant())
         {
             case "paste":
+                if (!_services.Clipboard.ContainsFiles()) return false;
                 Dispatcher.InvokeAsync(() => PasteFiles(folder), DispatcherPriority.Background);
                 return true;
             case "refresh":

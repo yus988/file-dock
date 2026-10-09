@@ -66,6 +66,9 @@ public interface IShellContextMenu
     /// <summary>フォルダの背景（何も無い所）のメニュー。「新規作成」「貼り付け」「プロパティ」など。onVerb は ShowForItems と同じ。</summary>
     void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
         IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null);
+
+    /// <summary>path の項目メニューにある正規動詞（例: フォルダの "paste"）をメニューを出さずに実行する。その動詞が無ければ false。</summary>
+    bool InvokeVerb(Window owner, string path, string verb);
 }
 
 public enum FileOperationKind { Copy, Move, Rename, Delete, Create }
@@ -81,17 +84,19 @@ public sealed record FileOperationResult(
 
 /// <summary>
 /// IFileOperation によるファイル操作。エクスプローラーと同じ進捗・衝突ダイアログ、元に戻す記録（FOFX_ADDUNDORECORD / FOF_ALLOWUNDO）付き。
-/// UI（STA）スレッドから呼ぶ。Mappings は IFileOperationProgressSink の Post* コールバックから作る。
+/// UI（STA）スレッドから呼ぶ（owner の HWND をそこで読む）。実際の操作は専用の STA スレッドで行い、UI を止めない。
+/// Mappings は IFileOperationProgressSink の Post* コールバックから作る。
+/// 見つからない元の項目は飛ばして残りを処理し、飛ばしたものは ErrorMessage で知らせる（Succeeded=true でも入りうる）。
 /// </summary>
 public interface IFileOperations
 {
     /// <summary>コピー先がコピー元と同じフォルダなら自動で「- コピー」名にする（FOF_RENAMEONCOLLISION）。</summary>
-    FileOperationResult Copy(Window owner, IReadOnlyList<string> sources, string destinationFolder);
-    FileOperationResult Move(Window owner, IReadOnlyList<string> sources, string destinationFolder);
+    Task<FileOperationResult> CopyAsync(Window owner, IReadOnlyList<string> sources, string destinationFolder);
+    Task<FileOperationResult> MoveAsync(Window owner, IReadOnlyList<string> sources, string destinationFolder);
 
     /// <summary>permanent=false はごみ箱へ。</summary>
-    FileOperationResult Delete(Window owner, IReadOnlyList<string> paths, bool permanent);
-    FileOperationResult Rename(Window owner, string path, string newName);
+    Task<FileOperationResult> DeleteAsync(Window owner, IReadOnlyList<string> paths, bool permanent);
+    Task<FileOperationResult> RenameAsync(Window owner, string path, string newName);
 
     /// <summary>重複しない名前（"新しいフォルダー (2)"）で作成し、そのフルパスを返す。</summary>
     string CreateFolder(string parentFolder, string baseName = "新しいフォルダー");
@@ -116,6 +121,12 @@ public interface IClipboardService
     /// <summary>ファイル一覧が無ければ null。</summary>
     ClipboardFiles? GetFiles();
     bool ContainsFiles();
+
+    /// <summary>切り取りの貼り付け後に呼ぶ。クリップボードにまだ pasted と同じ内容が入っているときだけ空にする（他アプリの新しい内容は消さない）。</summary>
+    bool ClearIfCurrent(ClipboardFiles pasted);
+
+    /// <summary>シェルが貼り付けられる内容（CF_HDROP、FileGroupDescriptorW、Shell IDList Array）があるか。</summary>
+    bool ContainsShellPasteData();
 }
 
 public interface IShellLauncher
@@ -133,6 +144,12 @@ public interface IShellLauncher
 
     /// <summary>.lnk の参照先。解決できなければ null。フォルダへのショートカットをアプリ内で開くために使う。</summary>
     string? TryResolveShortcut(string lnkPath);
+
+    /// <summary>
+    /// TryResolveShortcut と同じ。targetIsDirectory はリンクに記録された参照先の属性（ディスクを見ない。記録が無ければ null）。
+    /// 参照先がネットワーク上のとき、届かないサーバーで止まらずにフォルダかどうかを決めるために使う。
+    /// </summary>
+    string? TryResolveShortcut(string lnkPath, out bool? targetIsDirectory);
 }
 
 public enum LocationKind { KnownFolder, Drive, Cloud }

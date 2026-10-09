@@ -31,6 +31,25 @@ public sealed class ShellContextMenu : IShellContextMenu
         Show(session, hwnd, screenPoint, onVerb);
     }
 
+    public bool InvokeVerb(Window owner, string path, string verb)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        using var session = MenuSession.CreateForItems(hwnd, [path], null, false);
+        if (session.HMenu == IntPtr.Zero || session.ContextMenu == null) return false;
+        int count = NativeMethods.GetMenuItemCount(session.HMenu);
+        for (int i = 0; i < count; i++)
+        {
+            uint id = NativeMethods.GetMenuItemID(session.HMenu, i);
+            if (id == uint.MaxValue || id < ShellIdFirst || id > ShellIdLast) continue; // 区切り・サブメニュー
+            uint offset = id - ShellIdFirst;
+            if (!string.Equals(session.GetVerb(offset), verb, StringComparison.OrdinalIgnoreCase)) continue;
+            NativeMethods.GetCursorPos(out var pt);
+            session.Invoke(offset, hwnd, pt.x, pt.y);
+            return true;
+        }
+        return false;
+    }
+
     private static void Show(MenuSession session, IntPtr hwnd, Point screenPoint, Func<string, bool>? onVerb)
     {
         if (session.HMenu == IntPtr.Zero || NativeMethods.GetMenuItemCount(session.HMenu) <= 0) return;
@@ -78,6 +97,7 @@ public sealed class ShellContextMenu : IShellContextMenu
         private readonly List<IntPtr> _pidls = new();
         private readonly List<IntPtr> _bitmaps = new();
         private object? _menuObject;
+        private uint _dpi;
         private bool _disposed;
 
         public IntPtr HMenu { get; private set; }
@@ -90,6 +110,7 @@ public sealed class ShellContextMenu : IShellContextMenu
         public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
         {
             var s = new MenuSession();
+            s._dpi = hwnd != IntPtr.Zero ? NativeMethods.GetDpiForWindow(hwnd) : 0;
             try
             {
                 s.Directory = SafeParent(paths[0]);
@@ -106,6 +127,7 @@ public sealed class ShellContextMenu : IShellContextMenu
         public static MenuSession CreateForBackground(IntPtr hwnd, string folderPath, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
         {
             var s = new MenuSession();
+            s._dpi = hwnd != IntPtr.Zero ? NativeMethods.GetDpiForWindow(hwnd) : 0;
             try
             {
                 s.Directory = folderPath;
@@ -284,7 +306,7 @@ public sealed class ShellContextMenu : IShellContextMenu
 
                 if (item.DotColor is Color color)
                 {
-                    var bmp = CreateDotBitmap(color);
+                    var bmp = CreateDotBitmap(color, _dpi);
                     if (bmp != IntPtr.Zero)
                     {
                         _bitmaps.Add(bmp);
@@ -309,9 +331,12 @@ public sealed class ShellContextMenu : IShellContextMenu
         }
 
         /// <summary>メニューの小アイコン大の、アンチエイリアスした色の丸（32bpp 乗算済み ARGB の DIB セクション）。</summary>
-        private static IntPtr CreateDotBitmap(Color color)
+        private static IntPtr CreateDotBitmap(Color color, uint dpi)
         {
-            int size = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON);
+            // PerMonitorV2: オーナーウィンドウのモニターの DPI に合わせる（システム DPI ではない）
+            int size = dpi > 0
+                ? NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CXSMICON, dpi)
+                : NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON);
             if (size <= 0) size = 16;
             var bi = BITMAPINFO.Create32(size, size);
             var hbmp = NativeMethods.CreateDIBSection(IntPtr.Zero, ref bi, NativeMethods.DIB_RGB_COLORS, out var bits, IntPtr.Zero, 0);

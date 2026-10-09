@@ -24,6 +24,11 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
     internal static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(150);
     internal static readonly TimeSpan MaxLatency = TimeSpan.FromMilliseconds(500);
     internal static readonly TimeSpan ExistenceCheckInterval = TimeSpan.FromSeconds(2);
+    /// <summary>ポーリングで「無い」が続いたと判断するまでの回数と、その確かめ直しの間隔。</summary>
+    private const int MissesBeforeReport = 2;
+    private static readonly TimeSpan MissRecheckDelay = TimeSpan.FromMilliseconds(500);
+    /// <summary>つながらない間のポーリング間隔の上限（倍々で延ばす）。</summary>
+    private static readonly TimeSpan MaxUnreachableBackoff = TimeSpan.FromSeconds(30);
     private const int MaxPendingChanges = 5000;
 
     private readonly Func<TimeSpan> _pollingInterval;
@@ -43,6 +48,8 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
     private bool _started;
     private volatile bool _disposed;
     private bool _missingReported;
+    private int _consecutiveMisses;
+    private TimeSpan _unreachableBackoff;
     private FolderWatchMode _mode = FolderWatchMode.NotStarted;
 
     /// <param name="folderPath">監視するフォルダ。</param>
@@ -80,7 +87,8 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
             _started = true;
             _debounceTimer = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
 
-            if (_forcePolling || PathUtil.IsNetworkPath(FolderPath) || !TryStartWatcher())
+            // リムーバブルドライブもポーリングにする（FileSystemWatcher はハンドルを開き続け、「安全な取り外し」を妨げる）
+            if (_forcePolling || PathUtil.IsNetworkPath(FolderPath) || IsRemovableDrive(FolderPath) || !TryStartWatcher())
             {
                 StartPolling();
             }
@@ -167,7 +175,8 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
             _watcher.Dispose();
             _watcher = null;
 
-            if (!SafeExists(FolderPath))
+            var presence = Probe(FolderPath);
+            if (presence == FolderPresence.Missing)
             {
                 ReportMissingLocked();
                 return;
@@ -176,7 +185,8 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
             // バッファあふれ等。取りこぼしがあり得るので再列挙を求め、監視をやり直す
             _pendingRescan = true;
             _pending.Clear();
-            if (!TryStartWatcher())
+            // つながらない（ドライブの取り外し等）ときは監視を作り直さず、ポーリングで戻るのを待つ
+            if (presence == FolderPresence.Unreachable || !TryStartWatcher())
             {
                 _existenceTimer?.Dispose();
                 _existenceTimer = null;
@@ -204,31 +214,69 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
     private void Flush()
     {
         FolderChangeBatch? batch;
+        var modeChanged = false;
         lock (_gate)
         {
             if (_disposed || _missingReported) return;
             if (_pending.Count == 0 && !_pendingRescan) return;
 
-            if (!SafeExists(FolderPath))
+            switch (Probe(FolderPath))
             {
-                ReportMissingLocked();
-                return;
+                case FolderPresence.Missing:
+                    ReportMissingLocked();
+                    return;
+                case FolderPresence.Unreachable:
+                    SwitchToPollingLocked();
+                    modeChanged = true;
+                    batch = null;
+                    break;
+                default:
+                    batch = new FolderChangeBatch(FolderPath, _pendingRescan ? [] : _pending, _pendingRescan, false);
+                    _pending = [];
+                    _pendingRescan = false;
+                    _firstPendingUtc = default;
+                    break;
             }
-            batch = new FolderChangeBatch(FolderPath, _pendingRescan ? [] : _pending, _pendingRescan, false);
-            _pending = [];
-            _pendingRescan = false;
-            _firstPendingUtc = default;
         }
-        Raise(batch);
+        if (modeChanged) RaiseModeChanged();
+        if (batch is not null) Raise(batch);
     }
 
     private void CheckExistence()
     {
         lock (_gate)
         {
-            if (_disposed || _missingReported) return;
-            if (!SafeExists(FolderPath)) ReportMissingLocked();
+            if (_disposed || _missingReported || _existenceTimer is null) return;
+            switch (Probe(FolderPath))
+            {
+                case FolderPresence.Missing:
+                    ReportMissingLocked();
+                    return;
+                case FolderPresence.Unreachable:
+                    SwitchToPollingLocked();
+                    break;
+                default:
+                    return;
+            }
         }
+        RaiseModeChanged();
+    }
+
+    // _gate を保持して呼ぶ。つながらなくなった（ドライブの取り外し等）: 監視をやめてポーリングで戻るのを待つ
+    private void SwitchToPollingLocked()
+    {
+        if (_watcher is not null)
+        {
+            _watcher.EnableRaisingEvents = false;
+            _watcher.Dispose();
+            _watcher = null;
+        }
+        _existenceTimer?.Dispose();
+        _existenceTimer = null;
+        _pending = [];
+        _pendingRescan = false;
+        _firstPendingUtc = default;
+        if (_pollTimer is null) StartPolling();
     }
 
     // ---- ポーリング ----
@@ -246,35 +294,70 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
         if (_disposed) return;
 
         (long, long, long)? signature = null;
-        var missing = false;
-        try
+        var presence = Probe(FolderPath);
+        if (presence == FolderPresence.Exists)
         {
-            if (SafeExists(FolderPath)) signature = ComputeSignature(FolderPath);
-            else missing = true;
-        }
-        catch (Exception)
-        {
-            // 一時的な読み取り失敗（ネットワーク切断等）は次回に回す
+            try
+            {
+                signature = ComputeSignature(FolderPath);
+            }
+            catch (Exception)
+            {
+                // 一時的な読み取り失敗は次回に回す
+            }
         }
 
         FolderChangeBatch? batch = null;
+        var modeChanged = false;
         lock (_gate)
         {
             if (_disposed || _missingReported) return;
-            if (missing)
+            if (presence == FolderPresence.Missing)
             {
-                ReportMissingLocked();
+                // 一度だけの「無い」では消えたと決めない（ネットワークの瞬断・スリープ復帰直後など）
+                if (++_consecutiveMisses >= MissesBeforeReport)
+                {
+                    ReportMissingLocked();
+                    return;
+                }
+                _pollTimer?.Change(MissRecheckDelay, Timeout.InfiniteTimeSpan);
                 return;
             }
-            if (signature is { } sig)
+            _consecutiveMisses = 0;
+
+            if (presence == FolderPresence.Unreachable)
             {
-                if (_lastSignature is { } last && last != sig)
-                    batch = new FolderChangeBatch(FolderPath, [], true, false);
-                _lastSignature = sig;
+                // つながらない: 消えたとは扱わず「監視停止」を出し、間隔を延ばしながら確かめ続ける
+                if (_mode != FolderWatchMode.Stopped)
+                {
+                    _mode = FolderWatchMode.Stopped;
+                    modeChanged = true;
+                }
+                var interval = SafeInterval();
+                _unreachableBackoff = _unreachableBackoff < interval ? interval : _unreachableBackoff * 2;
+                if (_unreachableBackoff > MaxUnreachableBackoff) _unreachableBackoff = MaxUnreachableBackoff;
+                _pollTimer?.Change(_unreachableBackoff, Timeout.InfiniteTimeSpan);
             }
-            var interval = SafeInterval();
-            _pollTimer?.Change(interval, Timeout.InfiniteTimeSpan);
+            else
+            {
+                if (_mode == FolderWatchMode.Stopped)
+                {
+                    // つながり直した。切れている間の変更は分からないので読み直させる
+                    _mode = FolderWatchMode.Polling;
+                    modeChanged = true;
+                    batch = new FolderChangeBatch(FolderPath, [], true, false);
+                }
+                _unreachableBackoff = TimeSpan.Zero;
+                if (signature is { } sig)
+                {
+                    if (_lastSignature is { } last && last != sig)
+                        batch = new FolderChangeBatch(FolderPath, [], true, false);
+                    _lastSignature = sig;
+                }
+                _pollTimer?.Change(SafeInterval(), Timeout.InfiniteTimeSpan);
+            }
         }
+        if (modeChanged) RaiseModeChanged();
         if (batch is not null) Raise(batch);
     }
 
@@ -386,11 +469,54 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
         }
     }
 
-    private static bool SafeExists(string path)
+    internal enum FolderPresence { Exists, Missing, Unreachable }
+
+    /// <summary>
+    /// フォルダの有無を「ある / 無い / 届かない」に分ける。Directory.Exists はネットワークの切断でも false を返すため、
+    /// 無いと言えるのは見つからないエラーで、かつボリューム（共有）のルートには届くときだけ。
+    /// </summary>
+    internal static FolderPresence Probe(string path)
     {
         try
         {
-            return Directory.Exists(path);
+            var attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.Directory) != 0 ? FolderPresence.Exists : FolderPresence.Missing;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return RootReachable(path) ? FolderPresence.Missing : FolderPresence.Unreachable;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return FolderPresence.Exists; // あるが属性を読めない
+        }
+        catch (Exception)
+        {
+            // ERROR_BAD_NETPATH・NETNAME_DELETED・SEM_TIMEOUT・NOT_READY など
+            return FolderPresence.Unreachable;
+        }
+    }
+
+    private static bool RootReachable(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            return !string.IsNullOrEmpty(root) && Directory.Exists(root);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsRemovableDrive(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            return !string.IsNullOrEmpty(root) && !root.StartsWith(@"\\", StringComparison.Ordinal)
+                   && new DriveInfo(root).DriveType == DriveType.Removable;
         }
         catch (Exception)
         {

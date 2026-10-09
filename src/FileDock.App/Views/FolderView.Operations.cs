@@ -13,6 +13,10 @@ namespace FileDock.App.Views;
 public partial class FolderView
 {
     private FileItemViewModel? _renamingItem;
+    /// <summary>名前変更の開始時に入力欄へ入れた文字列（何も変えずに確定したら何もしない）。</summary>
+    private string? _renameOriginal;
+    /// <summary>拡張子を隠した状態で始めた（確定時に元の拡張子を足す）。</summary>
+    private bool _renameAppendsExtension;
 
     // ---- パスのコピーと移動 ----
 
@@ -70,41 +74,41 @@ public partial class FolderView
             ShowToast("クリップボードを開けませんでした", isError: true);
     }
 
-    /// <summary>エクスプローラー互換のクリップボードから貼り付ける。</summary>
-    public void PasteFiles(string? targetFolder)
+    /// <summary>
+    /// エクスプローラー互換のクリップボードから貼り付ける。
+    /// CF_HDROP が無く、シェルなら貼り付けられる内容（Outlook の添付、MTP の写真など）はシェルの「貼り付け」に任せる。
+    /// </summary>
+    public async void PasteFiles(string? targetFolder)
     {
         if (targetFolder is null || OwnerWindow is not { } w) return;
         var files = _services.Clipboard.GetFiles();
         if (files is null || files.Paths.Count == 0)
         {
+            if (_services.Clipboard.ContainsShellPasteData() && _services.ContextMenu.InvokeVerb(w, targetFolder, "paste"))
+                return;
             ShowToast("貼り付けるファイルがクリップボードにありません", isError: true);
             return;
         }
         if (files.IsCut && files.Paths.All(p => Path.GetDirectoryName(p) is { } parent && PathUtil.PathEquals(parent, targetFolder)))
             return; // 同じフォルダーへの切り取り貼り付けは何もしない（エクスプローラーと同じ）
+        var existing = await Task.Run(() => FileOperationTags.ExistingDestinations(files.Paths, targetFolder));
         var result = files.IsCut
-            ? _services.FileOperations.Move(w, files.Paths, targetFolder)
-            : _services.FileOperations.Copy(w, files.Paths, targetFolder);
-        AfterTransfer(result, targetFolder);
-        if (files.IsCut && result.Succeeded && !result.Aborted)
-        {
-            try
-            {
-                Clipboard.Clear();
-            }
-            catch (Exception ex)
-            {
-                AppLog.Error("クリップボードを空にできません", ex);
-            }
-        }
+            ? await _services.FileOperations.MoveAsync(w, files.Paths, targetFolder)
+            : await _services.FileOperations.CopyAsync(w, files.Paths, targetFolder);
+        AfterTransfer(result, targetFolder, existing);
+        // 移動の間に他アプリでコピーされた内容は消さない（貼り付けた切り取りがまだ入っているときだけ空にする）
+        if (files.IsCut && result.Succeeded && !result.Aborted && !_services.Clipboard.ClearIfCurrent(files))
+            AppLog.Info("クリップボードの内容が変わっていたため空にしませんでした");
     }
 
     /// <summary>コピー・移動の後始末: タグの追従、エラー表示、現在のフォルダに入った項目の選択。</summary>
-    private void AfterTransfer(FileOperationResult result, string targetFolder)
+    private void AfterTransfer(FileOperationResult result, string targetFolder, IReadOnlySet<string> existingDestinations)
     {
-        FileOperationTags.Follow(_services.TagStore, result);
+        FileOperationTags.Follow(_services.TagStore, result, existingDestinations);
         if (!result.Succeeded && !result.Aborted)
             ShowToast(result.ErrorMessage is { Length: > 0 } m ? $"操作に失敗しました: {m}" : "操作に失敗しました", isError: true);
+        else if (result.Succeeded && result.ErrorMessage is { Length: > 0 } skipped)
+            ShowToast($"一部の項目を処理できませんでした: {skipped}", isError: true);
 
         if (ViewModel.CurrentPath is { } cur && PathUtil.PathEquals(cur, targetFolder))
         {
@@ -122,21 +126,25 @@ public partial class FolderView
         DeletePaths(paths, permanent);
     }
 
-    private void DeletePaths(IReadOnlyList<string> paths, bool permanent)
+    private async void DeletePaths(IReadOnlyList<string> paths, bool permanent)
     {
         if (paths.Count == 0 || OwnerWindow is not { } w) return;
         // 削除後に選択を残す位置（エクスプローラーと同じく次の項目）
         var nextIndex = List.SelectedIndex;
-        var result = _services.FileOperations.Delete(w, paths, permanent);
+        var source = ViewModel.Source;
+        var result = await _services.FileOperations.DeleteAsync(w, paths, permanent);
         if (!result.Succeeded && !result.Aborted)
         {
             ShowToast(result.ErrorMessage is { Length: > 0 } m ? $"削除できませんでした: {m}" : "削除できませんでした", isError: true);
             return;
         }
         if (result.Aborted) return;
+        if (result.ErrorMessage is { Length: > 0 } skipped)
+            ShowToast($"一部の項目を削除できませんでした: {skipped}", isError: true);
         // 監視の反映を待たずに一覧から消す
         foreach (var p in paths) ViewModel.RemoveIfGone(p);
-        Dispatcher.InvokeAsync(() =>
+        if (!ReferenceEquals(source, ViewModel.Source)) return; // 削除の間に別の場所へ移った
+        _ = Dispatcher.InvokeAsync(() =>
         {
             if (List.Items.Count == 0) return;
             var idx = Math.Clamp(nextIndex, 0, List.Items.Count - 1);
@@ -207,6 +215,9 @@ public partial class FolderView
         List.ScrollIntoView(item);
         List.UpdateLayout();
         item.EditName = ViewModel.ShowExtensions || item.IsDirectory ? item.Name : item.DisplayName;
+        _renameOriginal = item.EditName;
+        // 拡張子を隠しているときだけ元の拡張子を足す（".gitignore" のように DisplayName が Name と同じなら足さない）
+        _renameAppendsExtension = !ViewModel.ShowExtensions && !item.IsDirectory && item.DisplayName != item.Name;
         _renamingItem = item;
         item.IsRenaming = true;
     }
@@ -245,7 +256,26 @@ public partial class FolderView
 
     private void OnRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: FileItemViewModel item } || !item.IsRenaming) return;
+        if (sender is not FrameworkElement { DataContext: FileItemViewModel item } box || !item.IsRenaming) return;
+        // 他アプリへの切り替え（ウィンドウの非アクティブ化）や入力欄のメニューでは確定しない（エクスプローラーと同じ）。
+        // ウィンドウに戻ったら入力欄へフォーカスを戻す
+        if (e.NewFocus is null or System.Windows.Controls.ContextMenu or MenuItem || OwnerWindow is { IsActive: false })
+        {
+            if (OwnerWindow is { } w)
+            {
+                EventHandler? onActivated = null;
+                onActivated = (_, _) =>
+                {
+                    w.Activated -= onActivated;
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        if (item.IsRenaming && box.IsVisible && !box.IsKeyboardFocusWithin) Keyboard.Focus(box);
+                    }, DispatcherPriority.Input);
+                };
+                w.Activated += onActivated;
+            }
+            return;
+        }
         // フォーカスを失ったら確定（ダイアログが出うるので後で）
         Dispatcher.InvokeAsync(() => CommitRename(item, refocus: false), DispatcherPriority.Background);
     }
@@ -256,14 +286,22 @@ public partial class FolderView
         if (ReferenceEquals(_renamingItem, item)) _renamingItem = null;
     }
 
-    private void CommitRename(FileItemViewModel item, bool refocus = true)
+    private async void CommitRename(FileItemViewModel item, bool refocus = true)
     {
         if (!item.IsRenaming) return;
+        var original = _renameOriginal;
+        var appendExtension = _renameAppendsExtension;
         CancelRename(item);
 
-        var newName = item.EditName.Trim();
-        if (!ViewModel.ShowExtensions && !item.IsDirectory) newName += Path.GetExtension(item.Name);
-        if (newName.Length == 0 || newName == item.Name)
+        var edited = item.EditName.Trim();
+        // 空・変更なしは取り消し（空のまま確定して ".txt" にしない）
+        if (edited.Length == 0 || string.Equals(edited, original, StringComparison.Ordinal))
+        {
+            if (refocus) FocusItem(item);
+            return;
+        }
+        var newName = appendExtension ? edited + Path.GetExtension(item.Name) : edited;
+        if (newName == item.Name)
         {
             if (refocus) FocusItem(item);
             return;
@@ -277,7 +315,7 @@ public partial class FolderView
         if (OwnerWindow is not { } w) return;
 
         var oldPath = item.FullPath;
-        var result = _services.FileOperations.Rename(w, oldPath, newName);
+        var result = await _services.FileOperations.RenameAsync(w, oldPath, newName);
         if (!result.Succeeded || result.Aborted)
         {
             if (!result.Aborted)
@@ -293,7 +331,7 @@ public partial class FolderView
         {
             SelectOnly([updated]);
             List.ScrollIntoView(updated);
-            if (refocus) Dispatcher.InvokeAsync(() => FocusItem(updated), DispatcherPriority.Loaded);
+            if (refocus) _ = Dispatcher.InvokeAsync(() => FocusItem(updated), DispatcherPriority.Loaded);
         }
     }
 
@@ -302,16 +340,24 @@ public partial class FolderView
     /// <summary>Ctrl+1〜7（並び順のタグをトグル）/ Ctrl+0（すべて外す）。</summary>
     private void HandleTagKey(int number)
     {
-        var sel = SelectedItems.Where(i => !i.IsMissing).ToList();
-        if (sel.Count == 0) return;
+        var all = SelectedItems;
         if (number == 0)
         {
-            ClearTags(sel);
+            // 見つからない項目からも外せる（タグタブの古い項目を 1 件ずつ片付ける）
+            if (all.Count > 0) ClearTags(all);
             return;
         }
         var tags = _services.Tags.Tags;
         if (number > 7 || number > tags.Count) return;
-        ToggleTag(sel, tags[number - 1]);
+        var tag = tags[number - 1];
+        var sel = all.Where(i => !i.IsMissing).ToList();
+        if (sel.Count == 0)
+        {
+            // 見つからない項目にはタグを付けない。全員が持っているタグを外すことだけできる
+            if (all.Count > 0 && all.All(i => i.HasTag(tag.Id))) ToggleTag(all, tag);
+            return;
+        }
+        ToggleTag(sel, tag);
     }
 
     private void ToggleTag(IReadOnlyList<FileItemViewModel> items, TagInfo tag)

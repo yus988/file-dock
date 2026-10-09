@@ -102,7 +102,7 @@
     <Style x:Key="FileRowStyle" TargetType="ListViewItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="22" />
         <Setter Property="Foreground" Value="#1F1F1F" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0" />

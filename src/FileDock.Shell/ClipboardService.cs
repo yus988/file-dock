@@ -168,6 +168,39 @@ public sealed class ClipboardService : IClipboardService, IDisposable
         }, null);
     }
 
+    public bool ClearIfCurrent(ClipboardFiles pasted)
+    {
+        var current = GetFiles();
+        if (current is null || current.IsCut != pasted.IsCut
+            || !current.Paths.SequenceEqual(pasted.Paths, StringComparer.OrdinalIgnoreCase))
+            return false;
+        return Retry(() =>
+        {
+            Clipboard.Clear();
+            return true;
+        }, false);
+    }
+
+    public bool ContainsShellPasteData()
+    {
+        try
+        {
+            return NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_HDROP)
+                   || IsRegisteredFormatAvailable("FileGroupDescriptorW")
+                   || IsRegisteredFormatAvailable("Shell IDList Array");
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsRegisteredFormatAvailable(string name)
+    {
+        var format = NativeMethods.RegisterClipboardFormat(name);
+        return format != 0 && NativeMethods.IsClipboardFormatAvailable(format);
+    }
+
     public bool ContainsFiles()
     {
         try

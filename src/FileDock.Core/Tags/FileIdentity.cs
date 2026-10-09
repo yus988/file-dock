@@ -59,6 +59,25 @@ public sealed record FileIdentity(ulong VolumeSerial, byte[] FileId)
         return null;
     }
 
+    /// <summary>このシリアルのローカルボリューム（固定・リムーバブル）が今マウントされているか。</summary>
+    public static bool IsVolumeMounted(ulong volumeSerial)
+    {
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+                using var root = Open(drive.Name);
+                if (root is not null && TryGet(root)?.VolumeSerial == volumeSerial) return true;
+            }
+        }
+        catch (Exception)
+        {
+            // 列挙中のドライブ取り外し等
+        }
+        return false;
+    }
+
     private static SafeFileHandle? Open(string path)
     {
         var h = CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);

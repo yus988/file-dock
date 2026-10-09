@@ -17,41 +17,41 @@ public sealed class FileOperations : IFileOperations
     private const int HRESULT_ERROR_CANCELLED = unchecked((int)0x800704C7);
     private const int COPYENGINE_E_USER_CANCELLED = unchecked((int)0x80270000);
 
-    public FileOperationResult Copy(Window owner, IReadOnlyList<string> sources, string destinationFolder)
+    public Task<FileOperationResult> CopyAsync(Window owner, IReadOnlyList<string> sources, string destinationFolder)
     {
         uint flags = FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR;
         if (sources.Any(s => SameFolder(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(s)), destinationFolder)))
             flags |= FOF_RENAMEONCOLLISION;
-        return Run(owner, flags, FileOperationKind.Copy, sources, (op, sink) =>
+        return RunAsync(owner, flags, FileOperationKind.Copy, sources, (op, skipped) =>
         {
             var dest = RequireItem(destinationFolder);
-            foreach (var s in sources) op.CopyItem(RequireItem(s), dest, null, null);
+            foreach (var item in ResolveSources(sources, skipped)) op.CopyItem(item, dest, null, null);
         });
     }
 
-    public FileOperationResult Move(Window owner, IReadOnlyList<string> sources, string destinationFolder)
+    public Task<FileOperationResult> MoveAsync(Window owner, IReadOnlyList<string> sources, string destinationFolder)
     {
-        return Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, FileOperationKind.Move, sources, (op, sink) =>
+        return RunAsync(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, FileOperationKind.Move, sources, (op, skipped) =>
         {
             var dest = RequireItem(destinationFolder);
-            foreach (var s in sources) op.MoveItem(RequireItem(s), dest, null, null);
+            foreach (var item in ResolveSources(sources, skipped)) op.MoveItem(item, dest, null, null);
         });
     }
 
-    public FileOperationResult Delete(Window owner, IReadOnlyList<string> paths, bool permanent)
+    public Task<FileOperationResult> DeleteAsync(Window owner, IReadOnlyList<string> paths, bool permanent)
     {
         uint flags = permanent
             ? FOF_NOCONFIRMMKDIR
             : FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR;
-        return Run(owner, flags, FileOperationKind.Delete, paths, (op, sink) =>
+        return RunAsync(owner, flags, FileOperationKind.Delete, paths, (op, skipped) =>
         {
-            foreach (var p in paths) op.DeleteItem(RequireItem(p), null);
+            foreach (var item in ResolveSources(paths, skipped)) op.DeleteItem(item, null);
         });
     }
 
-    public FileOperationResult Rename(Window owner, string path, string newName)
+    public Task<FileOperationResult> RenameAsync(Window owner, string path, string newName)
     {
-        return Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, FileOperationKind.Rename, new[] { path }, (op, sink) =>
+        return RunAsync(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, FileOperationKind.Rename, new[] { path }, (op, skipped) =>
         {
             op.RenameItem(RequireItem(path), newName, null);
         });
@@ -90,10 +90,35 @@ public sealed class FileOperations : IFileOperations
         }
     }
 
-    private static FileOperationResult Run(Window owner, uint flags, FileOperationKind kind, IReadOnlyList<string> requested,
-        Action<IFileOperation, ProgressSink> queue)
+    /// <summary>
+    /// IFileOperation を専用の STA スレッドで実行する。PerformOperations は呼び出し元のスレッドの
+    /// メッセージ（投函・入力）を処理しないため、UI スレッドで呼ぶとコピー中アプリ全体が固まる。
+    /// owner の HWND は呼び出し元（UI スレッド）で読む。シンクと IShellItem はワーカー上だけで扱う。
+    /// </summary>
+    private static Task<FileOperationResult> RunAsync(Window owner, uint flags, FileOperationKind kind, IReadOnlyList<string> requested,
+        Action<IFileOperation, List<string>> queue)
+    {
+        var hwnd = owner != null ? new WindowInteropHelper(owner).Handle : IntPtr.Zero;
+        var tcs = new TaskCompletionSource<FileOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { tcs.SetResult(Run(hwnd, flags, kind, requested, queue)); }
+            catch (Exception ex) { tcs.SetResult(new FileOperationResult(false, false, Array.Empty<PathMapping>(), ex.Message)); }
+        })
+        {
+            IsBackground = true,
+            Name = "FileDock FileOperation",
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
+    }
+
+    private static FileOperationResult Run(IntPtr hwnd, uint flags, FileOperationKind kind, IReadOnlyList<string> requested,
+        Action<IFileOperation, List<string>> queue)
     {
         var sink = new ProgressSink(kind, requested);
+        var skipped = new List<string>();
         IFileOperation? op = null;
         uint cookie = 0;
         bool advised = false;
@@ -101,15 +126,16 @@ public sealed class FileOperations : IFileOperations
         {
             var type = Type.GetTypeFromCLSID(ComIids.CLSID_FileOperation, true)!;
             op = (IFileOperation)Activator.CreateInstance(type)!;
-            var hwnd = owner != null ? new WindowInteropHelper(owner).Handle : IntPtr.Zero;
             if (hwnd != IntPtr.Zero) op.SetOwnerWindow(hwnd);
             op.SetOperationFlags(flags);
             cookie = op.Advise(sink);
             advised = true;
-            queue(op, sink);
+            queue(op, skipped);
+            if (skipped.Count > 0 && skipped.Count == requested.Count)
+                return new FileOperationResult(false, false, sink.Mappings, SkippedMessage(skipped));
             op.PerformOperations();
             bool aborted = op.GetAnyOperationsAborted();
-            return new FileOperationResult(!aborted, aborted, sink.Mappings);
+            return new FileOperationResult(!aborted, aborted, sink.Mappings, skipped.Count > 0 ? SkippedMessage(skipped) : null);
         }
         catch (COMException ex) when (ex.HResult == HRESULT_ERROR_CANCELLED || ex.HResult == COPYENGINE_E_USER_CANCELLED)
         {
@@ -131,6 +157,22 @@ public sealed class FileOperations : IFileOperations
             }
         }
     }
+
+    /// <summary>見つからない元の項目は飛ばして skipped に記録する（1 つ欠けても残りは処理する。エクスプローラーと同じ）。</summary>
+    private static IEnumerable<IShellItem> ResolveSources(IReadOnlyList<string> sources, List<string> skipped)
+    {
+        foreach (var s in sources)
+        {
+            var item = NativeMethods.CreateShellItem(s);
+            if (item is null) skipped.Add(s);
+            else yield return item;
+        }
+    }
+
+    private static string SkippedMessage(IReadOnlyList<string> skipped)
+        => skipped.Count == 1
+            ? $"項目が見つかりません: {skipped[0]}"
+            : $"{skipped.Count:N0} 個の項目が見つかりません: {string.Join(", ", skipped.Take(3))}{(skipped.Count > 3 ? " …" : string.Empty)}";
 
     private static IShellItem RequireItem(string path)
     {

@@ -268,6 +268,100 @@ public class SqliteTagStoreTests : IDisposable
     }
 
     [Fact]
+    public void PruneMissingForOneTagKeepsOtherTags()
+    {
+        using var store = Open();
+        var red = store.FindTagByName("レッド")!.Id;
+        var blue = store.FindTagByName("ブルー")!.Id;
+        var gone = _temp.File("gone.txt");
+        store.AddTag([gone], red);
+        store.AddTag([gone], blue);
+        File.Delete(gone);
+
+        Assert.Equal(1, store.CountMissing(red));
+        Assert.Equal(1, store.CountMissing(red)); // 数えるだけでは消さない
+        Assert.Equal(1, store.PruneMissing(red));
+        Assert.Empty(store.GetPathsWithTag(red));
+        Assert.Equal([new TaggedPath(gone, false)], store.GetPathsWithTag(blue));
+    }
+
+    [Fact]
+    public void PruneMissingKeepsOfflineLocations()
+    {
+        using var store = Open();
+        var red = store.FindTagByName("レッド")!.Id;
+        // 割り当てられていないドライブ文字（外した USB ディスク）と、届かない共有（オフラインの NAS）
+        var used = DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])).ToHashSet();
+        var letter = Enumerable.Range('G', 'Z' - 'G' + 1).Select(c => (char)c).First(c => !used.Contains(c));
+        var unplugged = $@"{letter}:\photos\a.jpg";
+        var offlineShare = @"\\localhost\FileDockNoSuchShare\b.jpg";
+        var gone = _temp.File("gone.txt");
+        store.AddTag([unplugged, offlineShare, gone], red);
+        File.Delete(gone);
+
+        var listed = store.GetPathsWithTag(red);
+        Assert.All(listed, t => Assert.False(t.Exists)); // 表示上はどれも見つからない
+        Assert.Equal(1, store.CountMissing(red));
+        Assert.Equal(1, store.PruneMissing());
+        Assert.Equal(new[] { offlineShare, unplugged }.Order(StringComparer.OrdinalIgnoreCase),
+            store.GetPathsWithTag(red).Select(t => t.Path).Order(StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ReplacingMoveDropsTagsOfReplacedFile()
+    {
+        using var store = Open();
+        var red = store.FindTagByName("レッド")!.Id;
+        var blue = store.FindTagByName("ブルー")!.Id;
+        var src = _temp.File(@"A\r.txt");
+        var dst = _temp.File(@"B\r.txt");
+        store.AddTag([src], red);
+        store.AddTag([dst], blue);
+
+        File.Move(src, dst, overwrite: true);
+        store.NotifyMoved(src, dst, replacesDestination: true);
+        Assert.Equal([red], store.GetTagIds(dst));
+        Assert.Empty(store.GetTagIds(src));
+    }
+
+    [Fact]
+    public void ReplacingCopyOfUntaggedFileClearsDestinationTags()
+    {
+        using var store = Open();
+        var blue = store.FindTagByName("ブルー")!.Id;
+        var src = _temp.File(@"A\r.txt");
+        var dst = _temp.File(@"B\r.txt");
+        store.AddTag([dst], blue);
+
+        File.Copy(src, dst, overwrite: true);
+        store.NotifyCopied(src, dst, replacesDestination: true);
+        Assert.Empty(store.GetTagIds(dst));
+    }
+
+    [Fact]
+    public void NonReplacingMoveAndCaseOnlyRenameKeepDestinationTags()
+    {
+        using var store = Open();
+        var red = store.FindTagByName("レッド")!.Id;
+        var blue = store.FindTagByName("ブルー")!.Id;
+        var a = _temp.File("doc.txt");
+        store.AddTag([a], red);
+
+        // 大文字小文字だけの名前変更は「置き換え」ではない
+        var upper = _temp.Combine("DOC.txt");
+        File.Move(a, upper);
+        store.NotifyMoved(a, upper, replacesDestination: true);
+        Assert.Equal([red], store.GetTagIds(upper));
+
+        // 監視からの通知（replacesDestination=false）は移動先の付与を消さない
+        var other = _temp.File("other.txt");
+        store.AddTag([other], blue);
+        var tmp = _temp.File("doc.tmp");
+        store.NotifyMoved(tmp, other);
+        Assert.Equal([blue], store.GetTagIds(other));
+    }
+
+    [Fact]
     public void ConcurrentAccessIsSafe()
     {
         using var store = Open();

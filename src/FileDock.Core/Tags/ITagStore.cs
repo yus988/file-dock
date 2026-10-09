@@ -43,12 +43,19 @@ public interface ITagStore : IDisposable
 
     // ---- パスの追従（アプリ内操作・監視で検知した変更の後に呼ぶ） ----
 
-    /// <summary>名前変更・移動。フォルダなら配下の付与も書き換える。</summary>
-    void NotifyMoved(string oldPath, string newPath);
+    /// <summary>名前変更・移動。フォルダなら配下の付与も書き換える。
+    /// replacesDestination: アプリ内の操作で newPath にあった別のファイルを上書きした（置き換えられたファイルの付与を消す）。</summary>
+    void NotifyMoved(string oldPath, string newPath, bool replacesDestination = false);
 
     /// <summary>コピー。フォルダなら配下の付与も複製する（Finder と同じくタグはコピーに引き継ぐ）。</summary>
-    void NotifyCopied(string sourcePath, string destinationPath);
+    void NotifyCopied(string sourcePath, string destinationPath, bool replacesDestination = false);
 
-    /// <summary>実体が無く再発見もできない付与を削除し、削除件数を返す。</summary>
-    int PruneMissing();
+    /// <summary>
+    /// 実体が無く再発見もできない付与を削除し、削除件数を返す。tagId を渡すとそのタグの付与だけ。
+    /// 外したドライブ・つながらないネットワーク上の項目（オフライン）は消さない。
+    /// </summary>
+    int PruneMissing(long? tagId = null);
+
+    /// <summary>PruneMissing(tagId) で消える件数（削除はしない。確認用）。</summary>
+    int CountMissing(long tagId);
 }

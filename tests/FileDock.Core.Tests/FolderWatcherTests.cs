@@ -156,6 +156,33 @@ public class FolderWatcherTests : IDisposable
         Assert.False(r.OverlapDetected);
     }
 
+    private static string UnusedDriveFolder()
+    {
+        var used = DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])).ToHashSet();
+        var letter = Enumerable.Range('G', 'Z' - 'G' + 1).Select(c => (char)c).First(c => !used.Contains(c));
+        return $@"{letter}:\photos";
+    }
+
+    [Fact]
+    public void ProbeSeparatesMissingFromUnreachable()
+    {
+        Assert.Equal(FolderWatcher.FolderPresence.Exists, FolderWatcher.Probe(_watched));
+        Assert.Equal(FolderWatcher.FolderPresence.Missing, FolderWatcher.Probe(Path.Combine(_watched, "gone")));
+        Assert.Equal(FolderWatcher.FolderPresence.Missing, FolderWatcher.Probe(Path.Combine(_watched, "gone", "deeper")));
+        // 外したドライブ・届かない共有は「無い」ではない
+        Assert.Equal(FolderWatcher.FolderPresence.Unreachable, FolderWatcher.Probe(UnusedDriveFolder()));
+        Assert.Equal(FolderWatcher.FolderPresence.Unreachable, FolderWatcher.Probe(@"\\localhost\FileDockNoSuchShare\dir"));
+    }
+
+    [Fact]
+    public void PollingUnreachableFolderStopsWithoutReportingMissing()
+    {
+        using var r = new Recorder(new FolderWatcher(UnusedDriveFolder(), () => TimeSpan.FromMilliseconds(200), forcePolling: true));
+        Assert.True(r.WaitFor(x => x.Watcher.Mode == FolderWatchMode.Stopped, Timeout));
+        Thread.Sleep(1500);
+        Assert.DoesNotContain(r.Batches, b => b.FolderMissing);
+    }
+
     [Fact]
     public void PollingIsQuietWithoutChanges()
     {

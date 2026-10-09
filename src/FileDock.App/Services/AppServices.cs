@@ -70,6 +70,17 @@ public sealed class AppServices : IDisposable
     /// <summary>設定が変わった（UI スレッド）。全 FolderView が購読して表示へ即時反映する。</summary>
     public event EventHandler? SettingsChanged;
 
+    /// <summary>
+    /// タグ付きの項目がフォルダの一覧から消えた（削除・外部での移動。UI スレッド）。
+    /// タグのタブはファイルを監視しないので、これで読み直して実体の無い項目をすぐ灰色にする。
+    /// </summary>
+    public event EventHandler<IReadOnlyList<string>>? TaggedPathsRemoved;
+
+    public void NotifyTaggedPathsRemoved(IReadOnlyList<string> paths)
+    {
+        if (paths.Count > 0) TaggedPathsRemoved?.Invoke(this, paths);
+    }
+
     /// <summary>設定を変更して保存し、SettingsChanged を発火する。UI スレッドから呼ぶ。</summary>
     public void UpdateSettings(Action<AppSettings> mutate)
     {

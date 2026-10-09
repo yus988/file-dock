@@ -18,6 +18,7 @@ public partial class FolderView
     private FileItemViewModel? _deferredSelect;
     private FileItemViewModel? _dropHighlight;
     private bool _isDragging;
+    private bool _rightDrag;
 
     private void InitializeDragDrop()
     {
@@ -150,6 +151,8 @@ public partial class FolderView
 
     private void OnListDragOver(object sender, DragEventArgs e)
     {
+        // 右ボタンのドラッグか（Drop の時点ではボタンが離れていて KeyStates に出ないので、ここで覚える）
+        _rightDrag = (e.KeyStates & DragDropKeyStates.RightMouseButton) != 0;
         var plan = PlanDrop(e);
         e.Effects = plan?.Effect ?? DragDropEffects.None;
         SetDropHighlight(plan is { Effect: not DragDropEffects.None } ? plan.TargetItem : null);
@@ -159,6 +162,7 @@ public partial class FolderView
     private void OnListDragLeave(object sender, DragEventArgs e)
     {
         ClearDropHighlight();
+        _rightDrag = false;
     }
 
     private void OnListDrop(object sender, DragEventArgs e)
@@ -166,6 +170,18 @@ public partial class FolderView
         var plan = PlanDrop(e);
         ClearDropHighlight();
         e.Handled = true;
+        if (_rightDrag)
+        {
+            // 右ドラッグ: エクスプローラーと同じく、離した所で「ここにコピー / ここに移動 / キャンセル」を選ばせる
+            _rightDrag = false;
+            e.Effects = DragDropEffects.None;
+            if (plan is not null && !plan.Sources.Any(s => PathUtil.IsSameOrDescendant(s, plan.TargetFolder)))
+            {
+                var allowed = e.AllowedEffects;
+                Dispatcher.InvokeAsync(() => ShowRightDropMenu(plan, allowed), DispatcherPriority.Background);
+            }
+            return;
+        }
         if (plan is null || plan.Effect == DragDropEffects.None)
         {
             e.Effects = DragDropEffects.None;
@@ -177,13 +193,43 @@ public partial class FolderView
         Dispatcher.InvokeAsync(() => ExecuteDrop(plan), DispatcherPriority.Background);
     }
 
-    private void ExecuteDrop(DropPlan plan)
+    private async void ExecuteDrop(DropPlan plan)
     {
         if (OwnerWindow is not { } w) return;
+        var existing = await Task.Run(() => FileOperationTags.ExistingDestinations(plan.Sources, plan.TargetFolder));
         var result = plan.Effect == DragDropEffects.Copy
-            ? _services.FileOperations.Copy(w, plan.Sources, plan.TargetFolder)
-            : _services.FileOperations.Move(w, plan.Sources, plan.TargetFolder);
-        AfterTransfer(result, plan.TargetFolder);
+            ? await _services.FileOperations.CopyAsync(w, plan.Sources, plan.TargetFolder)
+            : await _services.FileOperations.MoveAsync(w, plan.Sources, plan.TargetFolder);
+        AfterTransfer(result, plan.TargetFolder, existing);
+    }
+
+    private void ShowRightDropMenu(DropPlan plan, DragDropEffects allowed)
+    {
+        var sameFolder = plan.Sources.All(s => Path.GetDirectoryName(s) is { } p && PathUtil.PathEquals(p, plan.TargetFolder));
+        var canCopy = (allowed & DragDropEffects.Copy) != 0;
+        var canMove = (allowed & DragDropEffects.Move) != 0 && !sameFolder;
+        var menu = new ContextMenu { FontFamily = FontFamily };
+
+        MenuItem Item(string text, DragDropEffects effect, bool enabled)
+        {
+            var mi = new MenuItem
+            {
+                Header = text,
+                IsEnabled = enabled,
+                // 左ドラッグなら行われる動作を太字に（エクスプローラーと同じ）
+                FontWeight = plan.Effect == effect ? FontWeights.Bold : FontWeights.Normal,
+            };
+            mi.Click += (_, _) => ExecuteDrop(plan with { Effect = effect });
+            return mi;
+        }
+
+        menu.Items.Add(Item("ここにコピー(_C)", DragDropEffects.Copy, canCopy));
+        menu.Items.Add(Item("ここに移動(_M)", DragDropEffects.Move, canMove));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "キャンセル" });
+        menu.PlacementTarget = List;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
     }
 
     private void SetDropHighlight(FileItemViewModel? item)

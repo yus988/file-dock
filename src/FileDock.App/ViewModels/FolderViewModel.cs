@@ -48,6 +48,11 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     private int _generation;
     private bool _processing;
     private bool _rescanAfterLoad;
+    /// <summary>読み込みに失敗して破棄した供給元（その後に届いた通知を無視する）。</summary>
+    private IItemSource? _failedSource;
+    /// <summary>タグの付け外しの通番と、パスごとの最後の通番（再読み込みが古いタグで上書きしないように）。</summary>
+    private long _tagChangeSeq;
+    private readonly Dictionary<string, long> _tagChangedAt = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     private ItemComparer _comparer = new(SortColumn.Name, false);
@@ -80,6 +85,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         _showHidden = services.Settings.ShowHiddenFiles;
         _services.SettingsChanged += OnSettingsChanged;
         _services.Tags.Changed += OnTagsChanged;
+        _services.TaggedPathsRemoved += OnTaggedPathsRemoved;
     }
 
     // ---- 公開状態 ----
@@ -256,11 +262,14 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         }
     }
 
-    /// <summary>ウィンドウがアクティブに戻ったとき。エラー表示中・監視停止中なら読み直す。</summary>
+    /// <summary>
+    /// ウィンドウがアクティブに戻ったとき。エラー表示中・監視停止中なら読み直す。
+    /// タグのタブはファイルを監視しないので、他アプリでの削除・移動を拾うため毎回読み直す。
+    /// </summary>
     public void RefreshIfUnhealthy()
     {
         if (_source is null || IsLoading) return;
-        if (ErrorMessage is not null || _source.WatchMode == FolderWatchMode.Stopped) Refresh();
+        if (ErrorMessage is not null || _source.WatchMode == FolderWatchMode.Stopped || _source is TagItemSource) Refresh();
     }
 
     private FolderItemSource CreateFolderSource(string path)
@@ -297,6 +306,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             old.Dispose();
         }
         _source = src;
+        _tagChangedAt.Clear();
         _batchQueue.Clear();
         _processing = false;
         _rescanAfterLoad = false;
@@ -346,6 +356,14 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             if (gen != _generation) return;
 
             foreach (var item in all) _byPath[item.FullPath] = item;
+            // 読み込み中に並べ替え・絞り込みが変わった（タブの複製、見出しのクリック、絞り込みの入力など）: 今の条件で作り直す
+            if (!ReferenceEquals(comparer, _comparer) || !filter.SameAs(CaptureFilter(src.Kind)))
+            {
+                comparer = _comparer;
+                var current = CaptureFilter(src.Kind);
+                visible = all.Where(current.Passes).ToList();
+                sortInBackground = false;
+            }
             if (!sortInBackground) visible.Sort(comparer);
             Items.ReplaceAll(visible);
             IsLoading = false;
@@ -377,6 +395,10 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         {
             if (gen != _generation) return;
             IsLoading = false;
+            // 読み込み中に届いた監視の通知（消失など）は捨て、エラー表示に揃える（届く順で結果が変わらないように）
+            _batchQueue.Clear();
+            _rescanAfterLoad = false;
+            _failedSource = src;
             ErrorMessage = DescribeLoadError(ex, src);
             if (ex is not (DirectoryNotFoundException or UnauthorizedAccessException or IOException))
                 AppLog.Error($"一覧の読み込みに失敗: {src.Description}", ex);
@@ -441,6 +463,11 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             if (Tags is not null && !item.TagIds.Any(Tags.Contains)) return false;
             return true;
         }
+
+        /// <summary>同じ条件か（record の既定の比較は HashSet を参照で比べるため使わない）。</summary>
+        public bool SameAs(FilterState other)
+            => ShowHidden == other.ShowHidden && string.Equals(Text, other.Text, StringComparison.Ordinal)
+               && (Tags is null ? other.Tags is null : other.Tags is not null && Tags.SetEquals(other.Tags));
     }
 
     /// <summary>ヘッダークリック。同じ列なら昇順 ↔ 降順。</summary>
@@ -528,6 +555,21 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         if (!_byPath.Remove(path, out var item)) return;
         item.IsRenaming = false;
         Items.Remove(item);
+        // フォルダの一覧から消えたタグ付きの項目を、タグのタブへ知らせる
+        if (Mode == ItemSourceKind.Folder && item.TagIds.Count > 0) _services.NotifyTaggedPathsRemoved([path]);
+    }
+
+    /// <summary>別のタブでタグ付きの項目が消えた。タグのタブで表示中なら読み直す（実体が無ければ灰色になる）。</summary>
+    private void OnTaggedPathsRemoved(object? sender, IReadOnlyList<string> paths)
+    {
+        if (_disposed || _source is not TagItemSource || !paths.Any(_byPath.ContainsKey)) return;
+        if (IsLoading)
+        {
+            _rescanAfterLoad = true;
+            return;
+        }
+        _batchQueue.Enqueue(new FolderChangeBatch(string.Empty, [], true, false));
+        StartProcessing();
     }
 
     private void Rekey(FileItemViewModel item, FileEntry entry, IReadOnlyList<long>? tagIds)
@@ -650,6 +692,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         _dispatcher.InvokeAsync(() =>
         {
             if (_disposed || !ReferenceEquals(sender, _source)) return;
+            // 読み込みに失敗してエラー表示中（供給元は破棄済み）。後から届いた通知では動かない
+            if (ReferenceEquals(sender, _failedSource)) return;
             if (IsLoading)
             {
                 _rescanAfterLoad = true;
@@ -726,15 +770,17 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         var resolved = await Task.Run(() =>
         {
             var list = new List<ResolvedChange>(changes.Count);
-            foreach (var c in changes)
+            for (var i = 0; i < changes.Count; i++)
             {
+                var c = changes[i];
                 var entry = lister.TryGetEntry(c.FullPath);
                 IReadOnlyList<long>? tags = null;
                 if (entry is not null)
                 {
                     try
                     {
-                        if (c.Kind == FolderChangeKind.Renamed && c.OldFullPath is not null && isFolder)
+                        if (c.Kind == FolderChangeKind.Renamed && c.OldFullPath is not null && isFolder
+                            && !OldPathReoccupied(c, changes, i, lister))
                         {
                             // アプリ外の名前変更にもタグを追従させる（アプリ内操作で既に移していれば何もしない）
                             tagStore.NotifyMoved(c.OldFullPath, c.FullPath);
@@ -783,6 +829,25 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         UpdateSelectionText();
     }
 
+    /// <summary>
+    /// 名前変更の元の名前に、すぐ別のファイルができた（元をバックアップ名へ変えて差し替える保存。File.Replace など）。
+    /// このときタグは元の名前のまま（編集中の文書）に残し、バックアップへは移さない。大文字小文字だけの変更は対象外。
+    /// </summary>
+    private static bool OldPathReoccupied(FolderChange rename, IReadOnlyList<FolderChange> changes, int index, IDirectoryLister lister)
+    {
+        var old = rename.OldFullPath!;
+        if (string.Equals(old, rename.FullPath, StringComparison.OrdinalIgnoreCase)) return false;
+        if (lister.TryGetEntry(old) is not null) return true;
+        for (var j = index + 1; j < changes.Count; j++)
+        {
+            var later = changes[j];
+            if (later.Kind is FolderChangeKind.Created or FolderChangeKind.Renamed
+                && string.Equals(later.FullPath, old, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>フォルダモードでは直下の子だけを受け付ける（監視の取りこぼし対策）。</summary>
     private bool IsAcceptable(FileEntry entry) => Mode != ItemSourceKind.Folder || IsDirectChild(entry.FullPath);
 
@@ -794,10 +859,13 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         {
             // エラー表示中は差分ではなく読み直す
             if (src is FolderItemSource fs) _ = LoadSourceAsync(CreateFolderSource(fs.FolderPath), null);
+            else if (src is TagItemSource ts)
+                _ = LoadSourceAsync(new TagItemSource(ts.TagId, _services.TagStore, _services.DirectoryLister), null);
             return;
         }
 
         var ct = _loadCts?.Token ?? CancellationToken.None;
+        var tagSeqAtStart = _tagChangeSeq;
         ItemListing listing;
         try
         {
@@ -841,7 +909,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         foreach (var item in _byPath.Values)
         {
             var tags = listing.TagIds.GetValueOrDefault(item.FullPath) ?? [];
-            if (!tags.SequenceEqual(item.TagIds))
+            // 読み込みの間に付け外ししたタグは、読み込み開始時の古い値で上書きしない（OnTagsChanged が最新を反映する）
+            var changedDuringLoad = _tagChangedAt.TryGetValue(item.FullPath, out var seq) && seq > tagSeqAtStart;
+            if (!changedDuringLoad && !tags.SequenceEqual(item.TagIds))
             {
                 item.SetTagIds(tags);
                 if (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(item);
@@ -853,35 +923,53 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         UpdateSelectionText();
     }
 
-    private void HandleFolderMissing()
+    private async void HandleFolderMissing()
     {
         var path = _currentPath;
         if (path is null) return;
-        string? ancestor = null;
-        for (var p = Path.GetDirectoryName(path); p is not null; p = Path.GetDirectoryName(p))
-        {
-            try
-            {
-                if (Directory.Exists(p))
-                {
-                    ancestor = p;
-                    break;
-                }
-            }
-            catch (Exception)
-            {
-                // 次の祖先へ
-            }
-        }
+        var gen = _generation;
+        var src = _source;
+        // 祖先の確認はネットワークでは長く止まりうるので UI スレッドでしない
+        var (ancestor, unreachable) = await Task.Run(() => FindExistingAncestor(path));
+        if (gen != _generation || _disposed || !ReferenceEquals(src, _source)) return;
         if (ancestor is null)
         {
-            ErrorMessage = $"フォルダーが見つかりません。\n{path}";
+            // 届かない場所（NAS の停止・ドライブの取り外し）は移動せずに知らせる。ウィンドウに戻ったときに読み直す
+            ErrorMessage = unreachable
+                ? $"この場所に接続できません（ネットワークやドライブを確認してください）。\n{path}"
+                : $"フォルダーが見つかりません。\n{path}";
             _source?.Dispose();
             UpdateWatchStatus(forceStopped: true);
             return;
         }
         ShowToast($"フォルダーが見つからないため、{PathUtil.GetDisplayName(ancestor)} に移動しました", isError: true);
         _ = NavigateTo(ancestor);
+    }
+
+    /// <summary>存在する最も近い祖先。ボリューム（共有）のルートに届かなければ (null, true)。</summary>
+    private static (string? Ancestor, bool Unreachable) FindExistingAncestor(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return (null, true);
+        }
+        catch (Exception)
+        {
+            return (null, true);
+        }
+        for (var p = Path.GetDirectoryName(path); p is not null; p = Path.GetDirectoryName(p))
+        {
+            try
+            {
+                if (Directory.Exists(p)) return (p, false);
+            }
+            catch (Exception)
+            {
+                // 次の祖先へ
+            }
+        }
+        return (null, false);
     }
 
     // ---- タグ・設定の変化 ----
@@ -897,6 +985,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         var affected = e.AffectedPaths.Select(p => _byPath.GetValueOrDefault(p)).OfType<FileItemViewModel>().Distinct().ToList();
         if (affected.Count > 0)
         {
+            var seq = ++_tagChangeSeq;
+            foreach (var item in affected) _tagChangedAt[item.FullPath] = seq;
             var gen = _generation;
             var store = _services.TagStore;
             var paths = affected.Select(i => i.FullPath).ToList();
@@ -998,6 +1088,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         _generation++;
         _services.SettingsChanged -= OnSettingsChanged;
         _services.Tags.Changed -= OnTagsChanged;
+        _services.TaggedPathsRemoved -= OnTaggedPathsRemoved;
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;

@@ -70,8 +70,9 @@ public sealed partial class TabManager
         }, rightOf.Count > 0));
         menu.Items.Add(Item("閉じたタブを開き直す", () => ReopenClosedTab(), _closed.Count > 0, "Ctrl+Shift+T"));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Command("新しい縦グループへ移動", (layoutItem as LayoutDocumentItem)?.NewVerticalTabGroupCommand));
-        menu.Items.Add(Command("新しい横グループへ移動", (layoutItem as LayoutDocumentItem)?.NewHorizontalTabGroupCommand));
+        // AvalonDock の NewVertical/HorizontalTabGroupCommand は親グループの向きを丸ごと変え、上下＋左右の分割を崩すので使わない
+        menu.Items.Add(Item("新しい縦グループへ移動", () => MoveToNewGroup(view, sideBySide: true), siblings.Count > 1 && doc.CanMove));
+        menu.Items.Add(Item("新しい横グループへ移動", () => MoveToNewGroup(view, sideBySide: false), siblings.Count > 1 && doc.CanMove));
         menu.Items.Add(Command("フローティング", layoutItem?.FloatCommand));
         if (doc.IsFloating)
             menu.Items.Add(Command("文書領域に戻す", layoutItem?.DockAsDocumentCommand));
@@ -105,13 +106,17 @@ public sealed partial class TabManager
         if (state.Kind == TabState.TagKind && state.TagId is { } id)
         {
             // 同じタグのタブは 1 つにまとめる方針なので、複製は新しいタブとして明示的に作る
-            var copy = OpenSourceTab(CreateTagSource(id));
+            // 並べ替えは読み込みを始める前に決める（OpenState と同じ順。後から変えると読み込み結果に上書きされる）
+            var copy = CreateTab(true, null);
             copy.ViewModel.SetSort(state.SortColumn, state.SortDescending);
+            _ = copy.ViewModel.ShowSource(CreateTagSource(id));
+            ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
         }
         else if (state.Path is { } path)
         {
-            var copy = OpenFolderTab(path, activate: true, view.ViewModel.SelectedItems.FirstOrDefault()?.FullPath);
+            var copy = CreateTab(true, null);
             copy.ViewModel.SetSort(state.SortColumn, state.SortDescending);
+            _ = copy.ViewModel.NavigateTo(path, view.ViewModel.SelectedItems.FirstOrDefault()?.FullPath);
         }
     }
 }

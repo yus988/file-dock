@@ -1,5 +1,7 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Text;
 using System.Text.Json;
 
@@ -25,10 +27,25 @@ public sealed class SingleInstance : IDisposable
         _mutex = mutex;
     }
 
-    /// <summary>1 つ目のインスタンスなら所有権を取って返す。既に起動していれば null。</summary>
-    public static SingleInstance? TryAcquire()
+    /// <summary>
+    /// 1 つ目のインスタンスなら所有権を取って返す。既に起動していれば null。
+    /// 管理者として実行中のインスタンスがミューテックスを持っていると開けない（accessDenied=true で null）。
+    /// </summary>
+    public static SingleInstance? TryAcquire(out bool accessDenied)
     {
-        var mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
+        accessDenied = false;
+        Mutex mutex;
+        bool createdNew;
+        try
+        {
+            mutex = new Mutex(initiallyOwned: true, MutexName, out createdNew);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            AppLog.Error("単一インスタンスのミューテックスを開けません（管理者として実行中のインスタンスがある）", ex);
+            accessDenied = true;
+            return null;
+        }
         if (createdNew) return new SingleInstance(mutex);
         mutex.Dispose();
         return null;
@@ -36,14 +53,29 @@ public sealed class SingleInstance : IDisposable
 
     /// <summary>
     /// 既存のインスタンスへ開く場所を送る（空なら前面化だけ）。送れたら true。
-    /// 相手が応答しない（終了処理中など）ときは false（呼び出し側は自分で起動を続ける）。
+    /// 相手がまだ起動処理中で受信を始めていなければ、しばらく再試行する。応答しなければ false。
     /// </summary>
     public static bool SendToExisting(IReadOnlyList<(string Folder, string? Select)> targets)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            client.Connect(3000);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+            while (true)
+            {
+                try
+                {
+                    client.Connect(1000);
+                    break;
+                }
+                catch (TimeoutException) when (DateTime.UtcNow < deadline)
+                {
+                    // 既存のインスタンスが起動処理中
+                }
+            }
+            // 前面化の権利は今起動したこのプロセスにしかない。受け取る側の Activate が通るよう渡す
+            if (!(GetNamedPipeServerProcessId(client.SafePipeHandle, out var pid) && AllowSetForegroundWindow(pid)))
+                AllowSetForegroundWindow(ASFW_ANY);
             var payload = JsonSerializer.Serialize(targets.Select(t => new[] { t.Folder, t.Select }).ToList());
             var bytes = Encoding.UTF8.GetBytes(payload);
             client.Write(bytes, 0, bytes.Length);
@@ -93,6 +125,16 @@ public sealed class SingleInstance : IDisposable
             }
         }, ct);
     }
+
+    private const uint ASFW_ANY = 0xFFFFFFFF;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint serverProcessId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint processId);
 
     private static IReadOnlyList<(string Folder, string? Select)> Parse(string text)
     {

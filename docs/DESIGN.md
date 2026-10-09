@@ -120,9 +120,9 @@ file-dock/
 ### 4.6 ファイル操作（P0）
 
 - 右クリック: `IShellContextMenu`（エクスプローラーと同じ項目 + シェル拡張）。先頭に FileDock の項目（パスをコピー▸ / タグ▸ / 新しいタブで開く（フォルダ）/ エクスプローラーで表示）を差し込む。Shift+右クリックで拡張メニュー。背景の右クリックは `ShowForFolderBackground`（先頭に 新しいフォルダー / 新しいテキストファイル / パスをコピー / ターミナルで開く）。
-- Ctrl+C / Ctrl+X / Ctrl+V はエクスプローラー互換のクリップボード（他のエクスプローラー窓とやり取りできる）。貼り付けは `IFileOperations.Copy/Move`。切り取りの貼り付けが成功したらクリップボードを空にする。
+- Ctrl+C / Ctrl+X / Ctrl+V はエクスプローラー互換のクリップボード（他のエクスプローラー窓とやり取りできる）。貼り付けは `IFileOperations.CopyAsync/MoveAsync`（別 STA スレッドで実行し、UI を止めない）。切り取りの貼り付けが成功したらクリップボードを空にする。
 - Delete → ごみ箱、Shift+Delete → 完全削除（シェルの確認ダイアログを出す）。
-- F2: 名前セル上でのインライン名前変更（拡張子を除いた部分を選択）。Enter で確定、Esc で取消。確定は `IFileOperations.Rename`。
+- F2: 名前セル上でのインライン名前変更（拡張子を除いた部分を選択）。Enter で確定、Esc で取消。確定は `IFileOperations.RenameAsync`。
 - Ctrl+Shift+N: 新しいフォルダーを作ってすぐ名前変更状態に。
 - ドラッグ&ドロップ（P0）: 一覧からのドラッグは `DataObject`（FileDrop + "Preferred DropEffect"）でエクスプローラー等へも渡せる。一覧の空き部分・フォルダ項目へのドロップを受け付ける（同じドライブ → 移動、別ドライブ → コピー、Ctrl → コピー、Shift → 移動、Alt → ショートカット作成は不要）。タブヘッダー・パンくず・クイックアクセスへのドロップ（P2）。
 - 操作結果の `Mappings` を `ITagStore.NotifyMoved / NotifyCopied` に渡し、タグを追従させる。

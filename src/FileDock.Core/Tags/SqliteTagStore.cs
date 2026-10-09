@@ -302,14 +302,14 @@ public sealed class SqliteTagStore : ITagStore
             rows = ReadRows("SELECT path_key, path, volume_serial, file_id FROM file_tags WHERE tag_id=@t", ("@t", tagId));
         }
 
-        var (relocations, missing) = CheckOnDisk(rows);
+        var (relocations, missing, offline) = CheckOnDisk(rows);
         var affected = ApplyRelocations(relocations);
 
         var result = new List<TaggedPath>();
         foreach (var row in rows)
         {
             if (relocations.TryGetValue(row.Key, out var moved)) result.Add(new TaggedPath(moved, true));
-            else result.Add(new TaggedPath(row.Path, !missing.Contains(row.Key)));
+            else result.Add(new TaggedPath(row.Path, !missing.Contains(row.Key) && !offline.Contains(row.Key)));
         }
         if (affected.Count > 0) RaiseChanged(false, affected);
         return result
@@ -335,49 +335,50 @@ public sealed class SqliteTagStore : ITagStore
 
     // ---- パスの追従 ----
 
-    public void NotifyMoved(string oldPath, string newPath)
+    public void NotifyMoved(string oldPath, string newPath, bool replacesDestination = false)
     {
         var from = PathUtil.NormalizeFullPath(oldPath);
         var to = PathUtil.NormalizeFullPath(newPath);
         if (string.Equals(from, to, StringComparison.Ordinal)) return;
+        var replaces = replacesDestination && ReplacesFile(from, to);
         List<string> affected;
         lock (_gate)
         {
             ThrowIfDisposed();
             using var tx = _connection.BeginTransaction();
-            affected = MoveLocked(tx, from, to, copy: false);
+            affected = MoveLocked(tx, from, to, copy: false, replaces);
             tx.Commit();
         }
         if (affected.Count > 0) RaiseChanged(false, affected);
     }
 
-    public void NotifyCopied(string sourcePath, string destinationPath)
+    public void NotifyCopied(string sourcePath, string destinationPath, bool replacesDestination = false)
     {
         var from = PathUtil.NormalizeFullPath(sourcePath);
         var to = PathUtil.NormalizeFullPath(destinationPath);
         if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return;
+        var replaces = replacesDestination && ReplacesFile(from, to);
         List<string> affected;
         lock (_gate)
         {
             ThrowIfDisposed();
             using var tx = _connection.BeginTransaction();
-            affected = MoveLocked(tx, from, to, copy: true);
+            affected = MoveLocked(tx, from, to, copy: true, replaces);
             tx.Commit();
         }
         if (affected.Count > 0) RaiseChanged(false, affected);
     }
 
-    public int PruneMissing()
+    public int CountMissing(long tagId)
     {
-        List<Row> rows;
-        lock (_gate)
-        {
-            ThrowIfDisposed();
-            rows = ReadRows("SELECT path_key, MIN(path), MIN(volume_serial), MIN(file_id) FROM file_tags GROUP BY path_key");
-        }
+        var (rows, missing, affected) = FindMissing(tagId);
+        if (affected.Count > 0) RaiseChanged(false, affected);
+        return rows.Count(r => missing.Contains(r.Key));
+    }
 
-        var (relocations, missing) = CheckOnDisk(rows);
-        var affected = ApplyRelocations(relocations);
+    public int PruneMissing(long? tagId = null)
+    {
+        var (rows, missing, affected) = FindMissing(tagId);
 
         var deleted = 0;
         if (missing.Count > 0)
@@ -388,7 +389,9 @@ public sealed class SqliteTagStore : ITagStore
                 using var tx = _connection.BeginTransaction();
                 foreach (var row in rows.Where(r => missing.Contains(r.Key)))
                 {
-                    var n = Execute("DELETE FROM file_tags WHERE path_key=@k", tx, ("@k", row.Key));
+                    var n = tagId is { } t
+                        ? Execute("DELETE FROM file_tags WHERE path_key=@k AND tag_id=@t", tx, ("@k", row.Key), ("@t", t))
+                        : Execute("DELETE FROM file_tags WHERE path_key=@k", tx, ("@k", row.Key));
                     if (n > 0)
                     {
                         deleted += n;
@@ -416,11 +419,34 @@ public sealed class SqliteTagStore : ITagStore
 
     private sealed record Row(string Key, string Path, ulong? VolumeSerial, byte[]? FileId);
 
-    /// <summary>実体の有無を確かめ、無いものはファイル ID で移動先を探す（ロックの外で呼ぶ）。</summary>
-    private static (Dictionary<string, string> Relocations, HashSet<string> Missing) CheckOnDisk(List<Row> rows)
+    /// <summary>整理の対象（確かに無くなった項目）を探す。移動先が見つかったものは先に DB を更新する。</summary>
+    private (List<Row> Rows, HashSet<string> Missing, List<string> Affected) FindMissing(long? tagId)
+    {
+        List<Row> rows;
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            rows = tagId is { } t
+                ? ReadRows("SELECT path_key, path, volume_serial, file_id FROM file_tags WHERE tag_id=@t", ("@t", t))
+                : ReadRows("SELECT path_key, MIN(path), MIN(volume_serial), MIN(file_id) FROM file_tags GROUP BY path_key");
+        }
+        var (relocations, missing, _) = CheckOnDisk(rows);
+        var affected = ApplyRelocations(relocations);
+        return (rows, missing, affected);
+    }
+
+    /// <summary>
+    /// 実体の有無を確かめ、無いものはファイル ID で移動先を探す（ロックの外で呼ぶ）。
+    /// Missing は「場所には届くのに見つからない」ものだけ。外したドライブ・つながらない NAS・別のメディアが入ったドライブの
+    /// 項目（オフライン）は Missing に入れない（整理で消さない）。
+    /// </summary>
+    private static (Dictionary<string, string> Relocations, HashSet<string> Missing, HashSet<string> Offline) CheckOnDisk(List<Row> rows)
     {
         var relocations = new Dictionary<string, string>(StringComparer.Ordinal);
         var missing = new HashSet<string>(StringComparer.Ordinal);
+        var offline = new HashSet<string>(StringComparer.Ordinal);
+        var rootOnline = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var volumeMounted = new Dictionary<ulong, bool>();
         foreach (var row in rows.DistinctBy(r => r.Key))
         {
             if (Exists(row.Path)) continue;
@@ -432,10 +458,44 @@ public sealed class SqliteTagStore : ITagStore
             }
             if (found is not null && !string.Equals(found, row.Path, StringComparison.OrdinalIgnoreCase))
                 relocations[row.Key] = PathUtil.NormalizeFullPath(found);
-            else
+            else if (IsLocationOnline(row, rootOnline, volumeMounted))
                 missing.Add(row.Key);
+            else
+                offline.Add(row.Key);
         }
-        return (relocations, missing);
+        return (relocations, missing, offline);
+    }
+
+    /// <summary>その項目のボリューム（共有）が今つながっていて、無いと言い切れるか。</summary>
+    private static bool IsLocationOnline(Row row, Dictionary<string, bool> rootOnline, Dictionary<ulong, bool> volumeMounted)
+    {
+        string? root;
+        try
+        {
+            root = Path.GetPathRoot(row.Path);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        if (string.IsNullOrEmpty(root)) return false;
+        if (!rootOnline.TryGetValue(root, out var online))
+        {
+            online = Directory.Exists(root);
+            rootOnline[root] = online;
+        }
+        if (!online) return false;
+        // ID を持つ項目は、そのボリュームが今マウントされているときだけ（同じドライブ文字に別のメディアが入っている場合を除く）
+        if (row.VolumeSerial is { } serial)
+        {
+            if (!volumeMounted.TryGetValue(serial, out var mounted))
+            {
+                mounted = FileIdentity.IsVolumeMounted(serial);
+                volumeMounted[serial] = mounted;
+            }
+            return mounted;
+        }
+        return true;
     }
 
     private List<string> ApplyRelocations(Dictionary<string, string> relocations)
@@ -457,9 +517,30 @@ public sealed class SqliteTagStore : ITagStore
         return affected;
     }
 
-    /// <summary>from（とフォルダなら配下）の付与を to へ移す / 複製する。影響したパス（旧・新）を返す。</summary>
-    private List<string> MoveLocked(SqliteTransaction tx, string from, string to, bool copy)
+    /// <summary>移動・コピーで to にあった別のファイルを置き換えたか（ファイルのみ。フォルダの統合は対象外）。ロックの外で呼ぶ。</summary>
+    private static bool ReplacesFile(string from, string to)
     {
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return false; // 大文字小文字だけの名前変更
+        try
+        {
+            return File.Exists(to);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// from（とフォルダなら配下）の付与を to へ移す / 複製する。影響したパス（旧・新）を返す。
+    /// replaceDestination: to のファイルを上書きした。置き換えられたファイルの付与を先に消す。
+    /// </summary>
+    private List<string> MoveLocked(SqliteTransaction tx, string from, string to, bool copy, bool replaceDestination = false)
+    {
+        var replaced = new List<string>();
+        if (replaceDestination && Execute("DELETE FROM file_tags WHERE path_key=@k", tx, ("@k", to.ToUpperInvariant())) > 0)
+            replaced.Add(to);
+
         var fromKey = from.ToUpperInvariant();
         var prefix = fromKey.EndsWith('\\') ? fromKey : fromKey + "\\";
         // '\' の次の文字は ']'。prefix 以上 prefix の末尾を ']' にした文字列未満 = prefix で始まるもの（索引が効く）
@@ -479,7 +560,7 @@ public sealed class SqliteTagStore : ITagStore
                     r.IsDBNull(3) ? null : (byte[])r.GetValue(3)));
             }
         }
-        if (rows.Count == 0) return [];
+        if (rows.Count == 0) return replaced;
 
         if (!copy)
         {
@@ -487,7 +568,7 @@ public sealed class SqliteTagStore : ITagStore
                 ("@k", fromKey), ("@p", prefix), ("@e", prefixEnd));
         }
 
-        var affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var affected = new HashSet<string>(replaced, StringComparer.OrdinalIgnoreCase);
         var identities = new Dictionary<string, FileIdentity?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (path, tagId, serial, fileId) in rows)
         {

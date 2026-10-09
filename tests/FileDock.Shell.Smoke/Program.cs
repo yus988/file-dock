@@ -176,27 +176,32 @@ internal static class Program
         var sub = Directory.CreateDirectory(Path.Combine(src, "sub")).FullName;
         File.WriteAllText(Path.Combine(sub, "inner.txt"), "inner");
 
-        var r = ops.Copy(owner, new[] { a, sub }, dst);
+        var r = ops.CopyAsync(owner, new[] { a, sub }, dst).GetAwaiter().GetResult();
         Check("copy", r.Succeeded && !r.Aborted && r.Mappings.Count == 2
             && r.Mappings.All(m => m.Kind == FileOperationKind.Copy && m.DestinationPath != null && Path.Exists(m.DestinationPath))
             && File.Exists(Path.Combine(dst, "sub", "inner.txt")), Describe(r));
 
-        r = ops.Copy(owner, new[] { a }, src);
+        r = ops.CopyAsync(owner, new[] { a }, src).GetAwaiter().GetResult();
         Check("copy into same folder (rename on collision)", r.Succeeded && r.Mappings.Count == 1
             && r.Mappings[0].DestinationPath is string d && !string.Equals(d, a, StringComparison.OrdinalIgnoreCase) && File.Exists(d), Describe(r));
 
-        r = ops.Move(owner, new[] { b }, dst);
+        r = ops.MoveAsync(owner, new[] { b }, dst).GetAwaiter().GetResult();
         Check("move", r.Succeeded && r.Mappings.Count == 1 && !File.Exists(b)
             && string.Equals(r.Mappings[0].DestinationPath, Path.Combine(dst, "b.txt"), StringComparison.OrdinalIgnoreCase)
             && string.Equals(r.Mappings[0].SourcePath, b, StringComparison.OrdinalIgnoreCase), Describe(r));
 
         var copied = Path.Combine(dst, "a.txt");
-        r = ops.Rename(owner, copied, "c.txt");
+        r = ops.RenameAsync(owner, copied, "c.txt").GetAwaiter().GetResult();
         Check("rename", r.Succeeded && r.Mappings.Count == 1 && r.Mappings[0].Kind == FileOperationKind.Rename
             && string.Equals(r.Mappings[0].DestinationPath, Path.Combine(dst, "c.txt"), StringComparison.OrdinalIgnoreCase)
             && File.Exists(Path.Combine(dst, "c.txt")), Describe(r));
 
-        r = ops.Copy(owner, new[] { Path.Combine(src, "missing.txt") }, dst);
+        var partial = Directory.CreateDirectory(Path.Combine(temp, "partial")).FullName;
+        r = ops.MoveAsync(owner, new[] { Path.Combine(dst, "c.txt"), Path.Combine(src, "missing.txt") }, partial).GetAwaiter().GetResult();
+        Check("move with one missing source -> others moved, missing reported", r.Succeeded && r.Mappings.Count == 1
+            && File.Exists(Path.Combine(partial, "c.txt")) && r.ErrorMessage?.Contains("missing.txt") == true, Describe(r));
+
+        r = ops.CopyAsync(owner, new[] { Path.Combine(src, "missing.txt") }, dst).GetAwaiter().GetResult();
         Check("copy missing source -> failure, no throw", !r.Succeeded && r.ErrorMessage != null, Describe(r));
 
         var f1 = ops.CreateFolder(dst);

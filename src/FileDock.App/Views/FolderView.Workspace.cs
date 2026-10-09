@@ -106,11 +106,23 @@ public partial class FolderView
 
     private async void OnPruneClick(object sender, RoutedEventArgs e)
     {
+        if (ViewModel.Source is not TagItemSource { TagId: var tagId } || OwnerWindow is not { } w) return;
         PruneButton.IsEnabled = false;
         try
         {
+            // このタブのタグだけを対象にし、消す前に件数を確かめる（外したドライブ・つながらない NAS の項目は対象外）
             var store = _services.TagStore;
-            var removed = await Task.Run(store.PruneMissing);
+            var count = await Task.Run(() => store.CountMissing(tagId));
+            if (count == 0)
+            {
+                ShowToast("整理する項目はありませんでした（外したドライブ・つながらない場所の項目は残します）");
+                return;
+            }
+            var name = store.FindTag(tagId)?.Name ?? "タグ";
+            if (MessageBox.Show(w, $"見つからない項目 {count:N0} 件から、タグ「{name}」を外します。元に戻せません。\n\n外したドライブやつながらないネットワーク上の項目は対象外です。",
+                    "見つからない項目を整理", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                return;
+            var removed = await Task.Run(() => store.PruneMissing(tagId));
             ShowToast(removed > 0 ? $"見つからない項目 {removed:N0} 件のタグを整理しました" : "整理する項目はありませんでした");
         }
         catch (Exception ex)

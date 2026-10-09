@@ -3,7 +3,10 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Threading;
 using AvalonDock;
+using AvalonDock.Controls;
 using AvalonDock.Layout;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
@@ -85,6 +88,28 @@ public sealed partial class TabManager : ITabManager
 
     // 背面で続けて開いたタブを、開いた順に並べるための目印（アクティブが変わったら捨てる）
     private LayoutDocument? _lastBackgroundInsert;
+
+    static TabManager()
+    {
+        // タブ見出しのクリックでは AvalonDock がフォーカスを文書の枠（LayoutDocumentControl）に置き、中の FolderView に入らない。
+        // FolderView のショートカット（F5・Delete・Ctrl+Shift+C など）は中にフォーカスが無いと効かないので、一覧へ移す。
+        // クラスハンドラーなのでフローティングウィンドウ（別のビジュアルツリー）も対象になる
+        EventManager.RegisterClassHandler(typeof(LayoutDocumentControl), UIElement.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler((s, e) =>
+            {
+                if (ReferenceEquals(e.NewFocus, s) && s is LayoutDocumentControl { Model.Content: FolderView view })
+                    FocusListLater(view);
+            }));
+    }
+
+    /// <summary>レイアウトの更新（選択・表示）が済んでから、一覧にフォーカスが無ければ移す。</summary>
+    private static void FocusListLater(FolderView view)
+    {
+        view.Dispatcher.InvokeAsync(() =>
+        {
+            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusList();
+        }, DispatcherPriority.Loaded);
+    }
 
     public TabManager(DockingManager dock, AppServices services)
     {
@@ -224,6 +249,7 @@ public sealed partial class TabManager : ITabManager
         doc.IsSelected = true;
         doc.IsActive = true;
         SetActive(view);
+        FocusListLater(view);
     }
 
     public LayoutDocument? GetDocument(FolderView view) => _documents.GetValueOrDefault(view);
@@ -543,7 +569,10 @@ public sealed partial class TabManager : ITabManager
 
     private void OnActiveContentChanged(object? sender, EventArgs e)
     {
-        if (_dock.ActiveContent is FolderView view) SetActive(view);
+        if (_dock.ActiveContent is not FolderView view) return;
+        SetActive(view);
+        // AvalonDock は選択（表示）より前にフォーカスを戻そうとして失敗するので、表示後に一覧へ入れる
+        FocusListLater(view);
     }
 
     private void SetActive(FolderView view)

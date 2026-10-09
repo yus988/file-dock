@@ -182,18 +182,30 @@ public sealed class ShellLauncher : IShellLauncher
         }
     }
 
-    public string? TryResolveShortcut(string lnkPath)
+    public string? TryResolveShortcut(string lnkPath) => TryResolveShortcut(lnkPath, out _);
+
+    public string? TryResolveShortcut(string lnkPath, out bool? targetIsDirectory)
     {
+        targetIsDirectory = null;
         object? link = null;
+        // WIN32_FIND_DATAW（592 バイト）。先頭の dwFileAttributes はリンク作成時に記録された参照先の属性（ディスクを見ない）
+        const int findDataSize = 592;
+        var findData = Marshal.AllocHGlobal(findDataSize);
         try
         {
+            Marshal.Copy(new byte[findDataSize], 0, findData, findDataSize);
             var type = Type.GetTypeFromCLSID(ComIids.CLSID_ShellLink, true)!;
             link = Activator.CreateInstance(type);
             if (link is not IShellLinkW shellLink || link is not IPersistFile file) return null;
             file.Load(lnkPath, STGM_READ);
 
             var sb = new StringBuilder(32768);
-            if (shellLink.GetPath(sb, sb.Capacity, IntPtr.Zero, 0) == 0 && sb.Length > 0) return sb.ToString();
+            if (shellLink.GetPath(sb, sb.Capacity, findData, 0) == 0 && sb.Length > 0)
+            {
+                var attributes = (FileAttributes)Marshal.ReadInt32(findData);
+                if (attributes != 0) targetIsDirectory = (attributes & FileAttributes.Directory) != 0;
+                return sb.ToString();
+            }
 
             // ID リストだけのリンク
             if (shellLink.GetIDList(out var pidl) >= 0 && pidl != IntPtr.Zero)
@@ -210,6 +222,7 @@ public sealed class ShellLauncher : IShellLauncher
         finally
         {
             NativeMethods.ReleaseCom(link);
+            Marshal.FreeHGlobal(findData);
         }
     }
 

@@ -10,7 +10,7 @@
     <UserControl.Resources>
         <!-- 名前セル: アイコン + 名前 + タグの色点。名前変更の TextBox とホバーのコピーボタンは重ねて出す（行の幅を動かさない） -->
         <DataTemplate x:Key="NameCellTemplate">
-            <Grid x:Name="Root" Height="20">
+            <Grid x:Name="Root" MinHeight="20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="22" />
                     <ColumnDefinition Width="*" />

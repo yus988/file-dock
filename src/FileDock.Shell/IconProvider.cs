@@ -22,6 +22,9 @@ public sealed class IconProvider : IIconProvider, IDisposable
     };
 
     private readonly StaWorker _worker = new("FileDock.IconProvider");
+    // ネットワーク上のパスは別のワーカーで（止まった NAS の待ちで、ローカルのアイコンが全タブで出なくなるのを防ぐ）
+    private readonly StaWorker _networkWorker = new("FileDock.IconProvider.Network");
+    private readonly ConcurrentDictionary<string, bool> _rootIsNetwork = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<(string Key, IconSize Size), ImageSource> _cache = new();
     private readonly ConcurrentDictionary<(string Key, IconSize Size), Task<ImageSource>> _pending = new();
     // フォルダのパス → カスタム化されうる（ReadOnly/System 属性）か
@@ -29,10 +32,15 @@ public sealed class IconProvider : IIconProvider, IDisposable
     private readonly ConcurrentDictionary<string, string> _typeNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly double _scale;
 
-    // ワーカースレッドだけが触る
-    private readonly Dictionary<int, IImageList> _imageLists = new();
-    private readonly Dictionary<int, int> _imageListSizes = new();
-    private int _linkOverlayIndex = -2;
+    // ワーカースレッドごとの状態（イメージリストはそのスレッドで取得したものを使う）
+    private readonly ThreadLocal<WorkerState> _workerState = new(() => new WorkerState());
+
+    private sealed class WorkerState
+    {
+        public readonly Dictionary<int, IImageList> ImageLists = new();
+        public readonly Dictionary<int, int> ImageListSizes = new();
+        public int LinkOverlayIndex = -2;
+    }
 
     public IconProvider()
     {
@@ -68,7 +76,8 @@ public sealed class IconProvider : IIconProvider, IDisposable
         var requestKey = isDirectory ? ("dir:" + NormalizeKeyPath(path), size) : (FileKey(path), size);
         return _pending.GetOrAdd(requestKey, _ =>
         {
-            var task = _worker.InvokeAsync(() => LoadOnWorker(path, isDirectory, size));
+            var worker = IsNetworkPath(path) ? _networkWorker : _worker;
+            var task = worker.InvokeAsync(() => LoadOnWorker(path, isDirectory, size));
             task.ContinueWith(_ => _pending.TryRemove(requestKey, out Task<ImageSource>? _), TaskScheduler.Default);
             return task;
         });
@@ -205,12 +214,13 @@ public sealed class IconProvider : IIconProvider, IDisposable
 
     private int GetLinkOverlayIndex()
     {
-        if (_linkOverlayIndex == -2)
+        var state = _workerState.Value!;
+        if (state.LinkOverlayIndex == -2)
         {
-            try { _linkOverlayIndex = NativeMethods.SHGetIconOverlayIndexW(IntPtr.Zero, NativeMethods.IDO_SHGIOI_LINK); }
-            catch { _linkOverlayIndex = -1; }
+            try { state.LinkOverlayIndex = NativeMethods.SHGetIconOverlayIndexW(IntPtr.Zero, NativeMethods.IDO_SHGIOI_LINK); }
+            catch { state.LinkOverlayIndex = -1; }
         }
-        return _linkOverlayIndex;
+        return state.LinkOverlayIndex;
     }
 
     /// <summary>必要なピクセル数以上で最小のシステムイメージリスト。無ければ最大のもの。</summary>
@@ -230,9 +240,10 @@ public sealed class IconProvider : IIconProvider, IDisposable
 
     private IImageList? GetImageList(int shil, out int px)
     {
-        if (_imageLists.TryGetValue(shil, out var cached))
+        var state = _workerState.Value!;
+        if (state.ImageLists.TryGetValue(shil, out var cached))
         {
-            px = _imageListSizes[shil];
+            px = state.ImageListSizes[shil];
             return cached;
         }
         px = 0;
@@ -241,8 +252,8 @@ public sealed class IconProvider : IIconProvider, IDisposable
             var iid = ComIids.IImageList;
             if (NativeMethods.SHGetImageList(shil, ref iid, out var list) < 0 || list == null) return null;
             if (list.GetIconSize(out var cx, out _) < 0) return null;
-            _imageLists[shil] = list;
-            _imageListSizes[shil] = px = cx;
+            state.ImageLists[shil] = list;
+            state.ImageListSizes[shil] = px = cx;
             return list;
         }
         catch
@@ -275,5 +286,29 @@ public sealed class IconProvider : IIconProvider, IDisposable
         }
     }
 
-    public void Dispose() => _worker.Dispose();
+    /// <summary>UNC・ネットワークドライブか（ドライブの種類はルートごとに覚える。GetDriveType はネットワークに出ない）。</summary>
+    private bool IsNetworkPath(string path)
+    {
+        try
+        {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root)) return false;
+            if (_rootIsNetwork.TryGetValue(root, out var known)) return known;
+            var type = new DriveInfo(root).DriveType;
+            var isNetwork = type == DriveType.Network;
+            if (type != DriveType.NoRootDirectory) _rootIsNetwork[root] = isNetwork; // 未割り当ての文字は後で割り当てられうる
+            return isNetwork;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _worker.Dispose();
+        _networkWorker.Dispose();
+    }
 }
