@@ -1,0 +1,122 @@
+using System.IO;
+using System.Windows.Threading;
+using FileDock.Core.FileSystem;
+using FileDock.Core.Settings;
+using FileDock.Core.Tags;
+using FileDock.Shell;
+
+namespace FileDock.App.Services;
+
+/// <summary>
+/// コンポジションルート。サービスはすべてここで 1 回だけ作り、App 終了時に Dispose する。
+/// UI からは App.Services（または コンストラクタ引数）で参照する。
+/// </summary>
+public sealed class AppServices : IDisposable
+{
+    private readonly List<IDisposable> _disposables = [];
+
+    private AppServices(Dispatcher dispatcher, string? dataDirectoryOverride, bool isCaptureMode)
+    {
+        Dispatcher = dispatcher;
+        IsCaptureMode = isCaptureMode;
+
+        SettingsStore = new JsonSettingsStore(dataDirectoryOverride);
+        AppLog.Initialize(SettingsStore.DataDirectory);
+        Settings = SettingsStore.Load();
+
+        var dbPath = string.IsNullOrWhiteSpace(Settings.TagDatabasePath)
+            ? Path.Combine(SettingsStore.DataDirectory, "tags.db")
+            : Settings.TagDatabasePath!;
+        TagStore = Track(new SqliteTagStore(dbPath));
+        Tags = Track(new TagCatalog(TagStore, dispatcher));
+
+        DirectoryLister = new DirectoryLister();
+        WatcherFactory = new FolderWatcherFactory(() => TimeSpan.FromSeconds(Math.Max(1, Settings.PollingIntervalSeconds)));
+
+        var icons = new IconProvider();
+        Icons = Track(icons);
+        var thumbs = new ThumbnailProvider();
+        Thumbnails = Track(thumbs);
+        var clipboard = new ClipboardService();
+        Clipboard = Track(clipboard);
+        ContextMenu = new ShellContextMenu();
+        FileOperations = new FileOperations();
+        Launcher = new ShellLauncher();
+        KnownLocations = new KnownLocations();
+    }
+
+    public static AppServices Create(Dispatcher dispatcher, string? dataDirectoryOverride, bool isCaptureMode)
+        => new(dispatcher, dataDirectoryOverride, isCaptureMode);
+
+    public Dispatcher Dispatcher { get; }
+
+    /// <summary>キャプチャモード（DESIGN 6）。設定・セッションを保存しない。</summary>
+    public bool IsCaptureMode { get; }
+
+    public ISettingsStore SettingsStore { get; }
+    public AppSettings Settings { get; }
+    public ITagStore TagStore { get; }
+    public TagCatalog Tags { get; }
+    public IDirectoryLister DirectoryLister { get; }
+    public IFolderWatcherFactory WatcherFactory { get; }
+    public IIconProvider Icons { get; }
+    public IThumbnailProvider Thumbnails { get; }
+    public IShellContextMenu ContextMenu { get; }
+    public IFileOperations FileOperations { get; }
+    public IClipboardService Clipboard { get; }
+    public IShellLauncher Launcher { get; }
+    public IKnownLocations KnownLocations { get; }
+
+    /// <summary>設定が変わった（UI スレッド）。全 FolderView が購読して表示へ即時反映する。</summary>
+    public event EventHandler? SettingsChanged;
+
+    /// <summary>設定を変更して保存し、SettingsChanged を発火する。UI スレッドから呼ぶ。</summary>
+    public void UpdateSettings(Action<AppSettings> mutate)
+    {
+        mutate(Settings);
+        SaveSettings();
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SaveSettings()
+    {
+        if (IsCaptureMode) return;
+        try
+        {
+            SettingsStore.Save(Settings);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("設定の保存に失敗", ex);
+        }
+    }
+
+    public void ToggleHiddenFiles() => UpdateSettings(s => s.ShowHiddenFiles = !s.ShowHiddenFiles);
+
+    public void ToggleFileExtensions() => UpdateSettings(s => s.ShowFileExtensions = !s.ShowFileExtensions);
+
+    /// <summary>PathInput に渡す shell: 形式の解決。</summary>
+    public string? ResolveShellPath(string input) => KnownLocations.ResolveShellPath(input);
+
+    private T Track<T>(T item) where T : IDisposable
+    {
+        _disposables.Add(item);
+        return item;
+    }
+
+    public void Dispose()
+    {
+        for (var i = _disposables.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                _disposables[i].Dispose();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("サービスの破棄に失敗", ex);
+            }
+        }
+        _disposables.Clear();
+    }
+}

@@ -1,0 +1,1013 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows.Threading;
+using FileDock.App.Services;
+using FileDock.Core.FileSystem;
+using FileDock.Core.Models;
+using FileDock.Core.Navigation;
+using FileDock.Core.Paths;
+using FileDock.Core.Text;
+
+namespace FileDock.App.ViewModels;
+
+public sealed record Breadcrumb(string Path, string Name);
+
+public sealed class ToastEventArgs(string message, bool isError) : EventArgs
+{
+    public string Message { get; } = message;
+    public bool IsError { get; } = isError;
+}
+
+/// <summary>VM からビューへの選択要求（行の選択・フォーカス・インライン名前変更の開始）。</summary>
+public sealed class SelectionRequestEventArgs(IReadOnlyList<FileItemViewModel> items, bool focus, bool beginRename) : EventArgs
+{
+    public IReadOnlyList<FileItemViewModel> Items { get; } = items;
+    public bool Focus { get; } = focus;
+    public bool BeginRename { get; } = beginRename;
+}
+
+/// <summary>
+/// ブラウズビューの状態。表示項目は IItemSource から読み、監視の差分を UI スレッドで反映する。
+/// フォルダモード（NavigateTo）と、コレクションモード（ShowSource。タグ結果など）を持つ。
+/// メニュー・ドラッグ&ドロップ・名前変更の入力処理はビュー（FolderView）側にある。
+/// </summary>
+public sealed class FolderViewModel : ObservableBase, IDisposable
+{
+    private const int IncrementalLimit = 200;
+    private const int DiffResetThreshold = 1000;
+
+    private readonly AppServices _services;
+    private readonly Dispatcher _dispatcher;
+    private readonly FileItemContext _context;
+    private readonly NavigationHistory<string> _history = new();
+    private readonly Dictionary<string, FileItemViewModel> _byPath = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<FolderChangeBatch> _batchQueue = new();
+
+    private IItemSource? _source;
+    private CancellationTokenSource? _loadCts;
+    private int _generation;
+    private bool _processing;
+    private bool _rescanAfterLoad;
+    private bool _disposed;
+
+    private ItemComparer _comparer = new(SortColumn.Name, false);
+    private bool _showHidden;
+    private string _filterText = string.Empty;
+    private readonly HashSet<long> _tagFilter = [];
+
+    private HashSet<string>? _pendingSelect;
+    private DateTime _pendingSelectDeadline;
+    private string? _pendingRenamePath;
+
+    private string? _currentPath;
+    private string _title = string.Empty;
+    private string _description = string.Empty;
+    private bool _isLoading;
+    private string? _errorMessage;
+    private string _itemCountText = string.Empty;
+    private string _selectionText = string.Empty;
+    private string _watchStatusText = string.Empty;
+    private IReadOnlyList<FileItemViewModel> _selectedItems = [];
+
+    public FolderViewModel(AppServices services)
+    {
+        _services = services;
+        _dispatcher = services.Dispatcher;
+        _context = new FileItemContext(services.Icons, services.Tags, a => _dispatcher.InvokeAsync(a))
+        {
+            ShowExtensions = services.Settings.ShowFileExtensions,
+        };
+        _showHidden = services.Settings.ShowHiddenFiles;
+        _services.SettingsChanged += OnSettingsChanged;
+        _services.Tags.Changed += OnTagsChanged;
+    }
+
+    // ---- 公開状態 ----
+
+    /// <summary>表示中の項目（絞り込み・並べ替え済み）。</summary>
+    public BulkObservableCollection<FileItemViewModel> Items { get; } = new();
+
+    public ObservableCollection<Breadcrumb> Breadcrumbs { get; } = new();
+
+    public IItemSource? Source => _source;
+
+    public ItemSourceKind Mode => _source?.Kind ?? ItemSourceKind.Folder;
+
+    /// <summary>フォルダモードの現在のフォルダ。コレクションモードでは null。</summary>
+    public string? CurrentPath
+    {
+        get => _currentPath;
+        private set => Set(ref _currentPath, value);
+    }
+
+    /// <summary>タブ名の既定値（フォルダ名・タグ名）。</summary>
+    public string Title
+    {
+        get => _title;
+        private set => Set(ref _title, value);
+    }
+
+    /// <summary>フルパスなど（ツールチップ用）。</summary>
+    public string Description
+    {
+        get => _description;
+        private set => Set(ref _description, value);
+    }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set => Set(ref _isLoading, value);
+    }
+
+    /// <summary>一覧の場所に出すエラー（アクセス拒否・見つからない）。null なら一覧を出す。</summary>
+    public string? ErrorMessage
+    {
+        get => _errorMessage;
+        private set => Set(ref _errorMessage, value);
+    }
+
+    public string ItemCountText
+    {
+        get => _itemCountText;
+        private set => Set(ref _itemCountText, value);
+    }
+
+    public string SelectionText
+    {
+        get => _selectionText;
+        private set => Set(ref _selectionText, value);
+    }
+
+    public string WatchStatusText
+    {
+        get => _watchStatusText;
+        private set => Set(ref _watchStatusText, value);
+    }
+
+    public bool CanGoBack => Mode == ItemSourceKind.Folder && _history.CanGoBack;
+    public bool CanGoForward => Mode == ItemSourceKind.Folder && _history.CanGoForward;
+    public bool CanGoUp => Mode == ItemSourceKind.Folder && _currentPath is not null && Path.GetDirectoryName(_currentPath) is not null;
+
+    public SortColumn SortColumn => _comparer.Column;
+    public bool SortDescending => _comparer.Descending;
+
+    public string FilterText
+    {
+        get => _filterText;
+        set
+        {
+            value ??= string.Empty;
+            if (Set(ref _filterText, value)) RebuildVisible();
+        }
+    }
+
+    /// <summary>タグの絞り込み（OR）。空なら絞り込まない。変更後は SetTagFilter で反映する。</summary>
+    public IReadOnlyCollection<long> TagFilter => _tagFilter;
+
+    public void SetTagFilter(IEnumerable<long> tagIds)
+    {
+        _tagFilter.Clear();
+        foreach (var id in tagIds) _tagFilter.Add(id);
+        RebuildVisible();
+    }
+
+    public IReadOnlyList<FileItemViewModel> SelectedItems => _selectedItems;
+
+    /// <summary>拡張子表示の状態（名前変更時の選択範囲に使う）。</summary>
+    public bool ShowExtensions => _context.ShowExtensions;
+
+    // ---- イベント ----
+
+    public event EventHandler<ToastEventArgs>? ToastRequested;
+    public event EventHandler<SelectionRequestEventArgs>? SelectionRequested;
+
+    /// <summary>Items を Reset する直前・直後（ビューが選択とスクロール位置を退避・復元する）。</summary>
+    public event EventHandler? VisibleItemsResetting;
+    public event EventHandler? VisibleItemsReset;
+
+    /// <summary>新しい場所の読み込みを始めた（ビューは絞り込み・名前変更の状態を戻す）。</summary>
+    public event EventHandler? Navigated;
+
+    public void ShowToast(string message, bool isError = false) => ToastRequested?.Invoke(this, new ToastEventArgs(message, isError));
+
+    // ---- ナビゲーション ----
+
+    /// <summary>フォルダを開く。selectItem はそのフォルダ内のフルパス（選択してフォーカス）。</summary>
+    public Task NavigateTo(string path, string? selectItem = null) => NavigateCore(path, selectItem, addToHistory: true);
+
+    private Task NavigateCore(string path, string? selectItem, bool addToHistory)
+    {
+        string normalized;
+        try
+        {
+            normalized = PathUtil.NormalizeFullPath(path);
+        }
+        catch (Exception)
+        {
+            ShowToast($"パスを解釈できませんでした: {path}", isError: true);
+            return Task.CompletedTask;
+        }
+        if (addToHistory) _history.Navigate(normalized);
+        else _history.ReplaceCurrent(normalized);
+        var src = new FolderItemSource(normalized, _services.DirectoryLister, _services.TagStore, _services.WatcherFactory);
+        return LoadSourceAsync(src, selectItem);
+    }
+
+    /// <summary>フォルダ以外の供給元（タグ結果など）を表示する。履歴は使わない。</summary>
+    public Task ShowSource(IItemSource source) => LoadSourceAsync(source, null);
+
+    public void GoBack()
+    {
+        if (!CanGoBack) return;
+        var from = _currentPath;
+        var target = _history.GoBack();
+        _ = LoadSourceAsync(CreateFolderSource(target), ChildToSelect(target, from));
+    }
+
+    public void GoForward()
+    {
+        if (!CanGoForward) return;
+        var from = _currentPath;
+        var target = _history.GoForward();
+        _ = LoadSourceAsync(CreateFolderSource(target), ChildToSelect(target, from));
+    }
+
+    public void GoUp()
+    {
+        if (!CanGoUp || _currentPath is null) return;
+        var parent = Path.GetDirectoryName(_currentPath);
+        if (parent is null) return;
+        _ = NavigateTo(parent, _currentPath);
+    }
+
+    /// <summary>F5。差分ではなく読み直す（選択は保つ）。</summary>
+    public void Refresh()
+    {
+        if (_source is null) return;
+        if (_source is FolderItemSource fs)
+        {
+            var selected = _selectedItems.Select(i => i.FullPath).ToList();
+            _ = LoadSourceAsync(CreateFolderSource(fs.FolderPath), null, selected);
+        }
+        else
+        {
+            _ = RescanAsync(_generation);
+        }
+    }
+
+    /// <summary>ウィンドウがアクティブに戻ったとき。エラー表示中・監視停止中なら読み直す。</summary>
+    public void RefreshIfUnhealthy()
+    {
+        if (_source is null || IsLoading) return;
+        if (ErrorMessage is not null || _source.WatchMode == FolderWatchMode.Stopped) Refresh();
+    }
+
+    private FolderItemSource CreateFolderSource(string path)
+        => new(path, _services.DirectoryLister, _services.TagStore, _services.WatcherFactory);
+
+    private static string? ChildToSelect(string target, string? from)
+    {
+        // 戻った先が元の場所の祖先なら、通ってきた子フォルダを選ぶ
+        if (from is null || !PathUtil.IsSameOrDescendant(target, from) || PathUtil.PathEquals(target, from)) return null;
+        var rel = Path.GetRelativePath(target, from);
+        var first = rel.Split('\\')[0];
+        return Path.Combine(target, first);
+    }
+
+    private async Task LoadSourceAsync(IItemSource src, string? selectItem, IReadOnlyList<string>? reselect = null)
+    {
+        if (_disposed)
+        {
+            src.Dispose();
+            return;
+        }
+
+        var gen = ++_generation;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        var ct = _loadCts.Token;
+
+        var old = _source;
+        if (old is not null)
+        {
+            old.Changed -= OnSourceChanged;
+            old.WatchModeChanged -= OnWatchModeChanged;
+            old.Dispose();
+        }
+        _source = src;
+        _batchQueue.Clear();
+        _processing = false;
+        _rescanAfterLoad = false;
+        _pendingSelect = null;
+        _pendingRenamePath = null;
+
+        CurrentPath = src.Kind == ItemSourceKind.Folder ? src.FolderPath : null;
+        Title = src.Title;
+        Description = src.Description;
+        UpdateBreadcrumbs();
+        OnPropertyChanged(nameof(Mode));
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+        OnPropertyChanged(nameof(CanGoUp));
+        ErrorMessage = null;
+        IsLoading = true;
+        _byPath.Clear();
+        _selectedItems = [];
+        VisibleItemsResetting?.Invoke(this, EventArgs.Empty);
+        Items.ReplaceAll([]);
+        VisibleItemsReset?.Invoke(this, EventArgs.Empty);
+        UpdateCounts();
+        Navigated?.Invoke(this, EventArgs.Empty);
+
+        src.Changed += OnSourceChanged;
+        src.WatchModeChanged += OnWatchModeChanged;
+        src.Start();
+        UpdateWatchStatus();
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var comparer = _comparer;
+            var context = _context;
+            var filter = CaptureFilter(src.Kind);
+            // 並べ替えまでバックグラウンドで済ませる（種類列だけはシェルの種類名を使うので UI スレッドで）
+            var sortInBackground = comparer.Column != SortColumn.Type;
+            var (all, visible) = await Task.Run(async () =>
+            {
+                var listing = await src.LoadAsync(ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                var built = BuildItems(context, listing);
+                var vis = built.Where(i => filter.Passes(i)).ToList();
+                if (sortInBackground) vis.Sort(comparer);
+                return (built, vis);
+            }, ct);
+            if (gen != _generation) return;
+
+            foreach (var item in all) _byPath[item.FullPath] = item;
+            if (!sortInBackground) visible.Sort(comparer);
+            Items.ReplaceAll(visible);
+            IsLoading = false;
+            UpdateCounts();
+            if (stopwatch.ElapsedMilliseconds > 300 || _services.IsCaptureMode)
+                AppLog.Info($"一覧の読み込み: {all.Count:N0} 件 {stopwatch.ElapsedMilliseconds} ms ({src.Description})");
+
+            var toSelect = new List<FileItemViewModel>();
+            if (selectItem is not null && _byPath.TryGetValue(selectItem, out var sel)) toSelect.Add(sel);
+            if (reselect is not null)
+            {
+                foreach (var p in reselect)
+                    if (_byPath.TryGetValue(p, out var it)) toSelect.Add(it);
+            }
+            SelectionRequested?.Invoke(this, new SelectionRequestEventArgs(toSelect, focus: true, beginRename: false));
+
+            if (_rescanAfterLoad)
+            {
+                _rescanAfterLoad = false;
+                _batchQueue.Enqueue(new FolderChangeBatch(src.FolderPath ?? string.Empty, [], true, false));
+                StartProcessing();
+            }
+        }
+        catch (OperationCanceledException) when (gen != _generation || ct.IsCancellationRequested)
+        {
+            // 次の移動で取り消された
+        }
+        catch (Exception ex)
+        {
+            if (gen != _generation) return;
+            IsLoading = false;
+            ErrorMessage = DescribeLoadError(ex, src);
+            if (ex is not (DirectoryNotFoundException or UnauthorizedAccessException or IOException))
+                AppLog.Error($"一覧の読み込みに失敗: {src.Description}", ex);
+            // 開けないフォルダは監視しない
+            src.Changed -= OnSourceChanged;
+            src.WatchModeChanged -= OnWatchModeChanged;
+            src.Dispose();
+            UpdateWatchStatus(forceStopped: true);
+            UpdateCounts();
+        }
+    }
+
+    private static List<FileItemViewModel> BuildItems(FileItemContext context, ItemListing listing)
+    {
+        var list = new List<FileItemViewModel>(listing.Entries.Count);
+        foreach (var e in listing.Entries)
+        {
+            listing.TagIds.TryGetValue(e.FullPath, out var tags);
+            var missing = listing.MissingPaths?.Contains(e.FullPath) ?? false;
+            list.Add(new FileItemViewModel(context, e, tags, missing));
+        }
+        return list;
+    }
+
+    private static string DescribeLoadError(Exception ex, IItemSource src) => ex switch
+    {
+        DirectoryNotFoundException => $"フォルダーが見つかりません。\n{src.Description}",
+        UnauthorizedAccessException => $"このフォルダーを開くアクセス許可がありません。\n{src.Description}",
+        IOException io => $"フォルダーを開けませんでした。\n{io.Message}",
+        _ => $"一覧を読み込めませんでした。\n{ex.Message}",
+    };
+
+    private void UpdateBreadcrumbs()
+    {
+        Breadcrumbs.Clear();
+        if (_currentPath is null) return;
+        try
+        {
+            foreach (var p in PathUtil.GetAncestry(_currentPath))
+                Breadcrumbs.Add(new Breadcrumb(p, PathUtil.GetDisplayName(p)));
+        }
+        catch (Exception)
+        {
+            Breadcrumbs.Add(new Breadcrumb(_currentPath, _currentPath));
+        }
+    }
+
+    // ---- 表示の絞り込みと並べ替え ----
+
+    private bool Passes(FileItemViewModel item) => CaptureFilter(Mode).Passes(item);
+
+    /// <summary>表示条件のスナップショット（バックグラウンドでも使えるように）。</summary>
+    private FilterState CaptureFilter(ItemSourceKind mode)
+        => new(_showHidden || mode != ItemSourceKind.Folder, _filterText, _tagFilter.Count > 0 ? [.. _tagFilter] : null);
+
+    private sealed record FilterState(bool ShowHidden, string Text, HashSet<long>? Tags)
+    {
+        public bool Passes(FileItemViewModel item)
+        {
+            if (!ShowHidden && item.IsHidden) return false;
+            if (Text.Length > 0 && item.Name.IndexOf(Text, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            if (Tags is not null && !item.TagIds.Any(Tags.Contains)) return false;
+            return true;
+        }
+    }
+
+    /// <summary>ヘッダークリック。同じ列なら昇順 ↔ 降順。</summary>
+    public void SortBy(SortColumn column)
+    {
+        var desc = _comparer.Column == column && !_comparer.Descending;
+        SetSort(column, desc);
+    }
+
+    public void SetSort(SortColumn column, bool descending)
+    {
+        _comparer = new ItemComparer(column, descending);
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortDescending));
+        RebuildVisible();
+    }
+
+    private void RebuildVisible()
+    {
+        var filter = CaptureFilter(Mode);
+        var visible = _byPath.Values.Where(filter.Passes).ToList();
+        visible.Sort(_comparer);
+        VisibleItemsResetting?.Invoke(this, EventArgs.Empty);
+        Items.ReplaceAll(visible);
+        VisibleItemsReset?.Invoke(this, EventArgs.Empty);
+        UpdateCounts();
+    }
+
+    private int FindInsertIndex(FileItemViewModel item, int skipIndex = -1)
+    {
+        var count = Items.Count - (skipIndex >= 0 ? 1 : 0);
+        int lo = 0, hi = count;
+        while (lo < hi)
+        {
+            var mid = (lo + hi) >>> 1;
+            var real = skipIndex >= 0 && mid >= skipIndex ? mid + 1 : mid;
+            if (_comparer.Compare(Items[real], item) <= 0) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    /// <summary>表示条件・並び位置を合わせ直す（選択を保つため Move を使う）。</summary>
+    private void Reposition(FileItemViewModel item)
+    {
+        var visible = Passes(item);
+        var idx = Items.IndexOf(item);
+        if (visible && idx < 0)
+        {
+            Items.Insert(FindInsertIndex(item), item);
+        }
+        else if (!visible && idx >= 0)
+        {
+            Items.RemoveAt(idx);
+        }
+        else if (visible)
+        {
+            var target = FindInsertIndex(item, idx);
+            if (target != idx) Items.Move(idx, target);
+        }
+    }
+
+    // ---- 項目の追加・更新・削除 ----
+
+    private FileItemViewModel Upsert(FileEntry entry, IReadOnlyList<long>? tagIds)
+    {
+        if (_byPath.TryGetValue(entry.FullPath, out var item))
+        {
+            item.Update(entry);
+            if (tagIds is not null && !tagIds.SequenceEqual(item.TagIds)) item.SetTagIds(tagIds);
+            Reposition(item);
+        }
+        else
+        {
+            item = new FileItemViewModel(_context, entry, tagIds);
+            _byPath[entry.FullPath] = item;
+            if (Passes(item)) Items.Insert(FindInsertIndex(item), item);
+            OnItemArrived(item);
+        }
+        return item;
+    }
+
+    private void Remove(string path)
+    {
+        if (!_byPath.Remove(path, out var item)) return;
+        item.IsRenaming = false;
+        Items.Remove(item);
+    }
+
+    private void Rekey(FileItemViewModel item, FileEntry entry, IReadOnlyList<long>? tagIds)
+    {
+        _byPath.Remove(item.FullPath);
+        item.Update(entry);
+        _byPath[entry.FullPath] = item;
+        if (tagIds is not null) item.SetTagIds(tagIds);
+        Reposition(item);
+    }
+
+    public FileItemViewModel? Find(string path) => _byPath.GetValueOrDefault(path);
+
+    /// <summary>
+    /// アプリ内の作成・名前変更の直後に、監視を待たずにその項目を反映する（監視の後続イベントとは冪等）。
+    /// 現在のフォルダ直下でなければ何もしない。
+    /// </summary>
+    public FileItemViewModel? UpsertNow(string path, IReadOnlyList<long>? tagIds = null)
+    {
+        if (!IsDirectChild(path)) return null;
+        var entry = _services.DirectoryLister.TryGetEntry(path);
+        if (entry is null) return null;
+        var item = Upsert(entry, tagIds ?? SafeGetTagIds(path));
+        UpdateCounts();
+        return item;
+    }
+
+    /// <summary>アプリ内の削除の直後。実体が無くなっていれば一覧から外す。</summary>
+    public void RemoveIfGone(string path)
+    {
+        if (!_byPath.ContainsKey(path)) return;
+        if (File.Exists(path) || Directory.Exists(path)) return;
+        Remove(path);
+        UpdateCounts();
+    }
+
+    /// <summary>アプリ内の名前変更の直後。選択を保ったまま行を書き換える。</summary>
+    public FileItemViewModel? ApplyRename(string oldPath, string newPath)
+    {
+        var entry = _services.DirectoryLister.TryGetEntry(newPath);
+        if (entry is null) return null;
+        if (_byPath.TryGetValue(oldPath, out var item) && !_byPath.ContainsKey(newPath))
+        {
+            Rekey(item, entry, SafeGetTagIds(newPath));
+            UpdateCounts();
+            return item;
+        }
+        return UpsertNow(newPath);
+    }
+
+    private bool IsDirectChild(string path)
+    {
+        if (Mode != ItemSourceKind.Folder || _currentPath is null) return false;
+        var parent = Path.GetDirectoryName(path);
+        return parent is not null && PathUtil.PathEquals(parent, _currentPath);
+    }
+
+    private IReadOnlyList<long> SafeGetTagIds(string path)
+    {
+        try
+        {
+            return _services.TagStore.GetTagIds(path);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("タグの取得に失敗", ex);
+            return [];
+        }
+    }
+
+    // ---- 作成・貼り付け後の選択 ----
+
+    /// <summary>
+    /// これらのパスが一覧に現れたら選択する（監視の反映を待つ。数秒で期限切れ）。
+    /// beginRename=true なら最初の 1 件でインライン名前変更を始める。
+    /// </summary>
+    public void SelectWhenAvailable(IEnumerable<string> paths, bool beginRename = false)
+    {
+        _pendingSelect = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+        _pendingSelectDeadline = DateTime.UtcNow.AddSeconds(5);
+        _pendingRenamePath = beginRename ? _pendingSelect.FirstOrDefault() : null;
+        RaisePendingSelection();
+    }
+
+    private void OnItemArrived(FileItemViewModel item)
+    {
+        if (_pendingSelect is null) return;
+        if (DateTime.UtcNow > _pendingSelectDeadline)
+        {
+            _pendingSelect = null;
+            _pendingRenamePath = null;
+            return;
+        }
+        if (_pendingSelect.Contains(item.FullPath)) RaisePendingSelection();
+    }
+
+    private void RaisePendingSelection()
+    {
+        if (_pendingSelect is null) return;
+        var present = _pendingSelect.Select(p => _byPath.GetValueOrDefault(p)).OfType<FileItemViewModel>().ToList();
+        if (present.Count == 0) return;
+        var rename = _pendingRenamePath is not null && present.Count == 1
+                     && string.Equals(present[0].FullPath, _pendingRenamePath, StringComparison.OrdinalIgnoreCase);
+        if (rename) _pendingRenamePath = null;
+        SelectionRequested?.Invoke(this, new SelectionRequestEventArgs(present, focus: true, beginRename: rename));
+        if (present.Count == _pendingSelect.Count) _pendingSelect = null;
+    }
+
+    /// <summary>ビューの選択が変わった。</summary>
+    public void SetSelection(IReadOnlyList<FileItemViewModel> selected)
+    {
+        _selectedItems = selected;
+        UpdateSelectionText();
+    }
+
+    // ---- 監視の反映 ----
+
+    private void OnSourceChanged(object? sender, FolderChangeBatch batch)
+    {
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || !ReferenceEquals(sender, _source)) return;
+            if (IsLoading)
+            {
+                _rescanAfterLoad = true;
+                if (batch.FolderMissing)
+                {
+                    _batchQueue.Enqueue(batch);
+                }
+                return;
+            }
+            _batchQueue.Enqueue(batch);
+            StartProcessing();
+        });
+    }
+
+    private void OnWatchModeChanged(object? sender, EventArgs e)
+    {
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || !ReferenceEquals(sender, _source)) return;
+            UpdateWatchStatus();
+        });
+    }
+
+    private void StartProcessing()
+    {
+        if (_processing) return;
+        _ = ProcessQueueAsync(_generation);
+    }
+
+    private async Task ProcessQueueAsync(int gen)
+    {
+        _processing = true;
+        try
+        {
+            while (_batchQueue.Count > 0 && gen == _generation && !_disposed)
+            {
+                var batch = _batchQueue.Dequeue();
+                if (batch.FolderMissing && Mode == ItemSourceKind.Folder)
+                {
+                    _batchQueue.Clear();
+                    HandleFolderMissing();
+                    return;
+                }
+                if (batch.RequiresFullRescan || batch.Changes.Count > IncrementalLimit)
+                {
+                    // 再列挙はそれまでの変更を全部含むので、溜まった束も捨てる
+                    _batchQueue.Clear();
+                    await RescanAsync(gen);
+                    continue;
+                }
+                await ApplyChangesAsync(batch.Changes, gen);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("変更の反映に失敗", ex);
+        }
+        finally
+        {
+            if (gen == _generation) _processing = false;
+        }
+    }
+
+    private sealed record ResolvedChange(FolderChange Change, FileEntry? Entry, IReadOnlyList<long>? TagIds);
+
+    private async Task ApplyChangesAsync(IReadOnlyList<FolderChange> changes, int gen)
+    {
+        var lister = _services.DirectoryLister;
+        var tagStore = _services.TagStore;
+        var isFolder = Mode == ItemSourceKind.Folder;
+        var known = new HashSet<string>(_byPath.Keys, StringComparer.OrdinalIgnoreCase);
+
+        // ディスクと DB はバックグラウンドで読む
+        var resolved = await Task.Run(() =>
+        {
+            var list = new List<ResolvedChange>(changes.Count);
+            foreach (var c in changes)
+            {
+                var entry = lister.TryGetEntry(c.FullPath);
+                IReadOnlyList<long>? tags = null;
+                if (entry is not null)
+                {
+                    try
+                    {
+                        if (c.Kind == FolderChangeKind.Renamed && c.OldFullPath is not null && isFolder)
+                        {
+                            // アプリ外の名前変更にもタグを追従させる（アプリ内操作で既に移していれば何もしない）
+                            tagStore.NotifyMoved(c.OldFullPath, c.FullPath);
+                        }
+                        if (c.Kind is FolderChangeKind.Created or FolderChangeKind.Renamed || !known.Contains(c.FullPath))
+                            tags = tagStore.GetTagIds(c.FullPath);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Error("タグの追従に失敗", ex);
+                    }
+                }
+                list.Add(new ResolvedChange(c, entry, tags));
+            }
+            return list;
+        });
+        if (gen != _generation || _disposed) return;
+
+        foreach (var r in resolved)
+        {
+            var c = r.Change;
+            if (c.Kind == FolderChangeKind.Renamed && c.OldFullPath is not null)
+            {
+                if (r.Entry is null)
+                {
+                    Remove(c.OldFullPath);
+                    Remove(c.FullPath);
+                }
+                else if (_byPath.TryGetValue(c.OldFullPath, out var oldItem) && !_byPath.ContainsKey(c.FullPath)
+                         && !string.Equals(c.OldFullPath, c.FullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    Rekey(oldItem, r.Entry, r.TagIds);
+                }
+                else
+                {
+                    if (!string.Equals(c.OldFullPath, c.FullPath, StringComparison.OrdinalIgnoreCase)) Remove(c.OldFullPath);
+                    if (IsAcceptable(r.Entry)) Upsert(r.Entry, r.TagIds);
+                }
+                continue;
+            }
+
+            if (r.Entry is null) Remove(c.FullPath);
+            else if (IsAcceptable(r.Entry)) Upsert(r.Entry, r.TagIds);
+        }
+        UpdateCounts();
+        UpdateSelectionText();
+    }
+
+    /// <summary>フォルダモードでは直下の子だけを受け付ける（監視の取りこぼし対策）。</summary>
+    private bool IsAcceptable(FileEntry entry) => Mode != ItemSourceKind.Folder || IsDirectChild(entry.FullPath);
+
+    private async Task RescanAsync(int gen)
+    {
+        var src = _source;
+        if (src is null) return;
+        if (ErrorMessage is not null)
+        {
+            // エラー表示中は差分ではなく読み直す
+            if (src is FolderItemSource fs) _ = LoadSourceAsync(CreateFolderSource(fs.FolderPath), null);
+            return;
+        }
+
+        var ct = _loadCts?.Token ?? CancellationToken.None;
+        ItemListing listing;
+        try
+        {
+            listing = await Task.Run(() => src.LoadAsync(ct), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (DirectoryNotFoundException) when (src.Kind == ItemSourceKind.Folder)
+        {
+            if (gen == _generation) HandleFolderMissing();
+            return;
+        }
+        catch (Exception ex)
+        {
+            if (gen != _generation) return;
+            ErrorMessage = DescribeLoadError(ex, src);
+            UpdateCounts();
+            return;
+        }
+        if (gen != _generation || _disposed) return;
+
+        var before = _byPath.Values.Select(i => i.Entry).ToList();
+        var diff = ListingDiff.Compute(before, listing.Entries);
+
+        if (diff.Added.Count + diff.RemovedPaths.Count > DiffResetThreshold)
+        {
+            var all = BuildItems(_context, listing);
+            _byPath.Clear();
+            foreach (var item in all) _byPath[item.FullPath] = item;
+            RebuildVisible();
+            return;
+        }
+
+        foreach (var p in diff.RemovedPaths) Remove(p);
+        foreach (var e in diff.Updated) Upsert(e, null);
+        foreach (var e in diff.Added) Upsert(e, listing.TagIds.GetValueOrDefault(e.FullPath) ?? []);
+
+        // タグ・欠落状態の変化（コレクションモードの再読み込みで主に使う）
+        foreach (var item in _byPath.Values)
+        {
+            var tags = listing.TagIds.GetValueOrDefault(item.FullPath) ?? [];
+            if (!tags.SequenceEqual(item.TagIds))
+            {
+                item.SetTagIds(tags);
+                if (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(item);
+            }
+            var missing = listing.MissingPaths?.Contains(item.FullPath) ?? false;
+            if (missing != item.IsMissing) item.IsMissing = missing;
+        }
+        UpdateCounts();
+        UpdateSelectionText();
+    }
+
+    private void HandleFolderMissing()
+    {
+        var path = _currentPath;
+        if (path is null) return;
+        string? ancestor = null;
+        for (var p = Path.GetDirectoryName(path); p is not null; p = Path.GetDirectoryName(p))
+        {
+            try
+            {
+                if (Directory.Exists(p))
+                {
+                    ancestor = p;
+                    break;
+                }
+            }
+            catch (Exception)
+            {
+                // 次の祖先へ
+            }
+        }
+        if (ancestor is null)
+        {
+            ErrorMessage = $"フォルダーが見つかりません。\n{path}";
+            _source?.Dispose();
+            UpdateWatchStatus(forceStopped: true);
+            return;
+        }
+        ShowToast($"フォルダーが見つからないため、{PathUtil.GetDisplayName(ancestor)} に移動しました", isError: true);
+        _ = NavigateTo(ancestor);
+    }
+
+    // ---- タグ・設定の変化 ----
+
+    private void OnTagsChanged(object? sender, TagCatalogChangedEventArgs e)
+    {
+        if (_disposed) return;
+        if (e.DefinitionsChanged)
+        {
+            foreach (var item in _byPath.Values) item.RefreshTagDisplay();
+        }
+
+        var affected = e.AffectedPaths.Select(p => _byPath.GetValueOrDefault(p)).OfType<FileItemViewModel>().Distinct().ToList();
+        if (affected.Count > 0)
+        {
+            var gen = _generation;
+            var store = _services.TagStore;
+            var paths = affected.Select(i => i.FullPath).ToList();
+            _ = Task.Run(() => paths.Select(p =>
+            {
+                try
+                {
+                    return store.GetTagIds(p);
+                }
+                catch (Exception)
+                {
+                    return (IReadOnlyList<long>)[];
+                }
+            }).ToList()).ContinueWith(t =>
+            {
+                if (t.IsFaulted || gen != _generation || _disposed) return;
+                for (var i = 0; i < affected.Count; i++)
+                {
+                    affected[i].SetTagIds(t.Result[i]);
+                    if (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(affected[i]);
+                }
+                UpdateCounts();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        else if (e.DefinitionsChanged && (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0))
+        {
+            RebuildVisible();
+        }
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        var s = _services.Settings;
+        if (s.ShowFileExtensions != _context.ShowExtensions)
+        {
+            _context.ShowExtensions = s.ShowFileExtensions;
+            foreach (var item in _byPath.Values) item.RefreshDisplayName();
+        }
+        if (s.ShowHiddenFiles != _showHidden)
+        {
+            _showHidden = s.ShowHiddenFiles;
+            RebuildVisible();
+        }
+    }
+
+    // ---- ステータスバー ----
+
+    private void UpdateCounts()
+    {
+        if (ErrorMessage is not null)
+        {
+            ItemCountText = string.Empty;
+            return;
+        }
+        var total = _byPath.Count;
+        var visible = Items.Count;
+        ItemCountText = visible == total
+            ? $"{visible:N0} 個の項目"
+            : $"{visible:N0} 個の項目（全 {total:N0} 個）";
+    }
+
+    private void UpdateSelectionText()
+    {
+        var n = _selectedItems.Count;
+        if (n == 0)
+        {
+            SelectionText = string.Empty;
+            return;
+        }
+        long size = 0;
+        var anyFile = false;
+        foreach (var i in _selectedItems)
+        {
+            if (i.IsDirectory || i.IsMissing) continue;
+            anyFile = true;
+            size += i.Size;
+        }
+        SelectionText = anyFile ? $"{n:N0} 個を選択  {SizeFormatter.FormatShort(size)}" : $"{n:N0} 個を選択";
+    }
+
+    private void UpdateWatchStatus(bool forceStopped = false)
+    {
+        var mode = forceStopped ? FolderWatchMode.Stopped : _source?.WatchMode;
+        WatchStatusText = mode switch
+        {
+            null => string.Empty,
+            FolderWatchMode.Watching => "自動更新",
+            FolderWatchMode.Polling => "ポーリング",
+            FolderWatchMode.NotStarted => string.Empty,
+            _ => "監視停止",
+        };
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _generation++;
+        _services.SettingsChanged -= OnSettingsChanged;
+        _services.Tags.Changed -= OnTagsChanged;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
+        if (_source is not null)
+        {
+            _source.Changed -= OnSourceChanged;
+            _source.WatchModeChanged -= OnWatchModeChanged;
+            _source.Dispose();
+            _source = null;
+        }
+        _batchQueue.Clear();
+    }
+}

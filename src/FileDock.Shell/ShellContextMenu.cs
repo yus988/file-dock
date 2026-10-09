@@ -1,0 +1,485 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using FileDock.Shell.Interop;
+
+namespace FileDock.Shell;
+
+public sealed class ShellContextMenu : IShellContextMenu
+{
+    private const uint ExtraIdFirst = 1;
+    private const uint ExtraIdLast = 0x0FFF;
+    private const uint ShellIdFirst = 0x1000;
+    private const uint ShellIdLast = 0x7FFF;
+
+    public void ShowForItems(Window owner, IReadOnlyList<string> paths, Point screenPoint,
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null)
+    {
+        if (paths.Count == 0) return;
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        using var session = MenuSession.CreateForItems(hwnd, paths, extraItems, extended);
+        Show(session, hwnd, screenPoint, onVerb);
+    }
+
+    public void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        using var session = MenuSession.CreateForBackground(hwnd, folderPath, extraItems, extended);
+        Show(session, hwnd, screenPoint, onVerb);
+    }
+
+    private static void Show(MenuSession session, IntPtr hwnd, Point screenPoint, Func<string, bool>? onVerb)
+    {
+        if (session.HMenu == IntPtr.Zero || NativeMethods.GetMenuItemCount(session.HMenu) <= 0) return;
+
+        int x = (int)Math.Round(screenPoint.X), y = (int)Math.Round(screenPoint.Y);
+        Action? extraAction = null;
+
+        var source = hwnd != IntPtr.Zero ? HwndSource.FromHwnd(hwnd) : null;
+        HwndSourceHook hook = session.HandleMenuMessage;
+        source?.AddHook(hook);
+        int cmd;
+        try
+        {
+            // 前面化しないとメニュー外クリックで閉じない（TrackPopupMenu の既知の癖）
+            NativeMethods.SetForegroundWindow(hwnd);
+            cmd = NativeMethods.TrackPopupMenuEx(session.HMenu, NativeMethods.TPM_RETURNCMD | NativeMethods.TPM_RIGHTBUTTON, x, y, hwnd, IntPtr.Zero);
+            NativeMethods.PostMessage(hwnd, NativeMethods.WM_NULL, IntPtr.Zero, IntPtr.Zero);
+        }
+        finally
+        {
+            source?.RemoveHook(hook);
+        }
+
+        if (cmd <= 0) return;
+        if (cmd < ShellIdFirst)
+        {
+            session.ExtraActions.TryGetValue((uint)cmd, out extraAction);
+        }
+        else if (session.ContextMenu != null)
+        {
+            uint offset = (uint)cmd - ShellIdFirst;
+            var verb = session.GetVerb(offset);
+            if (onVerb != null && onVerb(verb)) return;
+            session.Invoke(offset, hwnd, x, y);
+        }
+
+        // メニューを閉じた後に独自項目の処理を実行する
+        session.Dispose();
+        extraAction?.Invoke();
+    }
+
+    /// <summary>メニュー 1 回分のネイティブ資源。テストからも組み立てだけを行えるよう internal。</summary>
+    internal sealed class MenuSession : IDisposable
+    {
+        private readonly List<IntPtr> _pidls = new();
+        private readonly List<IntPtr> _bitmaps = new();
+        private object? _menuObject;
+        private bool _disposed;
+
+        public IntPtr HMenu { get; private set; }
+        public IContextMenu? ContextMenu { get; private set; }
+        public IContextMenu2? ContextMenu2 { get; private set; }
+        public IContextMenu3? ContextMenu3 { get; private set; }
+        public Dictionary<uint, Action> ExtraActions { get; } = new();
+        public string? Directory { get; private set; }
+
+        public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        {
+            var s = new MenuSession();
+            try
+            {
+                s.Directory = SafeParent(paths[0]);
+                s.BindItems(hwnd, paths);
+                s.BuildMenu(extraItems, extended);
+            }
+            catch
+            {
+                // シェル拡張の例外では落とさない。組み立てられた範囲でメニューを出す
+            }
+            return s;
+        }
+
+        public static MenuSession CreateForBackground(IntPtr hwnd, string folderPath, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        {
+            var s = new MenuSession();
+            try
+            {
+                s.Directory = folderPath;
+                s.BindBackground(hwnd, folderPath);
+                s.BuildMenu(extraItems, extended);
+            }
+            catch
+            {
+                // 同上
+            }
+            return s;
+        }
+
+        private void BindItems(IntPtr hwnd, IReadOnlyList<string> paths)
+        {
+            var parsed = new List<(string Path, IntPtr Pidl)>();
+            foreach (var p in paths)
+            {
+                var pidl = NativeMethods.ParsePidl(p);
+                if (pidl == IntPtr.Zero) continue;
+                _pidls.Add(pidl);
+                parsed.Add((p, pidl));
+            }
+            if (parsed.Count == 0) return;
+
+            var firstParent = SafeParent(parsed[0].Path);
+            bool sameParent = parsed.All(e => string.Equals(SafeParent(e.Path), firstParent, StringComparison.OrdinalIgnoreCase));
+
+            if (!sameParent && TryBindItemArray(parsed.Select(e => e.Pidl).ToArray())) return;
+
+            // 同じ親（または配列からの取得に失敗したときは先頭と同じ親の項目だけ）
+            var group = sameParent
+                ? parsed
+                : parsed.Where(e => string.Equals(SafeParent(e.Path), firstParent, StringComparison.OrdinalIgnoreCase)).ToList();
+            BindSameParent(hwnd, group.Select(e => e.Pidl).ToArray());
+        }
+
+        private void BindSameParent(IntPtr hwnd, IntPtr[] absolutePidls)
+        {
+            var iidFolder = ComIids.IShellFolder;
+            if (NativeMethods.SHBindToParent(absolutePidls[0], ref iidFolder, out var pFolder, out _) < 0 || pFolder == IntPtr.Zero) return;
+            IShellFolder? folder = null;
+            try
+            {
+                folder = (IShellFolder)Marshal.GetObjectForIUnknown(pFolder);
+                // ILFindLastID は絶対 PIDL 内の最後の要素を指す（別途解放しない）
+                var children = absolutePidls.Select(NativeMethods.ILFindLastID).ToArray();
+                var iid = ComIids.IContextMenu;
+                if (folder.GetUIObjectOf(hwnd, (uint)children.Length, children, ref iid, IntPtr.Zero, out var pcm) >= 0 && pcm != IntPtr.Zero)
+                    SetMenuObject(pcm);
+            }
+            finally
+            {
+                NativeMethods.ReleaseCom(folder);
+                Marshal.Release(pFolder);
+            }
+        }
+
+        private bool TryBindItemArray(IntPtr[] absolutePidls)
+        {
+            IShellItemArray? array = null;
+            try
+            {
+                if (NativeMethods.SHCreateShellItemArrayFromIDLists((uint)absolutePidls.Length, absolutePidls, out array) < 0 || array == null) return false;
+                var bhid = ComIids.BHID_SFUIObject;
+                var iid = ComIids.IContextMenu;
+                if (array.BindToHandler(IntPtr.Zero, ref bhid, ref iid, out var pcm) < 0 || pcm == IntPtr.Zero) return false;
+                SetMenuObject(pcm);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                NativeMethods.ReleaseCom(array);
+            }
+        }
+
+        private void BindBackground(IntPtr hwnd, string folderPath)
+        {
+            var pidl = NativeMethods.ParsePidl(folderPath);
+            if (pidl == IntPtr.Zero) return;
+            _pidls.Add(pidl);
+            var iidFolder = ComIids.IShellFolder;
+            if (NativeMethods.SHBindToObject(IntPtr.Zero, pidl, IntPtr.Zero, ref iidFolder, out var pFolder) < 0 || pFolder == IntPtr.Zero) return;
+            IShellFolder? folder = null;
+            try
+            {
+                folder = (IShellFolder)Marshal.GetObjectForIUnknown(pFolder);
+                var iid = ComIids.IContextMenu;
+                if (folder.CreateViewObject(hwnd, ref iid, out var pcm) >= 0 && pcm != IntPtr.Zero)
+                    SetMenuObject(pcm);
+            }
+            finally
+            {
+                NativeMethods.ReleaseCom(folder);
+                Marshal.Release(pFolder);
+            }
+        }
+
+        private void SetMenuObject(IntPtr pcm)
+        {
+            try
+            {
+                _menuObject = Marshal.GetObjectForIUnknown(pcm);
+                ContextMenu = _menuObject as IContextMenu;
+                ContextMenu2 = _menuObject as IContextMenu2;
+                ContextMenu3 = _menuObject as IContextMenu3;
+            }
+            finally
+            {
+                Marshal.Release(pcm);
+            }
+        }
+
+        private void BuildMenu(IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        {
+            HMenu = NativeMethods.CreatePopupMenu();
+            if (HMenu == IntPtr.Zero) return;
+
+            uint nextId = ExtraIdFirst;
+            if (extraItems != null && extraItems.Count > 0)
+            {
+                AddExtraItems(HMenu, extraItems, ref nextId);
+                if (ContextMenu != null) InsertSeparator(HMenu);
+            }
+
+            if (ContextMenu != null)
+            {
+                uint flags = NativeMethods.CMF_NORMAL | NativeMethods.CMF_CANRENAME | (extended ? NativeMethods.CMF_EXTENDEDVERBS : 0);
+                try
+                {
+                    ContextMenu.QueryContextMenu(HMenu, (uint)NativeMethods.GetMenuItemCount(HMenu), ShellIdFirst, ShellIdLast, flags);
+                }
+                catch
+                {
+                    // シェル拡張の失敗は無視し、独自項目だけでも出す
+                }
+            }
+        }
+
+        private void AddExtraItems(IntPtr menu, IReadOnlyList<ShellMenuItem> items, ref uint nextId)
+        {
+            foreach (var item in items)
+            {
+                if (item.IsSeparator)
+                {
+                    InsertSeparator(menu);
+                    continue;
+                }
+
+                var mii = new MENUITEMINFO
+                {
+                    cbSize = Marshal.SizeOf<MENUITEMINFO>(),
+                    fMask = NativeMethods.MIIM_STRING | NativeMethods.MIIM_STATE | NativeMethods.MIIM_FTYPE,
+                    dwTypeData = item.Text,
+                    fState = (item.IsChecked ? NativeMethods.MFS_CHECKED : 0) | (item.IsEnabled ? 0 : NativeMethods.MFS_DISABLED),
+                };
+
+                if (item.Children != null && item.Children.Count > 0)
+                {
+                    var sub = NativeMethods.CreatePopupMenu();
+                    AddExtraItems(sub, item.Children, ref nextId);
+                    mii.fMask |= NativeMethods.MIIM_SUBMENU;
+                    mii.hSubMenu = sub; // 親メニューの DestroyMenu で一緒に破棄される
+                }
+                else if (nextId <= ExtraIdLast)
+                {
+                    mii.fMask |= NativeMethods.MIIM_ID;
+                    mii.wID = nextId;
+                    if (item.OnClick != null) ExtraActions[nextId] = item.OnClick;
+                    nextId++;
+                }
+
+                if (item.DotColor is Color color)
+                {
+                    var bmp = CreateDotBitmap(color);
+                    if (bmp != IntPtr.Zero)
+                    {
+                        _bitmaps.Add(bmp);
+                        mii.fMask |= NativeMethods.MIIM_BITMAP;
+                        mii.hbmpItem = bmp;
+                    }
+                }
+
+                NativeMethods.InsertMenuItem(menu, (uint)NativeMethods.GetMenuItemCount(menu), true, ref mii);
+            }
+        }
+
+        private static void InsertSeparator(IntPtr menu)
+        {
+            var mii = new MENUITEMINFO
+            {
+                cbSize = Marshal.SizeOf<MENUITEMINFO>(),
+                fMask = NativeMethods.MIIM_FTYPE,
+                fType = NativeMethods.MFT_SEPARATOR,
+            };
+            NativeMethods.InsertMenuItem(menu, (uint)NativeMethods.GetMenuItemCount(menu), true, ref mii);
+        }
+
+        /// <summary>メニューの小アイコン大の、アンチエイリアスした色の丸（32bpp 乗算済み ARGB の DIB セクション）。</summary>
+        private static IntPtr CreateDotBitmap(Color color)
+        {
+            int size = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON);
+            if (size <= 0) size = 16;
+            var bi = BITMAPINFO.Create32(size, size);
+            var hbmp = NativeMethods.CreateDIBSection(IntPtr.Zero, ref bi, NativeMethods.DIB_RGB_COLORS, out var bits, IntPtr.Zero, 0);
+            if (hbmp == IntPtr.Zero || bits == IntPtr.Zero) return IntPtr.Zero;
+
+            double radius = size * 0.3, center = size / 2.0;
+            const int ss = 4; // 4x4 のスーパーサンプリング
+            var pixels = new int[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int inside = 0;
+                    for (int sy = 0; sy < ss; sy++)
+                    {
+                        for (int sx = 0; sx < ss; sx++)
+                        {
+                            double dx = x + (sx + 0.5) / ss - center, dy = y + (sy + 0.5) / ss - center;
+                            if (dx * dx + dy * dy <= radius * radius) inside++;
+                        }
+                    }
+                    double coverage = inside / (double)(ss * ss) * (color.A / 255.0);
+                    int a = (int)Math.Round(255 * coverage);
+                    int r = (int)Math.Round(color.R * coverage);
+                    int g = (int)Math.Round(color.G * coverage);
+                    int b = (int)Math.Round(color.B * coverage);
+                    pixels[y * size + x] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+            Marshal.Copy(pixels, 0, bits, pixels.Length);
+            return hbmp;
+        }
+
+        /// <summary>メニュー表示中のメッセージを IContextMenu3/2 に回す（「新規作成」「送る」やオーナー描画項目に必要）。</summary>
+        public IntPtr HandleMenuMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            switch (msg)
+            {
+                case NativeMethods.WM_INITMENUPOPUP:
+                case NativeMethods.WM_DRAWITEM:
+                case NativeMethods.WM_MEASUREITEM:
+                case NativeMethods.WM_MENUCHAR:
+                case NativeMethods.WM_MENUSELECT:
+                    break;
+                default:
+                    return IntPtr.Zero;
+            }
+            // DRAWITEM/MEASUREITEM の wParam が 0 以外はコントロール由来なので対象外
+            if ((msg == NativeMethods.WM_DRAWITEM || msg == NativeMethods.WM_MEASUREITEM) && wParam != IntPtr.Zero) return IntPtr.Zero;
+
+            try
+            {
+                if (ContextMenu3 != null)
+                {
+                    if (ContextMenu3.HandleMenuMsg2((uint)msg, wParam, lParam, out var result) >= 0 && msg != NativeMethods.WM_MENUSELECT)
+                    {
+                        handled = true;
+                        return result;
+                    }
+                }
+                else if (ContextMenu2 != null && msg != NativeMethods.WM_MENUCHAR)
+                {
+                    if (ContextMenu2.HandleMenuMsg((uint)msg, wParam, lParam) >= 0 && msg != NativeMethods.WM_MENUSELECT)
+                    {
+                        handled = true;
+                        return msg == NativeMethods.WM_INITMENUPOPUP ? IntPtr.Zero : new IntPtr(1);
+                    }
+                }
+            }
+            catch
+            {
+                // シェル拡張の例外は無視
+            }
+            return IntPtr.Zero;
+        }
+
+        /// <summary>シェル項目の正規動詞。取れなければ空文字。</summary>
+        public string GetVerb(uint offset)
+        {
+            if (ContextMenu == null) return "";
+            const int cch = 512;
+            var buffer = Marshal.AllocHGlobal(cch * 2);
+            try
+            {
+                // 行儀の悪い拡張が終端しない場合に備えて 0 で埋める
+                Marshal.Copy(new byte[cch * 2], 0, buffer, cch * 2);
+                if (ContextMenu.GetCommandString(new UIntPtr(offset), NativeMethods.GCS_VERBW, IntPtr.Zero, buffer, cch) < 0) return "";
+                return Marshal.PtrToStringUni(buffer) ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        public void Invoke(uint offset, IntPtr hwnd, int x, int y)
+        {
+            if (ContextMenu == null) return;
+            IntPtr dirA = IntPtr.Zero, dirW = IntPtr.Zero;
+            try
+            {
+                uint mask = NativeMethods.CMIC_MASK_UNICODE | NativeMethods.CMIC_MASK_PTINVOKE;
+                if (NativeMethods.GetKeyState(NativeMethods.VK_CONTROL) < 0) mask |= NativeMethods.CMIC_MASK_CONTROL_DOWN;
+                if (NativeMethods.GetKeyState(NativeMethods.VK_SHIFT) < 0) mask |= NativeMethods.CMIC_MASK_SHIFT_DOWN;
+                if (!string.IsNullOrEmpty(Directory))
+                {
+                    dirA = Marshal.StringToHGlobalAnsi(Directory);
+                    dirW = Marshal.StringToHGlobalUni(Directory);
+                }
+                var info = new CMINVOKECOMMANDINFOEX
+                {
+                    cbSize = Marshal.SizeOf<CMINVOKECOMMANDINFOEX>(),
+                    fMask = mask,
+                    hwnd = hwnd,
+                    lpVerb = new IntPtr(offset), // MAKEINTRESOURCE
+                    lpVerbW = new IntPtr(offset),
+                    lpDirectory = dirA,
+                    lpDirectoryW = dirW,
+                    nShow = NativeMethods.SW_SHOWNORMAL,
+                    ptInvoke = new POINT { x = x, y = y },
+                };
+                ContextMenu.InvokeCommand(ref info);
+            }
+            catch
+            {
+                // シェル拡張の例外では落とさない
+            }
+            finally
+            {
+                if (dirA != IntPtr.Zero) Marshal.FreeHGlobal(dirA);
+                if (dirW != IntPtr.Zero) Marshal.FreeHGlobal(dirW);
+            }
+        }
+
+        private static string? SafeParent(string path)
+        {
+            try
+            {
+                return Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (HMenu != IntPtr.Zero)
+            {
+                NativeMethods.DestroyMenu(HMenu);
+                HMenu = IntPtr.Zero;
+            }
+            foreach (var b in _bitmaps) NativeMethods.DeleteObject(b);
+            _bitmaps.Clear();
+            ContextMenu = null;
+            ContextMenu2 = null;
+            ContextMenu3 = null;
+            NativeMethods.ReleaseCom(_menuObject);
+            _menuObject = null;
+            foreach (var p in _pidls) NativeMethods.ILFree(p);
+            _pidls.Clear();
+        }
+    }
+}

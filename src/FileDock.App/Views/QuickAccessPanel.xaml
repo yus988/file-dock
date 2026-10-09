@@ -1,0 +1,44 @@
+<UserControl x:Class="FileDock.App.Views.QuickAccessPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource UiFont}"
+             FontSize="12"
+             Background="White"
+             Foreground="#1F1F1F"
+             UseLayoutRounding="True">
+    <UserControl.Resources>
+        <!-- 1 行: アイコン + 名前 + 補足（空き容量など） -->
+        <DataTemplate x:Key="LocationRow">
+            <Border Style="{StaticResource PanelRow}" ToolTip="{Binding Path}"
+                    MouseLeftButtonUp="OnRowLeftButtonUp" MouseUp="OnRowMouseUp" MouseRightButtonUp="OnRowRightButtonUp">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Detail}" VerticalAlignment="Center" Foreground="#7A7A7A"
+                               Margin="8,0,0,0" FontSize="11" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="0,0,0,8">
+            <TextBlock Text="クイックアクセス" Style="{StaticResource PanelSectionHeader}" />
+            <ItemsControl x:Name="QuickList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+
+            <TextBlock Text="お気に入り" Style="{StaticResource PanelSectionHeader}" />
+            <ItemsControl x:Name="FavoriteList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+            <TextBlock x:Name="FavoriteHint" Text="フォルダーやタブの右クリックで追加できます" Foreground="#8A8A8A"
+                       Margin="31,2,8,2" TextWrapping="Wrap" />
+
+            <TextBlock Text="ドライブ" Style="{StaticResource PanelSectionHeader}" />
+            <ItemsControl x:Name="DriveList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

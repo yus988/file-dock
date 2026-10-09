@@ -1,0 +1,202 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using FileDock.App.Services;
+using FileDock.Core.Paths;
+using FileDock.Core.Settings;
+
+namespace FileDock.App.Views;
+
+/// <summary>
+/// 設定画面（DESIGN 4.11）。変更はその場で AppServices.UpdateSettings に渡し（保存 + 全タブへ即時反映）、
+/// 「閉じる」で閉じるだけ（取り消しは無い）。
+/// </summary>
+public sealed class SettingsWindow : Window
+{
+    private static SettingsWindow? _open;
+
+    private readonly AppServices _services;
+    private bool _loading;
+
+    private SettingsWindow(AppServices services)
+    {
+        _services = services;
+        Title = "設定 - FileDock";
+        Width = 520;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+        FontFamily = new FontFamily("Segoe UI, Yu Gothic UI");
+        FontSize = 13;
+        Background = Brushes.White;
+        Content = Build();
+    }
+
+    /// <summary>設定画面を開く（既に開いていれば前面へ）。</summary>
+    public static void ShowFor(Window owner, AppServices services)
+    {
+        if (_open is { IsLoaded: true })
+        {
+            _open.Activate();
+            return;
+        }
+        _open = new SettingsWindow(services) { Owner = owner };
+        _open.Closed += (_, _) => _open = null;
+        _open.Show();
+    }
+
+    /// <summary>キャプチャモード用: 所有者なしで作る（表示位置は呼び出し側が決める）。</summary>
+    internal static Window CreateForCapture(AppServices services) => new SettingsWindow(services)
+    {
+        WindowStartupLocation = WindowStartupLocation.Manual,
+        ShowActivated = false,
+    };
+
+    private AppSettings S => _services.Settings;
+
+    private void Update(Action<AppSettings> mutate)
+    {
+        if (_loading) return;
+        _services.UpdateSettings(mutate);
+    }
+
+    private UIElement Build()
+    {
+        _loading = true;
+        var root = new StackPanel();
+
+        root.Children.Add(Section("起動"));
+        root.Children.Add(Check("起動時に前回のタブとレイアウトを復元する", S.RestoreSessionOnStartup, v => Update(s => s.RestoreSessionOnStartup = v)));
+        var startup = new TextBox { Text = S.StartupFolder ?? string.Empty, Padding = new Thickness(4, 2, 4, 2) };
+        startup.LostFocus += (_, _) =>
+        {
+            var text = startup.Text.Trim();
+            Update(s => s.StartupFolder = text.Length == 0 ? null : text);
+        };
+        root.Children.Add(Row("復元しないときに開くフォルダー（空ならユーザーフォルダー）", startup));
+
+        root.Children.Add(Section("表示"));
+        root.Children.Add(Check("隠しファイルを表示する（Ctrl+H）", S.ShowHiddenFiles, v => Update(s => s.ShowHiddenFiles = v)));
+        root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
+        root.Children.Add(Row("タブ名の最大幅（半角換算の文字数。全角は 2）",
+            Number(S.TabTitleMaxUnits, 8, 120, v => Update(s => s.TabTitleMaxUnits = v))));
+        root.Children.Add(Row("一覧のフォントサイズ",
+            Number((int)Math.Round(S.ListFontSize), 9, 24, v => Update(s => s.ListFontSize = v))));
+
+        root.Children.Add(Section("パスのコピー"));
+        var format = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        var formats = new (PathCopyFormat Format, string Label)[]
+        {
+            (PathCopyFormat.Plain, "通常（C:\\…）"),
+            (PathCopyFormat.Quoted, "引用符付き（\"C:\\…\"）"),
+            (PathCopyFormat.ForwardSlash, "スラッシュ区切り（C:/…）"),
+            (PathCopyFormat.NameOnly, "名前のみ"),
+        };
+        foreach (var (f, label) in formats) format.Items.Add(new ComboBoxItem { Content = label, Tag = f });
+        format.SelectedIndex = Math.Max(0, Array.FindIndex(formats, x => x.Format == S.DefaultPathCopyFormat));
+        format.SelectionChanged += (_, _) =>
+        {
+            if (format.SelectedItem is ComboBoxItem { Tag: PathCopyFormat f }) Update(s => s.DefaultPathCopyFormat = f);
+        };
+        root.Children.Add(Row("既定の形式（Ctrl+Shift+C・ボタン）", format));
+
+        root.Children.Add(Section("自動更新"));
+        root.Children.Add(Row("ポーリング間隔（秒。ネットワークドライブ・監視できないときだけ使う）",
+            Number(S.PollingIntervalSeconds, 1, 120, v => Update(s => s.PollingIntervalSeconds = v))));
+
+        root.Children.Add(Section("タグ"));
+        var dbPath = _services.TagStore.DatabasePath;
+        var dbRow = new DockPanel();
+        var open = new Button { Content = "フォルダーを開く", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
+        open.Click += (_, _) => _services.Launcher.RevealInExplorer(dbPath);
+        DockPanel.SetDock(open, Dock.Right);
+        dbRow.Children.Add(open);
+        dbRow.Children.Add(new TextBox
+        {
+            Text = dbPath,
+            IsReadOnly = true,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x40, 0x40, 0x40)),
+        });
+        root.Children.Add(Row("タグ DB の場所（変更は settings.json の TagDatabasePath。再起動後に有効）", dbRow));
+        root.Children.Add(new TextBlock
+        {
+            Text = $"設定ファイル: {Path.Combine(_services.SettingsStore.DataDirectory, "settings.json")}",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
+            Margin = new Thickness(0, 4, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var close = new Button { Content = "閉じる", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+        close.Click += (_, _) => Close();
+        // Esc で閉じたときも、編集中の欄を確定させる（フォーカス移動で LostFocus が走る）
+        Closing += (_, _) => close.Focus();
+        root.Children.Add(close);
+
+        _loading = false;
+        return new Border { Padding = new Thickness(20, 16, 20, 16), Child = root };
+    }
+
+    private static TextBlock Section(string text) => new()
+    {
+        Text = text,
+        FontWeight = FontWeights.SemiBold,
+        Margin = new Thickness(0, 12, 0, 6),
+    };
+
+    private static CheckBox Check(string text, bool value, Action<bool> changed)
+    {
+        var cb = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 3, 0, 3) };
+        cb.Checked += (_, _) => changed(true);
+        cb.Unchecked += (_, _) => changed(false);
+        return cb;
+    }
+
+    private static FrameworkElement Row(string label, UIElement control)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 3), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(control);
+        return panel;
+    }
+
+    /// <summary>整数の入力欄（範囲外・数字以外は入力確定時に戻す）。</summary>
+    private static FrameworkElement Number(int value, int min, int max, Action<int> changed)
+    {
+        var box = new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), Width = 80, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(4, 2, 4, 2) };
+        var current = value;
+        void Commit()
+        {
+            if (int.TryParse(box.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
+            {
+                v = Math.Clamp(v, min, max);
+                if (v != current)
+                {
+                    current = v;
+                    changed(v);
+                }
+            }
+            box.Text = current.ToString(CultureInfo.InvariantCulture);
+        }
+        box.LostFocus += (_, _) => Commit();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter) Commit();
+        };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(box);
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"（{min}〜{max}）",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        });
+        return panel;
+    }
+}
