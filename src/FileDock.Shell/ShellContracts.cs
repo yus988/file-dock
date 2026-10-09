@@ -1,0 +1,149 @@
+using System.Windows;
+using System.Windows.Media;
+
+namespace FileDock.Shell;
+
+public enum IconSize
+{
+    /// <summary>16x16 DIP（詳細表示）</summary>
+    Small,
+    /// <summary>32x32 DIP</summary>
+    Large,
+}
+
+/// <summary>シェルのアイコン。抽出は専用の STA ワーカースレッドで行い、UI を止めない。</summary>
+public interface IIconProvider
+{
+    /// <summary>キャッシュ済みなら即返す。無ければ null（シェルは呼ばない）。</summary>
+    ImageSource? TryGetCached(string path, bool isDirectory, IconSize size);
+
+    /// <summary>
+    /// 返す ImageSource は Freeze 済み。例外は投げず、失敗時は汎用アイコンを返す。
+    /// キャッシュ: 一般ファイルは拡張子単位、.exe .lnk .ico .url .cur .ani .msc .appref-ms は パス単位、
+    /// フォルダは ReadOnly/System 属性（= desktop.ini でカスタム化されうる）ならパス単位、それ以外は共通のフォルダアイコン。
+    /// </summary>
+    Task<ImageSource> GetIconAsync(string path, bool isDirectory, IconSize size);
+
+    /// <summary>種類の表示名（"テキスト ドキュメント"、"ファイル フォルダー"）。拡張子単位でキャッシュ。UI スレッドから同期で呼んでよい速さにすること。</summary>
+    string GetTypeName(string path, bool isDirectory);
+}
+
+/// <summary>サムネイル（IShellItemImageFactory）。大アイコン表示用。</summary>
+public interface IThumbnailProvider
+{
+    /// <summary>Freeze 済み。取得できなければ null。</summary>
+    Task<ImageSource?> GetThumbnailAsync(string path, int sizePx, CancellationToken cancellationToken = default);
+}
+
+/// <summary>ネイティブのコンテキストメニューの先頭に差し込む独自項目。</summary>
+public sealed record ShellMenuItem(
+    string Text,
+    Action? OnClick = null,
+    IReadOnlyList<ShellMenuItem>? Children = null,
+    bool IsChecked = false,
+    bool IsEnabled = true,
+    Color? DotColor = null)
+{
+    public static ShellMenuItem Separator { get; } = new("-");
+    public bool IsSeparator => Text == "-";
+}
+
+public interface IShellContextMenu
+{
+    /// <summary>
+    /// エクスプローラーと同じコンテキストメニュー（シェル拡張込み）を表示し、選ばれたコマンドを実行してから戻る。
+    /// extraItems は先頭に挿入し、区切り線を挟んでシェルの項目を続ける。UI（STA）スレッドから呼ぶ。
+    /// screenPoint は物理ピクセルのスクリーン座標（Visual.PointToScreen の戻り値）。
+    /// extended=true は Shift+右クリック相当（CMF_EXTENDEDVERBS）。
+    /// paths が複数フォルダにまたがる場合も表示できること（IShellItemArray 経由）。
+    /// </summary>
+    void ShowForItems(Window owner, IReadOnlyList<string> paths, Point screenPoint,
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false);
+
+    /// <summary>フォルダの背景（何も無い所）のメニュー。「新規作成」「貼り付け」「プロパティ」など。</summary>
+    void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false);
+}
+
+public enum FileOperationKind { Copy, Move, Rename, Delete, Create }
+
+/// <summary>実際に確定したパス（衝突時の自動リネーム後）。Delete では DestinationPath=null。</summary>
+public sealed record PathMapping(FileOperationKind Kind, string SourcePath, string? DestinationPath);
+
+public sealed record FileOperationResult(
+    bool Succeeded,
+    bool Aborted,
+    IReadOnlyList<PathMapping> Mappings,
+    string? ErrorMessage = null);
+
+/// <summary>
+/// IFileOperation によるファイル操作。エクスプローラーと同じ進捗・衝突ダイアログ、元に戻す記録（FOFX_ADDUNDORECORD / FOF_ALLOWUNDO）付き。
+/// UI（STA）スレッドから呼ぶ。Mappings は IFileOperationProgressSink の Post* コールバックから作る。
+/// </summary>
+public interface IFileOperations
+{
+    /// <summary>コピー先がコピー元と同じフォルダなら自動で「- コピー」名にする（FOF_RENAMEONCOLLISION）。</summary>
+    FileOperationResult Copy(Window owner, IReadOnlyList<string> sources, string destinationFolder);
+    FileOperationResult Move(Window owner, IReadOnlyList<string> sources, string destinationFolder);
+
+    /// <summary>permanent=false はごみ箱へ。</summary>
+    FileOperationResult Delete(Window owner, IReadOnlyList<string> paths, bool permanent);
+    FileOperationResult Rename(Window owner, string path, string newName);
+
+    /// <summary>重複しない名前（"新しいフォルダー (2)"）で作成し、そのフルパスを返す。</summary>
+    string CreateFolder(string parentFolder, string baseName = "新しいフォルダー");
+    string CreateFile(string parentFolder, string baseName = "新しいテキスト ドキュメント.txt");
+}
+
+public sealed record ClipboardFiles(IReadOnlyList<string> Paths, bool IsCut);
+
+/// <summary>
+/// クリップボード。テキストは Win32 API を直接使い、遅延レンダリングをせず、読み戻して確認する。
+/// 他アプリがクリップボードを開いている間は短い間隔で再試行する（合計 1 秒程度）。
+/// </summary>
+public interface IClipboardService
+{
+    /// <summary>CF_UNICODETEXT のみを即時に設定し、読み戻しで一致を確認する。失敗したら false。</summary>
+    bool SetText(string text);
+    string? GetText();
+
+    /// <summary>エクスプローラー互換（CF_HDROP + "Preferred DropEffect"）。cut=true は切り取り。</summary>
+    bool SetFiles(IReadOnlyList<string> paths, bool cut);
+
+    /// <summary>ファイル一覧が無ければ null。</summary>
+    ClipboardFiles? GetFiles();
+    bool ContainsFiles();
+}
+
+public interface IShellLauncher
+{
+    /// <summary>既定の動作で開く（ShellExecuteEx）。失敗時はメッセージを出す。フォルダの移動は App 側で行い、ここには渡さない。</summary>
+    void Open(Window owner, string path);
+    void OpenWith(Window owner, string path);
+    void ShowProperties(Window owner, IReadOnlyList<string> paths);
+
+    /// <summary>explorer.exe /select,"path"（フォルダなら そのフォルダを開く）。</summary>
+    void RevealInExplorer(string path);
+
+    /// <summary>Windows Terminal（wt.exe -d）で開く。無ければ PowerShell。</summary>
+    void OpenTerminal(string folderPath);
+
+    /// <summary>.lnk の参照先。解決できなければ null。フォルダへのショートカットをアプリ内で開くために使う。</summary>
+    string? TryResolveShortcut(string lnkPath);
+}
+
+public enum LocationKind { KnownFolder, Drive, Cloud }
+
+public sealed record LocationEntry(string DisplayName, string Path, LocationKind Kind, string? Detail = null);
+
+public interface IKnownLocations
+{
+    /// <summary>デスクトップ・ダウンロード・ドキュメント・ピクチャ・ビデオ・ミュージック・ユーザーフォルダ・Dropbox・OneDrive（存在するものだけ）。</summary>
+    IReadOnlyList<LocationEntry> GetQuickAccess();
+
+    /// <summary>準備できているドライブ。DisplayName はシェル表示名（"ローカル ディスク (C:)"）、Detail は空き容量。</summary>
+    IReadOnlyList<LocationEntry> GetDrives();
+
+    /// <summary>"shell:Downloads" "shell:Desktop" 等を実パスへ。未対応・失敗は null。</summary>
+    string? ResolveShellPath(string input);
+}
