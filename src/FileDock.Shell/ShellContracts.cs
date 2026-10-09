@@ -56,13 +56,16 @@ public interface IShellContextMenu
     /// screenPoint は物理ピクセルのスクリーン座標（Visual.PointToScreen の戻り値）。
     /// extended=true は Shift+右クリック相当（CMF_EXTENDEDVERBS）。
     /// paths が複数フォルダにまたがる場合も表示できること（IShellItemArray 経由）。
+    /// onVerb: シェルの項目が選ばれたとき、実行前にその正規動詞（GetCommandString(GCS_VERBW)。
+    /// "open" "explore" "rename" "delete" "cut" "copy" "paste" "properties" など。取れなければ空文字）を渡す。
+    /// true を返したらシェルでは実行しない（App 側で処理する。例: rename はインライン名前変更、フォルダの open はアプリ内で移動）。
     /// </summary>
     void ShowForItems(Window owner, IReadOnlyList<string> paths, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false);
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null);
 
-    /// <summary>フォルダの背景（何も無い所）のメニュー。「新規作成」「貼り付け」「プロパティ」など。</summary>
+    /// <summary>フォルダの背景（何も無い所）のメニュー。「新規作成」「貼り付け」「プロパティ」など。onVerb は ShowForItems と同じ。</summary>
     void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false);
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null);
 }
 
 public enum FileOperationKind { Copy, Move, Rename, Delete, Create }
