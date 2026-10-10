@@ -49,7 +49,26 @@ public sealed class AppSettings
 
     /// <summary>クイックアクセス パネルで折りたたんだ区分のキー。</summary>
     public List<string> CollapsedQuickAccessSections { get; set; } = [];
+
+    /// <summary>右クリックメニューのシェル項目を規則で整理する（DESIGN 4.6.1）。Shift+右クリックは常に整理しない。</summary>
+    public bool CurateContextMenu { get; set; } = true;
+
+    /// <summary>右クリックメニューの整理規則。null なら既定の規則。</summary>
+    public List<ContextMenuRule>? ContextMenuRules { get; set; }
+
+    /// <summary>詳細表示の列（並び順 = リストの順）。null なら既定（DESIGN 4.3）。</summary>
+    public List<ListColumnSetting>? ListColumns { get; set; }
 }
+
+/// <summary>
+/// 右クリックメニューの整理規則（DESIGN 4.6.1）。
+/// Match: 表示名の部分一致（大文字小文字無視）、"verb:動詞" は正規動詞の完全一致、"re:正規表現" は表示名の正規表現。
+/// Target: "top"（上に表示）、"hidden"（非表示）、それ以外はサブメニュー名（"開く" "Git" "Dropbox" "その他" など）。
+/// </summary>
+public sealed record ContextMenuRule(string Match, string Target);
+
+/// <summary>詳細表示の列。Key: name modified created type size tags extension location。Width は DIP（0 以下なら既定幅）。</summary>
+public sealed record ListColumnSetting(string Key, bool Visible, double Width);
 
 /// <summary>一覧の表示モード（DESIGN 4.3.1）。</summary>
 public enum ViewMode { Details, Tiles, MediumIcons, LargeIcons, ExtraLargeIcons }
