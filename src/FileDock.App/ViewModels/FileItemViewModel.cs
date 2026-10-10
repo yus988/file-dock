@@ -48,6 +48,12 @@ public sealed class FileItemViewModel : ObservableBase
 
     public string DateText => _isMissing ? string.Empty : _entry.LastWriteTime.ToString("yyyy/MM/dd HH:mm");
 
+    /// <summary>作成日時の列。</summary>
+    public string CreatedText => _isMissing ? string.Empty : _entry.CreationTime.ToString("yyyy/MM/dd HH:mm");
+
+    /// <summary>拡張子の列（先頭の「.」を除く。フォルダは空欄）。</summary>
+    public string ExtensionText => _entry.Extension.TrimStart('.');
+
     public string TypeName => _typeName ??= _isMissing ? "見つかりません" : _context.Icons.GetTypeName(_entry.FullPath, _entry.IsDirectory);
 
     public string SizeText => _entry.IsDirectory || _isMissing ? string.Empty : SizeFormatter.FormatKilobytes(_entry.Size);
@@ -66,6 +72,7 @@ public sealed class FileItemViewModel : ObservableBase
                 _typeName = null;
                 OnPropertyChanged(nameof(TypeName));
                 OnPropertyChanged(nameof(DateText));
+                OnPropertyChanged(nameof(CreatedText));
                 OnPropertyChanged(nameof(SizeText));
             }
         }
@@ -153,6 +160,8 @@ public sealed class FileItemViewModel : ObservableBase
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(IsHidden));
         OnPropertyChanged(nameof(DateText));
+        OnPropertyChanged(nameof(CreatedText));
+        OnPropertyChanged(nameof(ExtensionText));
         OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(Location));
     }

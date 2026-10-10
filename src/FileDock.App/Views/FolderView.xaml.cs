@@ -27,7 +27,6 @@ public partial class FolderView : UserControl, IDisposable
     private readonly AppServices _services;
     private readonly ITabManager _tabs;
     private readonly Dictionary<GridViewColumn, (SortColumn Column, string Text)> _columnInfo = new();
-    private GridViewColumn? _locationColumn;
     private readonly DispatcherTimer _loadingTimer;
     private Storyboard? _toastStoryboard;
     private bool _disposed;
@@ -57,6 +56,7 @@ public partial class FolderView : UserControl, IDisposable
         _columnInfo[TypeColumn] = (SortColumn.Type, "種類");
         _columnInfo[SizeColumn] = (SortColumn.Size, "サイズ");
         _columnInfo[TagsColumn] = (SortColumn.Tags, "タグ");
+        InitializeListColumns();
         UpdateColumnHeaders();
 
         _loadingTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(300) };
@@ -250,23 +250,8 @@ public partial class FolderView : UserControl, IDisposable
         AddressBorder.Cursor = folderMode ? Cursors.IBeam : Cursors.Arrow;
     }
 
-    private void UpdateModeColumns()
-    {
-        var wantLocation = ViewModel.Source?.ShowLocationColumn ?? false;
-        if (wantLocation && _locationColumn is null)
-        {
-            _locationColumn = new GridViewColumn { Width = 260, CellTemplate = (DataTemplate)FindResource("LocationCellTemplate") };
-            _columnInfo[_locationColumn] = (SortColumn.Location, "場所");
-            Columns.Columns.Insert(1, _locationColumn);
-            UpdateColumnHeaders();
-        }
-        else if (!wantLocation && _locationColumn is not null)
-        {
-            Columns.Columns.Remove(_locationColumn);
-            _columnInfo.Remove(_locationColumn);
-            _locationColumn = null;
-        }
-    }
+    // 場所の列はタグのタブでだけ出す（FolderView.Columns.cs）
+    private void UpdateModeColumns() => ApplyListColumns();
 
     private void UpdateColumnHeaders()
     {
@@ -882,6 +867,7 @@ public partial class FolderView : UserControl, IDisposable
         _disposed = true;
         _services.SettingsChanged -= OnSettingsChanged;
         _services.SettingsChanged -= OnSettingsChangedViewMode;
+        DisposeListColumns();
         _services.Tags.Changed -= OnTagChipsTagsChanged;
         _loadingTimer.Stop();
         ViewModel.Dispose();

@@ -387,11 +387,7 @@ public partial class FolderView
 
         items.Add(new Separator());
         var sort = new MenuItem { Header = "並べ替え(_O)" };
-        var columns = new List<(SortColumn Column, string Label)>
-        {
-            (SortColumn.Name, "名前"), (SortColumn.Date, "更新日時"), (SortColumn.Type, "種類"), (SortColumn.Size, "サイズ"), (SortColumn.Tags, "タグ"),
-        };
-        if (ViewModel.Source?.ShowLocationColumn ?? false) columns.Insert(1, (SortColumn.Location, "場所"));
+        var columns = SortMenuColumns();
         foreach (var (column, label) in columns)
         {
             var mi = new MenuItem { Header = label, IsCheckable = true, IsChecked = ViewModel.SortColumn == column };
