@@ -20,6 +20,9 @@
                             <MenuItem Header="タブを閉じる(_W)" InputGestureText="Ctrl+W" Click="OnCloseTabClick" />
                             <MenuItem x:Name="ReopenMenuItem" Header="閉じたタブを開き直す(_R)" InputGestureText="Ctrl+Shift+T" Click="OnReopenTabClick" />
                             <Separator />
+                            <MenuItem Header="お気に入りを取り込む(_I)">
+                                <MenuItem Header="Tablacus Explorer から(_T)..." Click="OnImportTablacusFavoritesClick" />
+                            </MenuItem>
                             <MenuItem Header="設定(_S)..." Click="OnSettingsClick" />
                             <Separator />
                             <MenuItem Header="終了(_X)" Click="OnExitClick" />

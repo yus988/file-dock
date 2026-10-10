@@ -25,20 +25,72 @@
                 </Grid>
             </Border>
         </DataTemplate>
+
+        <!-- 区分の見出し（クリックで折りたたみ。DESIGN 4.8） -->
+        <Style x:Key="SectionHeaderButton" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,4,0,1" />
+            <Setter Property="Padding" Value="3,3,8,3" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F0F0F0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SectionChevron" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource GlyphFont}" />
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="Foreground" Value="#6A6A6A" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#5A5A5A" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Margin="0,0,0,8">
-            <TextBlock Text="クイックアクセス" Style="{StaticResource PanelSectionHeader}" />
-            <ItemsControl x:Name="QuickList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+            <Border x:Name="QuickHeader" Style="{StaticResource SectionHeaderButton}" Tag="quick"
+                    MouseLeftButtonUp="OnSectionHeaderClick" ToolTip="エクスプローラーでピン留めしたフォルダー">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="QuickChevron" Style="{StaticResource SectionChevron}" />
+                    <TextBlock Text="クイックアクセス" Style="{StaticResource SectionTitle}" />
+                </StackPanel>
+            </Border>
+            <StackPanel x:Name="QuickBody">
+                <ItemsControl x:Name="QuickList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+                <TextBlock x:Name="QuickHint" Text="エクスプローラーでピン留めしたフォルダーはありません" Foreground="#8A8A8A"
+                           Margin="31,2,8,2" TextWrapping="Wrap" Visibility="Collapsed" />
+            </StackPanel>
 
-            <TextBlock Text="お気に入り" Style="{StaticResource PanelSectionHeader}" />
-            <ItemsControl x:Name="FavoriteList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
-            <TextBlock x:Name="FavoriteHint" Text="フォルダーやタブの右クリックで追加できます" Foreground="#8A8A8A"
-                       Margin="31,2,8,2" TextWrapping="Wrap" />
+            <Border x:Name="FavoriteHeader" Style="{StaticResource SectionHeaderButton}" Tag="favorites"
+                    MouseLeftButtonUp="OnSectionHeaderClick">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="FavoriteChevron" Style="{StaticResource SectionChevron}" />
+                    <TextBlock Text="お気に入り" Style="{StaticResource SectionTitle}" />
+                </StackPanel>
+            </Border>
+            <StackPanel x:Name="FavoriteBody">
+                <ItemsControl x:Name="FavoriteList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+                <TextBlock x:Name="FavoriteHint" Text="フォルダーやタブの右クリックで追加できます" Foreground="#8A8A8A"
+                           Margin="31,2,8,2" TextWrapping="Wrap" />
+            </StackPanel>
 
-            <TextBlock Text="ドライブ" Style="{StaticResource PanelSectionHeader}" />
-            <ItemsControl x:Name="DriveList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+            <Border x:Name="DriveHeader" Style="{StaticResource SectionHeaderButton}" Tag="drives"
+                    MouseLeftButtonUp="OnSectionHeaderClick">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="DriveChevron" Style="{StaticResource SectionChevron}" />
+                    <TextBlock Text="ドライブ" Style="{StaticResource SectionTitle}" />
+                </StackPanel>
+            </Border>
+            <StackPanel x:Name="DriveBody">
+                <ItemsControl x:Name="DriveList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

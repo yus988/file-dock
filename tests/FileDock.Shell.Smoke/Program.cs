@@ -122,6 +122,17 @@ internal static class Program
         var pc = known.ResolveShellPath("shell:MyComputerFolder");
         Check("shell:MyComputerFolder -> null", pc == null, pc ?? "null");
         Check("non-shell input -> null", known.ResolveShellPath(@"C:\Windows") == null, "");
+
+        // 読み取りのみ（ピン留めは変えない）。Windows 11 では Kind=Pinned、取れなければ既知フォルダ
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var pinned = known.GetExplorerPinned();
+        sw.Stop();
+        foreach (var e in pinned) Console.WriteLine($"  pinned: [{e.Kind}] {e.DisplayName} = {e.Path}");
+        Check("explorer pinned", pinned.Count > 0
+            && pinned.Select(e => e.Path.ToUpperInvariant()).Distinct().Count() == pinned.Count
+            && pinned.All(e => !string.IsNullOrWhiteSpace(e.DisplayName)), $"{pinned.Count} entries, {sw.ElapsedMilliseconds} ms");
+        var pinnedAsync = known.GetExplorerPinnedAsync().GetAwaiter().GetResult();
+        Check("explorer pinned async = sync", pinnedAsync.Select(e => e.Path).SequenceEqual(pinned.Select(e => e.Path)), $"{pinnedAsync.Count} entries");
     }
 
     private static void Shortcut(string lnk, string target)

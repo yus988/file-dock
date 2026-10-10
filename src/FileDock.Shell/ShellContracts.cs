@@ -152,7 +152,15 @@ public interface IShellLauncher
     string? TryResolveShortcut(string lnkPath, out bool? targetIsDirectory);
 }
 
-public enum LocationKind { KnownFolder, Drive, Cloud }
+public enum LocationKind
+{
+    KnownFolder,
+    Drive,
+    Cloud,
+
+    /// <summary>エクスプローラーのクイックアクセスにピン留めされたフォルダ。</summary>
+    Pinned,
+}
 
 public sealed record LocationEntry(string DisplayName, string Path, LocationKind Kind, string? Detail = null);
 
@@ -166,4 +174,15 @@ public interface IKnownLocations
 
     /// <summary>"shell:Downloads" "shell:Desktop" 等を実パスへ。未対応・失敗は null。</summary>
     string? ResolveShellPath(string input);
+
+    /// <summary>
+    /// エクスプローラーのクイックアクセス（ホーム）にピン留めされたフォルダを、エクスプローラーの並び順で（Kind=Pinned）。
+    /// よく使うフォルダ・最近のファイル・ピン留めしたファイル・ファイルシステム外の項目は含めない。
+    /// シェル専用の STA スレッドで列挙し、呼び出し元はそれを待つ（UI スレッドからは GetExplorerPinnedAsync を使う）。
+    /// 列挙できなければ（Windows 10 などピン留めの印が無い環境を含む）GetQuickAccess() を返す。
+    /// </summary>
+    IReadOnlyList<LocationEntry> GetExplorerPinned();
+
+    /// <summary>GetExplorerPinned の非同期版。UI スレッドを止めない。</summary>
+    Task<IReadOnlyList<LocationEntry>> GetExplorerPinnedAsync(CancellationToken cancellationToken = default);
 }

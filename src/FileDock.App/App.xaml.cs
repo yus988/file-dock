@@ -23,6 +23,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // --import-tablacus-favorites: UI・単一インスタンス処理なしで取り込んで終了する（DESIGN 4.8）
+        if (TablacusImport.TryRunFromCommandLine(e.Args, out var importExitCode))
+        {
+            Shutdown(importExitCode);
+            return;
+        }
         _options = StartupOptions.Parse(e.Args);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;

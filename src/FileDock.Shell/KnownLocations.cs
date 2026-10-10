@@ -5,7 +5,7 @@ using FileDock.Shell.Interop;
 
 namespace FileDock.Shell;
 
-public sealed class KnownLocations : IKnownLocations
+public sealed partial class KnownLocations : IKnownLocations
 {
     private static readonly (Guid Id, string Fallback)[] QuickAccessFolders =
     {

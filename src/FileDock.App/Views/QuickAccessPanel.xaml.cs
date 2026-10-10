@@ -54,6 +54,7 @@ public partial class QuickAccessPanel : UserControl
         _services = services;
         _tabs = tabs;
         InitializeComponent();
+        InitializeSections();
         QuickList.ItemsSource = _quick;
         FavoriteList.ItemsSource = _favorites;
         DriveList.ItemsSource = _drives;
@@ -116,17 +117,32 @@ public partial class QuickAccessPanel : UserControl
 
     // ---- 読み込み ----
 
+    /// <summary>エクスプローラーのピン留め（取れなければ既知フォルダ）。変わったときだけ描き直す。</summary>
     private async Task LoadQuickAccessAsync()
     {
+        if (_quickLoading) return;
+        _quickLoading = true;
         try
         {
-            var entries = await Task.Run(() => _services.KnownLocations.GetQuickAccess());
+            var entries = await _services.KnownLocations.GetExplorerPinnedAsync();
+            var signature = string.Join("\n", entries.Select(e => $"{e.Kind}|{e.Path}|{e.DisplayName}"));
+            if (signature == _quickSignature) return;
+            _quickSignature = signature;
             _quick.Clear();
             foreach (var e in entries) _quick.Add(WithIcon(new LocationItem(e.DisplayName, e.Path, null, null)));
+            var fallback = entries.Count > 0 && entries.All(e => e.Kind != LocationKind.Pinned);
+            QuickHeader.ToolTip = fallback
+                ? "エクスプローラーのピン留めを取得できなかったため、既知のフォルダーを表示しています"
+                : "エクスプローラーでピン留めしたフォルダー（アプリに戻るたびに読み直します）";
+            QuickHint.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)
         {
             AppLog.Error("クイックアクセスの取得に失敗", ex);
+        }
+        finally
+        {
+            _quickLoading = false;
         }
     }
 
