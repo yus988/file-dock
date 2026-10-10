@@ -22,6 +22,7 @@ Unity のようにパネルを上下左右へ自由にドッキングでき、ma
 - **一覧は自前の ListView（GridView）**。エクスプローラーのビューを埋め込む方式（Tablacus と同じ）は、タグ表示・自動更新・パスコピーを制御できないため採らない。そのぶん、右クリックはシェルの IContextMenu、コピー・移動・削除は IFileOperation を使い、エクスプローラーと同じ動作（シェル拡張メニュー、進捗ダイアログ、元に戻す）を保つ。
 - **タグ DB: SQLite（Microsoft.Data.Sqlite）**。ファイル本体（代替データストリーム等）には書かない（Dropbox の同期・更新日時に影響させないため）。
 - MVVM: CommunityToolkit.Mvvm（App のみ）。
+- プレビュー（4.14）: 音声の波形は NAudio（MIT。NAudio.Wasapi の MediaFoundationReader）、PDF は Windows.Data.Pdf（WinRT）。そのため App の TargetFramework は `net9.0-windows10.0.19041.0`（Core・Shell・CLI は `net9.0-windows` のまま）。
 
 ## 3. 構成とモジュールの担当
 

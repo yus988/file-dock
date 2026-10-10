@@ -43,6 +43,10 @@
                 <Button x:Name="HoverCopy" Grid.Column="1" Style="{StaticResource HoverCopyButton}" Visibility="Hidden"
                         HorizontalAlignment="Right" VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,1,0"
                         Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
+                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。表示条件は MediaPlayButton が自分で決める） -->
+                <local:MediaPlayButton Grid.Column="1" Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,25,0"
+                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True">

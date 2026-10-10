@@ -4,30 +4,25 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.App.Workspace;
 using FileDock.Core.Paths;
 using FileDock.Core.Preview;
-using FileDock.Shell;
 
 namespace FileDock.App.Views;
 
 /// <summary>
-/// プレビュー パネル（DESIGN 4.14）。アクティブなフォルダ・タグのタブで選んだ項目の中身を表示する。
+/// プレビュー パネル（DESIGN 4.14）。アクティブなフォルダ・タグのタブで選んだ項目の中身だけを表示する
+/// （画像・動画・音声の波形・PDF・フォルダの合計サイズ。それ以外は「プレビューなし」）。
 /// 選択の変化は 120ms まとめてから反映。読み込みはすべて UI スレッド外で行い、ファイルはロックしない
 /// （動画・音声の再生中だけ開いている。移動・名前変更・削除の前には AppServices.FileLocksReleaseRequested で閉じる）。
-/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）。
+/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Folder.cs、.PlayRequest.cs（一覧の ▶）。
 /// </summary>
 public partial class PreviewPanel : UserControl
 {
-    private const int FolderCountLimit = 10_000;
-    private const int MinThumbnailSize = 256;
-    private const int MaxThumbnailSize = 1024;
-    private const double IconPreviewMaxSize = 256;
+    private const string NoPreviewText = "プレビューなし";
 
     private readonly AppServices _services;
     private readonly ITabManager _tabs;
@@ -44,9 +39,6 @@ public partial class PreviewPanel : UserControl
     private bool _forceReload;
     private int _decodedImageSize;
     private int _imageLongSide;
-
-    // 情報欄の後から埋まる行（画像の大きさ・長さ・フォルダの中身）
-    private TextBlock? _lateValue;
 
     /// <summary>同じ項目を読み直さないための目印（パス・更新日時・サイズが同じなら同じ中身）。</summary>
     private sealed record PreviewKey(string Path, DateTime LastWrite, long Size);
@@ -80,10 +72,6 @@ public partial class PreviewPanel : UserControl
             _forceReload = true;
             ScheduleUpdate();
         };
-        _services.Tags.Changed += (_, _) =>
-        {
-            if (_item is not null && _shownKey is not null) Dispatcher.InvokeAsync(RefreshTags, DispatcherPriority.Background);
-        };
         IsVisibleChanged += OnIsVisibleChanged;
         ContentHost.SizeChanged += (_, _) =>
         {
@@ -93,7 +81,8 @@ public partial class PreviewPanel : UserControl
         PreviewMouseDown += OnPanelPreviewMouseDown;
 
         InitializeMedia();
-        ShowPlaceholder("", "項目を選ぶと、ここに中身を表示します");
+        InitializeWaveform();
+        InitializePdf();
         OnActiveTabChanged();
     }
 
@@ -155,17 +144,20 @@ public partial class PreviewPanel : UserControl
         {
             var item = selected[0];
             var key = KeyOf(item);
-            if (!force && ReferenceEquals(item, _item) && key == _shownKey) return;
+            if (!force && ReferenceEquals(item, _item) && key == _shownKey)
+            {
+                // 同じ項目のまま: 一覧の ▶ で再生を頼まれていれば再生だけする
+                ConsumePlayRequest();
+                return;
+            }
             ShowItem(item, key);
-        }
-        else if (selected.Count > 1)
-        {
-            ShowMultiple(selected);
         }
         else
         {
+            // 複数選択は何も出さない（「プレビューなし」）。未選択は空のまま
             Clear();
-            ShowPlaceholder("", "項目を選ぶと、ここに中身を表示します");
+            _playRequestPath = null;
+            if (selected.Count > 1) ShowPlaceholder(NoPreviewText);
         }
     }
 
@@ -198,25 +190,18 @@ public partial class PreviewPanel : UserControl
         _cts = null;
         _generation++;
         StopMedia();
+        ClearWaveform();
+        ClearPdf();
+        ClearFolder();
         WatchItem(null);
         _shownKey = null;
         _shownKind = null;
-        _lateValue = null;
         _decodedImageSize = 0;
         _imageLongSide = 0;
-        NameText.Text = string.Empty;
-        InfoGrid.Children.Clear();
-        InfoGrid.RowDefinitions.Clear();
-        HeaderBorder.Visibility = Visibility.Collapsed;
         PictureImage.Source = null;
-        PictureImage.StretchDirection = StretchDirection.DownOnly;
-        PictureImage.MaxWidth = double.PositiveInfinity;
-        PictureImage.MaxHeight = double.PositiveInfinity;
         _resizeTimer.Stop();
-        TextView.Text = string.Empty;
-        TextView.Visibility = Visibility.Collapsed;
         MessageBorder.Visibility = Visibility.Collapsed;
-        PlaceholderPanel.Visibility = Visibility.Collapsed;
+        PlaceholderText.Visibility = Visibility.Collapsed;
     }
 
     private (int Generation, CancellationToken Token) Begin()
@@ -229,20 +214,21 @@ public partial class PreviewPanel : UserControl
 
     private void ShowItem(FileItemViewModel item, PreviewKey key)
     {
+        // ▶ の頼みは、その項目を表示するときだけ有効（別の項目に移ったら捨てる。後で選び直したときに勝手に再生しない）
+        if (_playRequestPath is { } requested && !string.Equals(requested, item.FullPath, StringComparison.OrdinalIgnoreCase)) _playRequestPath = null;
         Clear();
         WatchItem(item);
         _shownKey = key;
         var (gen, ct) = Begin();
-        BuildHeader(item);
 
         if (item.IsMissing)
         {
-            ShowPlaceholder("", "項目が見つかりません");
+            ShowPlaceholder(NoPreviewText);
             return;
         }
         if (item.IsDirectory)
         {
-            _ = ShowFolderAsync(item, gen, ct);
+            _ = ShowFolderAsync(item.FullPath, gen, ct);
             return;
         }
         _ = ShowFileAsync(item, gen, ct);
@@ -271,11 +257,12 @@ public partial class PreviewPanel : UserControl
             case PreviewKind.Audio:
                 ShowMedia(path, kind, gen, ct);
                 break;
-            case PreviewKind.Text:
-                await ShowTextAsync(path, gen, ct);
+            case PreviewKind.Pdf:
+                await ShowPdfAsync(path, gen, ct);
                 break;
             default:
-                await ShowThumbnailAsync(path, item.IsDirectory, gen, ct);
+                // テキスト・Office などは出さない（DESIGN 4.14）
+                ShowPlaceholder(NoPreviewText);
                 break;
         }
     }
@@ -312,14 +299,13 @@ public partial class PreviewPanel : UserControl
         if (!IsCurrent(gen)) return;
         if (image is null)
         {
-            // WIC で読めない（コーデックが無いなど）: シェルのサムネイル
-            await ShowThumbnailAsync(path, false, gen, ct);
+            // WIC で読めない（コーデックが無いなど）
+            ShowPlaceholder(NoPreviewText);
             return;
         }
         PictureImage.Source = image.Image;
         _decodedImageSize = image.DecodedSize;
         _imageLongSide = Math.Max(image.PixelWidth, image.PixelHeight);
-        AddInfoRow("大きさ", PreviewFormat.Pixels(image.PixelWidth, image.PixelHeight));
     }
 
     /// <summary>パネルが広がって、縮小デコードした画像では粗くなるなら読み直す。</summary>
@@ -358,200 +344,16 @@ public partial class PreviewPanel : UserControl
         return Math.Clamp(size <= 0 ? 512 : size, 64, PreviewImageLoader.MaxDecodeSize);
     }
 
-    // ---- テキスト ----
-
-    private async Task ShowTextAsync(string path, int gen, CancellationToken ct)
-    {
-        TextPreview text;
-        try
-        {
-            text = await Task.Run(() => TextPreviewDecoder.ReadFile(path), ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception ex)
-        {
-            if (!IsCurrent(gen)) return;
-            ShowMessage($"読み込めませんでした: {ex.Message}");
-            return;
-        }
-        if (!IsCurrent(gen)) return;
-        TextView.Text = text.Text;
-        TextView.ScrollToHome();
-        TextView.Visibility = Visibility.Visible;
-        AddInfoRow("文字コード", text.Truncated ? $"{text.EncodingName}（先頭 {TextPreviewDecoder.DefaultMaxBytes / 1024} KB を表示）" : text.EncodingName);
-    }
-
-    // ---- フォルダ ----
-
-    private async Task ShowFolderAsync(FileItemViewModel item, int gen, CancellationToken ct)
-    {
-        var path = item.FullPath;
-        _lateValue = AddInfoRow("内容", "数えています…");
-        var includeHidden = _services.Settings.ShowHiddenFiles;
-        var thumb = ShowThumbnailAsync(path, true, gen, ct);
-        try
-        {
-            var counts = await Task.Run(() => PreviewFormat.CountFolder(path, FolderCountLimit, includeHidden, ct), ct);
-            if (IsCurrent(gen) && _lateValue is { } value) value.Text = PreviewFormat.Counts(counts);
-        }
-        catch (OperationCanceledException)
-        {
-            // 次の選択に移った
-        }
-        await thumb;
-    }
-
-    // ---- サムネイル（その他の種類・フォールバック） ----
-
-    private async Task ShowThumbnailAsync(string path, bool isDirectory, int gen, CancellationToken ct)
-    {
-        var size = Math.Clamp(DecodeSize(), MinThumbnailSize, MaxThumbnailSize);
-        ImageSource? image = null;
-        try
-        {
-            // ネットワーク上のパスは別のワーカーで取る（止まったサーバーでアイコン表示のサムネイルを待たせない。ThumbnailCache と同じ振り分け）
-            image = await ThumbnailCache.For(_services).GetUncachedAsync(path, size, ct);
-            if (image is null) image = await _services.Icons.GetIconAsync(path, isDirectory, IconSize.Large);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("プレビューのサムネイルの取得に失敗", ex);
-        }
-        if (!IsCurrent(gen)) return;
-        if (image is null)
-        {
-            ShowPlaceholder("", string.Empty);
-            return;
-        }
-        PictureImage.Source = image;
-        // サムネイルの無い種類はシェルが拡大したアイコン（正方形）を返すので、大きくなりすぎないよう 256 までにする。
-        // 小さなアイコン（取得に失敗した 32px など）は 128 まで広げる
-        if (image is BitmapSource { PixelWidth: < 128 })
-        {
-            PictureImage.StretchDirection = StretchDirection.Both;
-            PictureImage.MaxWidth = PictureImage.MaxHeight = 128;
-        }
-        else if (image is BitmapSource b && b.PixelWidth == b.PixelHeight)
-        {
-            PictureImage.MaxWidth = PictureImage.MaxHeight = IconPreviewMaxSize;
-        }
-    }
-
-    // ---- 複数選択 ----
-
-    private void ShowMultiple(IReadOnlyList<FileItemViewModel> items)
-    {
-        Clear();
-        Begin();
-        var folders = items.Count(i => i.IsDirectory);
-        var files = items.Count - folders;
-        long size = 0;
-        foreach (var i in items)
-        {
-            if (!i.IsDirectory && !i.IsMissing) size += i.Size;
-        }
-        NameText.Text = $"{items.Count:N0} 個の項目を選択";
-        HeaderBorder.Visibility = Visibility.Visible;
-        var parts = new List<string>();
-        if (folders > 0) parts.Add($"フォルダー {folders:N0} 個");
-        if (files > 0) parts.Add($"ファイル {files:N0} 個");
-        AddInfoRow("内訳", string.Join("、", parts));
-        if (files > 0) AddInfoRow(folders > 0 ? "ファイルの合計" : "合計サイズ", PreviewFormat.Size(size));
-        ShowPlaceholder("", $"{items.Count:N0} 個の項目");
-    }
-
-    // ---- 情報欄 ----
-
-    private void BuildHeader(FileItemViewModel item)
-    {
-        HeaderBorder.Visibility = Visibility.Visible;
-        NameText.Text = item.Name;
-        NameText.ToolTip = item.FullPath;
-        AddInfoRow("種類", item.TypeName);
-        if (!item.IsDirectory && !item.IsMissing) AddInfoRow("サイズ", PreviewFormat.Size(item.Size));
-        if (!item.IsMissing) AddInfoRow("更新日時", item.LastWriteTime.ToString("yyyy/MM/dd HH:mm"));
-        AddTagsRow(item);
-    }
-
-    private void RefreshTags()
-    {
-        if (_item is null) return;
-        // タグの行だけ作り直す（再生を止めない）
-        foreach (var row in InfoGrid.Children.OfType<FrameworkElement>().Where(e => Equals(e.Tag, TagsRowMarker)).ToList())
-            InfoGrid.Children.Remove(row);
-        AddTagsRow(_item);
-    }
-
-    private static readonly object TagsRowMarker = new();
-
-    private void AddTagsRow(FileItemViewModel item)
-    {
-        if (item.Tags.Count == 0) return;
-        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var tag in item.Tags)
-        {
-            var chip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 0) };
-            chip.Children.Add(new Ellipse
-            {
-                Width = 9,
-                Height = 9,
-                Fill = tag.Color == Core.Tags.TagColor.None ? Brushes.White : tag.Brush,
-                Stroke = tag.Color == Core.Tags.TagColor.None ? Brushes.Gray : null,
-                StrokeThickness = 1,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 1, 4, 0),
-            });
-            chip.Children.Add(new TextBlock { Text = tag.Name, VerticalAlignment = VerticalAlignment.Center });
-            panel.Children.Add(chip);
-        }
-        AddInfoRow("タグ", panel, TagsRowMarker);
-    }
-
-    private TextBlock AddInfoRow(string label, string value)
-    {
-        var text = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
-        AddInfoRow(label, text, null);
-        return text;
-    }
-
-    private void AddInfoRow(string label, FrameworkElement value, object? marker)
-    {
-        var row = InfoGrid.RowDefinitions.Count;
-        InfoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var labelText = new TextBlock
-        {
-            Text = label,
-            Foreground = (Brush)FindResource("SubtleTextBrush"),
-            Margin = new Thickness(0, 2, 12, 2),
-            Tag = marker,
-        };
-        Grid.SetRow(labelText, row);
-        value.Margin = new Thickness(0, 2, 0, 2);
-        value.Tag = marker;
-        Grid.SetRow(value, row);
-        Grid.SetColumn(value, 1);
-        InfoGrid.Children.Add(labelText);
-        InfoGrid.Children.Add(value);
-    }
-
     // ---- メッセージ ----
 
-    private void ShowPlaceholder(string glyph, string text)
+    /// <summary>中央に薄く出す（「プレビューなし」など）。</summary>
+    private void ShowPlaceholder(string text)
     {
-        PlaceholderGlyph.Text = glyph;
         PlaceholderText.Text = text;
-        PlaceholderText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PlaceholderPanel.Visibility = Visibility.Visible;
+        PlaceholderText.Visibility = Visibility.Visible;
     }
 
-    /// <summary>中身の上端に重ねて出す（下のサムネイルなどは動かさない）。</summary>
+    /// <summary>中身の上端に重ねて出す（下の表示は動かさない）。</summary>
     private void ShowMessage(string text)
     {
         MessageText.Text = text;
@@ -564,7 +366,9 @@ public partial class PreviewPanel : UserControl
 
     private void OnFileLocksReleaseRequested(object? sender, FileLockReleaseEventArgs e)
     {
-        if (_mediaPath is not { } path) return;
+        // 開いているのは再生中のメディアと、計算中の波形・フォルダの合計（取り消せばすぐ閉じる）
+        var open = _mediaPath ?? WaveformBusyPath ?? FolderBusyPath;
+        if (open is not { } path) return;
         if (!e.Paths.Any(p => PathUtil.IsSameOrDescendant(p, path))) return;
         // 操作の後に開き直す（FileOperationFinished）。表示は空にして、何が起きたかだけ出す
         Clear();
