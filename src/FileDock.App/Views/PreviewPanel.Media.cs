@@ -98,7 +98,6 @@ public partial class PreviewPanel
         _mediaGeneration = gen;
         _mediaOpened = false;
         _parkedAt = null;
-        _lateValue = AddInfoRow("長さ", "…");
         // 音声は映像が無いので MediaElement の大きさは 0（再生画面の枠も透明にする）
         VideoFrame.Visibility = Visibility.Visible;
         VideoFrame.Background = kind == PreviewKind.Video ? VideoBackground : Brushes.Transparent;
@@ -109,14 +108,17 @@ public partial class PreviewPanel
         UpdateTimeText(TimeSpan.Zero, null);
         Media.Volume = VolumeSlider.Value;
 
-        // 音声はジャケット（サムネイル）か大きなアイコンを出す
-        if (kind == PreviewKind.Audio) _ = ShowThumbnailAsync(path, false, gen, ct);
+        // 音声は波形（UI スレッド外で計算。読めなければ操作部だけ）
+        if (kind == PreviewKind.Audio) StartWaveform(path, gen, ct);
+        // 再生位置の縦線を滑らかに動かすため、音声は細かく更新する
+        _positionTimer.Interval = TimeSpan.FromMilliseconds(kind == PreviewKind.Audio ? 50 : 200);
 
         try
         {
             // ファイル名の "%41" などを文字に戻さない URI（new Uri(path) だと別のファイルを開こうとする）
             Media.Source = PreviewFormat.FileUri(path);
-            if (_services.Settings.PreviewAutoPlay) Play();
+            // 一覧の ▶ で頼まれたものは自動再生の設定に関係なく再生する
+            if (TakePlayRequest(path) || _services.Settings.PreviewAutoPlay) Play();
             else Media.Pause(); // 開いて最初のコマを出す
         }
         catch (Exception ex)
@@ -226,9 +228,6 @@ public partial class PreviewPanel
         }
         var duration = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : (TimeSpan?)null;
         SetSeekRange(duration?.TotalSeconds ?? 0);
-        if (_lateValue is { } value) value.Text = duration is { } d ? PreviewFormat.Duration(d) : "不明";
-        if (_mediaKind == PreviewKind.Video && Media.NaturalVideoWidth > 0)
-            AddInfoRow("大きさ", PreviewFormat.Pixels(Media.NaturalVideoWidth, Media.NaturalVideoHeight));
         UpdatePosition();
         // 自動再生しない音声は、長さを読んだら手放す
         if (_mediaKind == PreviewKind.Audio && !_isPlaying) Park(TimeSpan.Zero);
@@ -238,13 +237,9 @@ public partial class PreviewPanel
     {
         if (_mediaPath is not { } path || _mediaGeneration != _generation) return;
         if (e?.ErrorException is { } ex) AppLog.Info($"プレビューで再生できません: {path}: {ex.Message}");
-        var gen = _generation;
-        var ct = _cts?.Token ?? CancellationToken.None;
         StopMedia();
-        if (_lateValue is { } value) value.Text = "不明";
+        ClearWaveform();
         ShowMessage("この形式は再生できません");
-        // 音声はサムネイルを出し済み。動画はサムネイル（シェルが取れれば最初のコマ）にする
-        if (_mediaKind == PreviewKind.Video) _ = ShowThumbnailAsync(path, false, gen, ct);
     }
 
     private void OnMediaEnded(object sender, RoutedEventArgs e)
@@ -300,13 +295,19 @@ public partial class PreviewPanel
         UpdateTimeText(position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);
     }
 
-    private void UpdateTimeText(TimeSpan position, TimeSpan? duration) =>
+    private void UpdateTimeText(TimeSpan position, TimeSpan? duration)
+    {
         TimeText.Text = $"{PreviewFormat.Duration(position)} / {(duration is { } d ? PreviewFormat.Duration(d) : "-:--")}";
+        // 波形の再生位置の縦線（ドラッグ中は指の位置を優先）
+        if (duration is { TotalSeconds: > 0 } total) SetWaveformPlayhead(position.TotalSeconds / total.TotalSeconds);
+    }
 
     private void UpdatePlayButton()
     {
         PlayButton.Content = _isPlaying ? PauseGlyph : PlayGlyph;
         PlayButton.ToolTip = _isPlaying ? "一時停止（Space）" : "再生（Space）";
+        // 一覧の ▶ / ■ の表示を合わせる
+        MediaPlaybackHub.SetPlaying(_isPlaying ? _mediaPath : null);
     }
 
     private static Brush CreateFrozen(Color color)

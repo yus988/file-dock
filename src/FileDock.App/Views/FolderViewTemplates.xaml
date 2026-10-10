@@ -84,6 +84,10 @@
                 <ItemsControl ItemsSource="{Binding Tags}" Focusable="False" IsHitTestVisible="False"
                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
                               ItemTemplate="{StaticResource TagDotTemplate}" ItemsPanel="{StaticResource TagDotPanel}" />
+                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。サムネイルの中央下に重ねる） -->
+                <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                       Width="28" Height="22" Margin="0,0,0,4" FontSize="12"
+                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
             </Grid>
             <TextBlock x:Name="NameText" Grid.Row="1" Margin="0,5,0,0" Text="{Binding DisplayName}" TextAlignment="Center"
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />

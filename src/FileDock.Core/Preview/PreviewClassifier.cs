@@ -9,6 +9,8 @@ public enum PreviewKind
     Video,
     Audio,
     Text,
+    /// <summary>PDF（ページを描画する）。</summary>
+    Pdf,
 }
 
 /// <summary>拡張子・中身の先頭からプレビューの種類を決める。</summary>
@@ -45,6 +47,7 @@ public static class PreviewClassifier
         if (VideoExtensions.Contains(ext)) return PreviewKind.Video;
         if (AudioExtensions.Contains(ext)) return PreviewKind.Audio;
         if (TextExtensions.Contains(ext)) return PreviewKind.Text;
+        if (ext == "pdf") return PreviewKind.Pdf;
         if (BinaryExtensions.Contains(ext)) return PreviewKind.Other;
         return null;
     }

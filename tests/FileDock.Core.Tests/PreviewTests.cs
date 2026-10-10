@@ -12,7 +12,8 @@ public class PreviewClassifierTests
     [InlineData(@"C:\a\readme.md", PreviewKind.Text)]
     [InlineData(@"C:\a\.gitignore", PreviewKind.Text)]
     [InlineData(@"C:\a\Makefile", PreviewKind.Text)]
-    [InlineData(@"C:\a\doc.pdf", PreviewKind.Other)]
+    [InlineData(@"C:\a\doc.pdf", PreviewKind.Pdf)]
+    [InlineData(@"C:\a\book.docx", PreviewKind.Other)]
     public void FromExtension_KnownTypes(string path, PreviewKind expected)
     {
         Assert.Equal(expected, PreviewClassifier.FromExtension(path));

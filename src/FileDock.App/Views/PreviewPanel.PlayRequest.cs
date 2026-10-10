@@ -1,0 +1,47 @@
+using FileDock.App.ViewModels;
+
+namespace FileDock.App.Views;
+
+/// <summary>一覧の ▶ / ■（MediaPlayButton、DESIGN 4.14）からの再生・停止。</summary>
+public partial class PreviewPanel
+{
+    // ▶ で頼まれた項目。選択の反映（120ms まとめる）で表示されたら、自動再生の設定に関係なく再生する
+    private string? _playRequestPath;
+
+    /// <summary>その項目を選んで再生する（MainWindow がプレビューを表示してから呼ぶ）。</summary>
+    internal void RequestPlay(FolderView view, FileItemViewModel item)
+    {
+        if (!ReferenceEquals(_tabs.ActiveFolderView, view)) _tabs.ActivateTab(view);
+        _playRequestPath = item.FullPath;
+        view.SelectForPlayback(item);
+        // 既にこの項目を表示していれば、選択は変わらないので、ここで再生する
+        if (ReferenceEquals(item, _item) && _mediaPath is not null) ConsumePlayRequest();
+        else ScheduleUpdate();
+    }
+
+    /// <summary>キャプチャ用: 再生位置を秒で移す。</summary>
+    internal void SeekForCapture(double seconds)
+    {
+        if (_mediaPath is null) return;
+        Seek(seconds);
+        UpdatePosition();
+    }
+
+    /// <summary>一覧の ■: 再生を止める（位置はそのまま）。</summary>
+    internal void StopFromList() => PausePlayback();
+
+    /// <summary>今表示しようとしているのが ▶ で頼まれた項目なら true（頼みは使い切る）。</summary>
+    private bool TakePlayRequest(string path)
+    {
+        if (_playRequestPath is not { } requested) return false;
+        _playRequestPath = null;
+        return string.Equals(requested, path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>表示中のメディアが ▶ で頼まれた項目なら再生する。</summary>
+    private void ConsumePlayRequest()
+    {
+        if (_mediaPath is not { } path || !TakePlayRequest(path)) return;
+        if (!_isPlaying) Play();
+    }
+}

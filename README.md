@@ -9,7 +9,7 @@
 - フォルダの変更を自動で反映（F5 不要）
 - 右クリックはエクスプローラーと同じメニュー（シェル拡張込み）、コピー・移動・削除はエクスプローラーと同じ進捗ダイアログと「元に戻す」
 - 表示モード: 詳細 / タイル / 中・大・特大アイコン（サムネイル）。フォルダごとに記憶（Ctrl+Shift+1/2/3/6/7、Ctrl+ホイール）
-- プレビュー パネル（Alt+P）: 画像・動画・音声・テキスト・フォルダの中身をその場で表示
+- プレビュー パネル（Alt+P）: 中身だけを表示（画像・動画・音声の波形・PDF・フォルダの合計サイズ）。一覧の音声・動画はマウスを載せた ▶ でその場で再生
 - クイックアクセスにエクスプローラーのピン留めをそのまま表示。Tablacus Explorer のお気に入りを取り込める（ファイル > お気に入りを取り込む）
 
 設計と仕様は [docs/DESIGN.md](docs/DESIGN.md)。
@@ -47,7 +47,7 @@ Get-ChildItem *.pdf -Name | & $tag add レッド --stdin              # 大量�
 
 ```powershell
 dotnet build src/FileDock.App -c Release
-src\FileDock.App\bin\Release\net9.0-windows\FileDock.exe
+src\FileDock.App\bin\Release\net9.0-windows10.0.19041.0\FileDock.exe
 ```
 
 `FileDock.exe <パス>` でそのフォルダを開く。起動済みなら既存のウィンドウに新しいタブとして開く。
