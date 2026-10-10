@@ -274,7 +274,12 @@ file-dock/
   - 例外: WPF 標準の ToolTip と ContextMenu は WPF が `AllowsTransparency=true` に固定しているため層付きのまま（タイトルバーのメニューだけは自前テンプレートで層なし）。既定のソフトウェア描画では問題が出ていない。GPU 描画で乱れが出たら、自前の層なし Popup に置き換える。
 - 行の高さ 22px 程度（エクスプローラーの詳細表示と同程度の密度）。選択色はアクセント色の薄い塗り。
 - 状態で文言が変わる要素（監視状態など）は最長の文言が収まる固定幅にし、切替で周囲を動かさない。トースト・警告は重ねて表示し、既存の要素を押し出さない。
-- ダークテーマ（P2）。
+- **テーマ（P0、2026-10-10 ユーザー指示）**: ライト / ダーク。既定は「システムに合わせる」（`HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` の `AppsUseLightTheme`）。設定画面で「システムに合わせる / ライト / ダーク」（`AppSettings.Theme`）。システムの切替（WM_SETTINGCHANGE の "ImmersiveColorSet"）と設定の変更は、再起動なしで即時にすべてのウィンドウへ反映。
+  - 色はすべてテーマのリソース（`DynamicResource` のブラシ。Themes/Light.xaml と Themes/Dark.xaml）から取り、XAML・コードに色を直書きしない（タグの 7 色・プレビューの動画背景など、テーマで変えない色は除く）。
+  - 対象: タイトルバーとメニュー、ドッキング（タブ帯・タブ・スプリッター・ドロップのプレビュー）、一覧（行・選択・ホバー・列見出し・グリッド線・空状態の文言）、アイコン表示のセル、ツールバー・アドレスバー・絞り込み、ステータスバー、トースト、パネル（クイックアクセス・タグ・プレビュー、波形、PDF の背景）、設定画面・ダイアログ、スクロールバー、ツールチップ、WPF の右クリックメニュー。
+  - ダークの基調: 背景 #1F1F1F 前後、パネル #252526 前後、文字 #E6E6E6 前後、補助文字 #A0A0A0 前後、選択はアクセント色の暗い塗り。読ませる文字のコントラストは WCAG AA（4.5:1）以上。
+  - シェルの右クリックメニュー（Win32）もダークにする（uxtheme の SetPreferredAppMode / FlushMenuThemes。非公開 API なので、失敗しても例外を出さずライトのまま）。ウィンドウ枠は DWMWA_USE_IMMERSIVE_DARK_MODE。
+  - MessageBox（OS 標準）はテーマの対象外。
 
 ## 5. 保存するデータ（`ISettingsStore.DataDirectory`）
 
