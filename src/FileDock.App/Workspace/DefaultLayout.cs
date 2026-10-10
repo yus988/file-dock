@@ -45,6 +45,37 @@ internal static class DefaultLayout
         Icon = GlyphIcon(id == TagsId ? "" : ""),
     };
 
+    // ---- プレビュー パネル（DESIGN 4.14） ----
+
+    public const string PreviewId = "FileDock.Panel.Preview";
+    public const string PreviewTitle = "プレビュー";
+
+    /// <summary>既定レイアウトでのプレビューの幅（ルートに対する比率）。</summary>
+    public const double PreviewRatio = 0.28;
+
+    /// <summary>既定の木のルート（横並び）の右端にプレビューのグループを足す。幅はフォルダのグループから取る（左の列の幅は変えない）。</summary>
+    public static void AddPreview(DockLayout layout, DockItem preview)
+    {
+        var group = new DockGroup();
+        DockOperations.AddTab(group, preview);
+        if (layout.Root is DockSplit { Orientation: DockOrientation.Horizontal } root && root.Children.Count > 0)
+        {
+            var last = root.ChildList.Count - 1;
+            root.RatioList[last] = Math.Max(0.1, root.RatioList[last] - PreviewRatio);
+            root.Add(group, PreviewRatio);
+            root.Normalize();
+            return;
+        }
+        DockOperations.SplitRoot(layout, preview, DockSide.Right, PreviewRatio);
+    }
+
+    public static DockItem CreatePreviewItem(object content) => new(PreviewId, DockItemKind.Panel, content)
+    {
+        Title = PreviewTitle,
+        ToolTip = $"{PreviewTitle}（Alt+P）",
+        Icon = GlyphIcon(""),
+    };
+
     /// <summary>Segoe Fluent Icons の字形を 16px のアイコンにする（パネルのタブ用）。</summary>
     private static ImageSource GlyphIcon(string glyph)
     {

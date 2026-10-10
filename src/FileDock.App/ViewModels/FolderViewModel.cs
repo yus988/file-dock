@@ -195,6 +195,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// <summary>新しい場所の読み込みを始めた（ビューは絞り込み・名前変更の状態を戻す）。</summary>
     public event EventHandler? Navigated;
 
+    /// <summary>ビューの選択が変わった（SetSelection の後。プレビュー パネルが追う）。</summary>
+    public event EventHandler? SelectionChanged;
+
     public void ShowToast(string message, bool isError = false) => ToastRequested?.Invoke(this, new ToastEventArgs(message, isError));
 
     // ---- ナビゲーション ----
@@ -683,6 +686,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     {
         _selectedItems = selected;
         UpdateSelectionText();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // ---- 監視の反映 ----

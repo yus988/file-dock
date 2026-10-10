@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         _tagsPanel = new TagsPanel(services, _tabs);
         _quickAccessItem = DefaultLayout.CreatePanelItem(DefaultLayout.QuickAccessId, _quickAccess);
         _tagsItem = DefaultLayout.CreatePanelItem(DefaultLayout.TagsId, _tagsPanel);
+        InitializePreview();
 
         _dock.ContextMenuProvider = BuildTabMenu;
         _dock.CloseRequested += OnCloseRequested;
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
         _panelHomes.Clear();
 
         var (layout, group) = DefaultLayout.Build(_quickAccessItem, _tagsItem);
+        DefaultLayout.AddPreview(layout, _previewItem);
         foreach (var item in documents)
         {
             if (item.Group is not null) continue;
@@ -139,7 +141,7 @@ public partial class MainWindow : Window
     /// <summary>どのウィンドウの木にも無いグループに入ったままのパネルを外す。</summary>
     private void DetachOrphanPanels()
     {
-        foreach (var panel in new[] { _quickAccessItem, _tagsItem })
+        foreach (var panel in new[] { _quickAccessItem, _tagsItem, _previewItem })
         {
             if (panel.Group is { } g && _dock.LayoutOf(g) is null) DockOperations.Detach(panel);
         }
@@ -167,7 +169,7 @@ public partial class MainWindow : Window
                 if (!states.TryGetValue(id, out var state)) return null;
                 if (state.Kind == DockItemData.PanelKind)
                 {
-                    var panel = id == DefaultLayout.QuickAccessId ? _quickAccessItem : id == DefaultLayout.TagsId ? _tagsItem : null;
+                    var panel = id == DefaultLayout.QuickAccessId ? _quickAccessItem : id == DefaultLayout.TagsId ? _tagsItem : id == DefaultLayout.PreviewId ? _previewItem : null;
                     return panel is { Group: null } ? panel : null;
                 }
                 return _tabs.CreateRestoredItem(state);
@@ -254,7 +256,7 @@ public partial class MainWindow : Window
 
     // ---- パネル ----
 
-    private DockItem PanelItem(string id) => id == DefaultLayout.TagsId ? _tagsItem : _quickAccessItem;
+    private DockItem PanelItem(string id) => id == DefaultLayout.PreviewId ? _previewItem : id == DefaultLayout.TagsId ? _tagsItem : _quickAccessItem;
 
     private bool IsPanelVisible(string id) => PanelItem(id).Group is { } g && _dock.LayoutOf(g) is not null;
 
@@ -280,6 +282,11 @@ public partial class MainWindow : Window
         if (_panelHomes.Remove(item, out var home) && _dock.LayoutOf(home.Group) is not null && home.Group.Items.Count > 0)
         {
             _dock.AddItem(home.Group, item, Math.Min(home.Index, home.Group.Items.Count));
+            return;
+        }
+        if (ReferenceEquals(item, _previewItem))
+        {
+            ShowPreviewAtDefaultPlace();
             return;
         }
         var other = ReferenceEquals(item, _tagsItem) ? _quickAccessItem : _tagsItem;

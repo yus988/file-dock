@@ -1,0 +1,278 @@
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FileDock.App.Services;
+using FileDock.Core.Preview;
+
+namespace FileDock.App.Views;
+
+/// <summary>プレビューの動画・音声（MediaElement + 再生 / 一時停止・シークバー・ミュート・音量）。</summary>
+public partial class PreviewPanel
+{
+    private const string PlayGlyph = "";
+    private const string PauseGlyph = "";
+    private const string VolumeGlyph = "";
+    private const string MuteGlyph = "";
+
+    private static readonly Brush VideoBackground = CreateFrozen(Color.FromRgb(0x14, 0x14, 0x14));
+
+    private DispatcherTimer _positionTimer = null!;
+    private DispatcherTimer _volumeSaveTimer = null!;
+    private string? _mediaPath;
+    private PreviewKind _mediaKind;
+    private int _mediaGeneration;
+    private bool _isPlaying;
+    private bool _mediaOpened;
+    private bool _updatingSeek;
+    private bool _seekDragging;
+    private bool _resumeAfterSeek;
+
+    /// <summary>再生中か（キャプチャ・確認用）。</summary>
+    internal bool IsPlaying => _isPlaying;
+
+    /// <summary>開いているメディアのパス（無ければ null）。</summary>
+    internal string? MediaPath => _mediaPath;
+
+    private void InitializeMedia()
+    {
+        _positionTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(200) };
+        _positionTimer.Tick += (_, _) => UpdatePosition();
+        _volumeSaveTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(600) };
+        _volumeSaveTimer.Tick += (_, _) =>
+        {
+            _volumeSaveTimer.Stop();
+            var volume = Media.Volume;
+            var muted = Media.IsMuted;
+            if (Math.Abs(_services.Settings.PreviewVolume - volume) < 0.001 && _services.Settings.PreviewMuted == muted) return;
+            _services.UpdateSettings(s =>
+            {
+                s.PreviewVolume = volume;
+                s.PreviewMuted = muted;
+            });
+        };
+
+        Media.MediaOpened += OnMediaOpened;
+        Media.MediaFailed += OnMediaFailed;
+        Media.MediaEnded += OnMediaEnded;
+
+        VolumeSlider.Value = Math.Clamp(_services.Settings.PreviewVolume, 0, 1);
+        Media.Volume = VolumeSlider.Value;
+        Media.IsMuted = _services.Settings.PreviewMuted;
+        UpdateMuteButton();
+        VolumeSlider.ValueChanged += (_, e) =>
+        {
+            Media.Volume = e.NewValue;
+            if (Media.IsMuted && e.NewValue > 0)
+            {
+                Media.IsMuted = false;
+                UpdateMuteButton();
+            }
+            QueueVolumeSave();
+        };
+
+        SeekSlider.ValueChanged += OnSeekValueChanged;
+        SeekSlider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) =>
+        {
+            _seekDragging = true;
+            _resumeAfterSeek = _isPlaying;
+            // ドラッグ中は止めて、位置ごとのコマを表示する（ScrubbingEnabled）
+            if (_isPlaying) Media.Pause();
+        }));
+        SeekSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) =>
+        {
+            _seekDragging = false;
+            Seek(SeekSlider.Value);
+            if (_resumeAfterSeek && _mediaPath is not null) Media.Play();
+            _resumeAfterSeek = false;
+        }));
+    }
+
+    private void ShowMedia(string path, PreviewKind kind, int gen, CancellationToken ct)
+    {
+        _mediaPath = path;
+        _mediaKind = kind;
+        _mediaGeneration = gen;
+        _mediaOpened = false;
+        _lateValue = AddInfoRow("長さ", "…");
+        // 音声は映像が無いので MediaElement の大きさは 0（再生画面の枠も透明にする）
+        VideoFrame.Visibility = Visibility.Visible;
+        VideoFrame.Background = kind == PreviewKind.Video ? VideoBackground : Brushes.Transparent;
+        // 音声でスクラブを有効にすると再生が先頭で止まったままになる（MediaOpened も来ない）ため、動画だけにする
+        Media.ScrubbingEnabled = kind == PreviewKind.Video;
+        MediaBar.Visibility = Visibility.Visible;
+        SetSeekRange(0);
+        UpdateTimeText(TimeSpan.Zero, null);
+        Media.Volume = VolumeSlider.Value;
+
+        // 音声はジャケット（サムネイル）か大きなアイコンを出す
+        if (kind == PreviewKind.Audio) _ = ShowThumbnailAsync(path, false, gen, ct);
+
+        try
+        {
+            Media.Source = new Uri(path, UriKind.Absolute);
+            if (_services.Settings.PreviewAutoPlay) Play();
+            else Media.Pause(); // 開いて最初のコマを出す
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("プレビューの再生を開始できません", ex);
+            OnMediaFailed(this, null);
+        }
+        _positionTimer.Start();
+    }
+
+    /// <summary>再生を止めてファイルを閉じる（操作部も隠す）。</summary>
+    private void StopMedia()
+    {
+        _positionTimer?.Stop();
+        if (_mediaPath is null && Media.Source is null) return;
+        try
+        {
+            Media.Stop();
+            Media.Close();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("プレビューの再生を止められません", ex);
+        }
+        Media.Source = null;
+        _mediaPath = null;
+        _mediaOpened = false;
+        _isPlaying = false;
+        _seekDragging = false;
+        VideoFrame.Visibility = System.Windows.Visibility.Collapsed;
+        MediaBar.Visibility = Visibility.Collapsed;
+        UpdatePlayButton();
+    }
+
+    /// <summary>ウィンドウの最小化などで一時停止する（表示は残す）。</summary>
+    internal void PausePlayback()
+    {
+        if (!_isPlaying) return;
+        Media.Pause();
+        _isPlaying = false;
+        UpdatePlayButton();
+    }
+
+    private void Play()
+    {
+        Media.Play();
+        _isPlaying = true;
+        UpdatePlayButton();
+    }
+
+    internal void TogglePlayPause()
+    {
+        if (_mediaPath is null) return;
+        if (_isPlaying) PausePlayback();
+        else Play();
+    }
+
+    private void OnPlayClick(object sender, RoutedEventArgs e) => TogglePlayPause();
+
+    private void OnMuteClick(object sender, RoutedEventArgs e)
+    {
+        Media.IsMuted = !Media.IsMuted;
+        UpdateMuteButton();
+        QueueVolumeSave();
+    }
+
+    private void QueueVolumeSave()
+    {
+        _volumeSaveTimer.Stop();
+        _volumeSaveTimer.Start();
+    }
+
+    private void OnMediaOpened(object sender, RoutedEventArgs e)
+    {
+        if (_mediaPath is null || _mediaGeneration != _generation) return;
+        _mediaOpened = true;
+        var duration = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : (TimeSpan?)null;
+        SetSeekRange(duration?.TotalSeconds ?? 0);
+        if (_lateValue is { } value) value.Text = duration is { } d ? PreviewFormat.Duration(d) : "不明";
+        if (_mediaKind == PreviewKind.Video && Media.NaturalVideoWidth > 0)
+            AddInfoRow("大きさ", PreviewFormat.Pixels(Media.NaturalVideoWidth, Media.NaturalVideoHeight));
+        UpdatePosition();
+    }
+
+    private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs? e)
+    {
+        if (_mediaPath is not { } path || _mediaGeneration != _generation) return;
+        if (e?.ErrorException is { } ex) AppLog.Info($"プレビューで再生できません: {path}: {ex.Message}");
+        var gen = _generation;
+        var ct = _cts?.Token ?? CancellationToken.None;
+        StopMedia();
+        if (_lateValue is { } value) value.Text = "不明";
+        ShowMessage("この形式は再生できません");
+        // 音声はサムネイルを出し済み。動画はサムネイル（シェルが取れれば最初のコマ）にする
+        if (_mediaKind == PreviewKind.Video) _ = ShowThumbnailAsync(path, false, gen, ct);
+    }
+
+    private void OnMediaEnded(object sender, RoutedEventArgs e)
+    {
+        // 終わったら先頭で止める
+        Media.Stop();
+        _isPlaying = false;
+        UpdatePlayButton();
+        UpdatePosition();
+    }
+
+    // ---- シークバー ----
+
+    private void SetSeekRange(double seconds)
+    {
+        _updatingSeek = true;
+        SeekSlider.Maximum = Math.Max(seconds, 0.001);
+        SeekSlider.Value = 0;
+        SeekSlider.IsEnabled = seconds > 0;
+        SeekSlider.SmallChange = 1;
+        SeekSlider.LargeChange = Math.Max(1, seconds / 10);
+        _updatingSeek = false;
+    }
+
+    private void OnSeekValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingSeek || _mediaPath is null) return;
+        Seek(e.NewValue);
+    }
+
+    private void Seek(double seconds)
+    {
+        if (!_mediaOpened) return;
+        Media.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, SeekSlider.Maximum));
+        UpdateTimeText(Media.Position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);
+    }
+
+    private void UpdatePosition()
+    {
+        if (_mediaPath is null || !_mediaOpened || _seekDragging) return;
+        var position = Media.Position;
+        _updatingSeek = true;
+        SeekSlider.Value = Math.Clamp(position.TotalSeconds, 0, SeekSlider.Maximum);
+        _updatingSeek = false;
+        UpdateTimeText(position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);
+    }
+
+    private void UpdateTimeText(TimeSpan position, TimeSpan? duration) =>
+        TimeText.Text = $"{PreviewFormat.Duration(position)} / {(duration is { } d ? PreviewFormat.Duration(d) : "-:--")}";
+
+    private void UpdatePlayButton()
+    {
+        PlayButton.Content = _isPlaying ? PauseGlyph : PlayGlyph;
+        PlayButton.ToolTip = _isPlaying ? "一時停止（Space）" : "再生（Space）";
+    }
+
+    private static Brush CreateFrozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private void UpdateMuteButton()
+    {
+        MuteButton.Content = Media.IsMuted ? MuteGlyph : VolumeGlyph;
+        MuteButton.ToolTip = Media.IsMuted ? "ミュートを解除" : "ミュート";
+    }
+}

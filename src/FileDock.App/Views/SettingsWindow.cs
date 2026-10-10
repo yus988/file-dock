@@ -94,6 +94,9 @@ public sealed class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
         });
 
+        root.Children.Add(Section("プレビュー"));
+        root.Children.Add(Check("プレビューで動画・音声を自動再生する", S.PreviewAutoPlay, v => Update(s => s.PreviewAutoPlay = v)));
+
         root.Children.Add(Section("パスのコピー"));
         var format = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
         var formats = new (PathCopyFormat Format, string Label)[]

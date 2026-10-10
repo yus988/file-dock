@@ -30,6 +30,7 @@
                             <Separator />
                             <MenuItem x:Name="QuickAccessMenuItem" Header="クイックアクセス(_Q)" IsCheckable="True" Click="OnToggleQuickAccessClick" />
                             <MenuItem x:Name="TagsMenuItem" Header="タグ(_G)" IsCheckable="True" Click="OnToggleTagsClick" />
+                            <MenuItem x:Name="PreviewMenuItem" Header="プレビュー(_P)" InputGestureText="Alt+P" IsCheckable="True" Click="OnTogglePreviewClick" />
                             <Separator />
                             <MenuItem Header="レイアウトをリセット(_L)" Click="OnResetLayoutClick" />
                         </MenuItem>
