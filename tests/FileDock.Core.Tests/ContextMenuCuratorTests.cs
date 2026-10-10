@@ -1,0 +1,108 @@
+using FileDock.Core.Settings;
+
+namespace FileDock.Core.Tests;
+
+public class ContextMenuCuratorTests
+{
+    private static string Default(string text, string verb = "", bool isDefault = false) =>
+        ContextMenuCurator.Classify(ContextMenuCurator.DefaultRules, text, verb, isDefault);
+
+    [Theory]
+    [InlineData("プログラムから開く(&H)", "プログラムから開く")]
+    [InlineData("Open w&ith Z&ed", "Open with Zed")]
+    [InlineData("Tom && Jerry", "Tom & Jerry")]
+    [InlineData("コピー(&C)\tCtrl+C", "コピー")]
+    [InlineData("  &TortoiseGit  ", "TortoiseGit")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void NormalizeText(string? input, string expected) => Assert.Equal(expected, ContextMenuCurator.NormalizeText(input));
+
+    [Theory]
+    [InlineData("開く(&O)", "open", ContextMenuCurator.Top)]
+    [InlineData("切り取り(&T)", "cut", ContextMenuCurator.Top)]
+    [InlineData("コピー(&C)", "copy", ContextMenuCurator.Top)]
+    [InlineData("ショートカットの作成(&S)", "link", ContextMenuCurator.Top)]
+    [InlineData("削除(&D)", "delete", ContextMenuCurator.Top)]
+    [InlineData("名前の変更(&M)", "rename", ContextMenuCurator.Top)]
+    [InlineData("プロパティ(&R)", "properties", ContextMenuCurator.Top)]
+    [InlineData("編集(&E)", "Edit", ContextMenuCurator.Top)]
+    [InlineData("印刷(&P)", "print", ContextMenuCurator.Top)]
+    [InlineData("新規作成(&W)", "New", ContextMenuCurator.Top)]
+    [InlineData("プログラムから開く(&H)", "openas", "開く")]
+    [InlineData("Code で開く", "", "開く")]
+    [InlineData("ターミナルで開く(&T)", "", "開く")]
+    [InlineData("Open Git Ba&sh here", "git_shell", "開く")]
+    [InlineData("Open Git &GUI here", "git_gui", "開く")]
+    [InlineData("Open w&ith Z&ed", "", "開く")]
+    [InlineData("メモ帳で編集", "", "開く")]
+    [InlineData("Open Warp in new tab", "WarpTab", "開く")]
+    [InlineData("Git &Commit -> \"master\"...", "Git Commit...", "Git")]
+    [InlineData("&TortoiseGit", "", "Git")]
+    [InlineData("Dropbox に移動", "", "Dropbox")]
+    [InlineData("CRC SHA", "SevenZip.Checksum", ContextMenuCurator.Hidden)]
+    [InlineData("アクセスを許可する(&G)", "Windows.Share", ContextMenuCurator.Hidden)]
+    [InlineData("以前のバージョンの復元(&V)", "PreviousVersions", ContextMenuCurator.Hidden)]
+    [InlineData("ライブラリに追加(&I)", "", ContextMenuCurator.Hidden)]
+    [InlineData("送る(&N)", "", ContextMenuCurator.Other)]
+    [InlineData("7-Zip", "SevenZip", ContextMenuCurator.Other)]
+    [InlineData("パスのコピー(&A)", "copyaspath", ContextMenuCurator.Other)]
+    public void DefaultRules(string text, string verb, string expected) => Assert.Equal(expected, Default(text, verb));
+
+    [Fact]
+    public void DefaultItemIsAlwaysTop()
+    {
+        Assert.Equal(ContextMenuCurator.Top, Default("タブを開く(&B)", "QTTabBar.openNewTab", isDefault: true));
+        Assert.Equal(ContextMenuCurator.Top, ContextMenuCurator.Classify([new("タブ", ContextMenuCurator.Hidden)], "タブを開く", "x", isDefault: true));
+    }
+
+    [Fact]
+    public void FirstMatchingRuleWins()
+    {
+        List<ContextMenuRule> rules = [new("Git Bash", "開く"), new("Git", "Git")];
+        Assert.Equal("開く", ContextMenuCurator.Classify(rules, "Open Git Ba&sh here", ""));
+        Assert.Equal("Git", ContextMenuCurator.Classify(rules, "Git Sync...", ""));
+    }
+
+    [Fact]
+    public void PartialMatchIgnoresCaseAndAccelerators()
+    {
+        List<ContextMenuRule> rules = [new("open WITH", "開く"), new("tortoise&git", "Git")];
+        Assert.Equal("開く", ContextMenuCurator.Classify(rules, "Open w&ith Z&ed", ""));
+        Assert.Equal("Git", ContextMenuCurator.Classify(rules, "&TortoiseGit", ""));
+    }
+
+    [Fact]
+    public void VerbMatchIsExactIgnoringCase()
+    {
+        List<ContextMenuRule> rules = [new("verb:Open", ContextMenuCurator.Top)];
+        Assert.Equal(ContextMenuCurator.Top, ContextMenuCurator.Classify(rules, "x", "open"));
+        Assert.Equal(ContextMenuCurator.Other, ContextMenuCurator.Classify(rules, "x", "openas"));
+        Assert.Equal(ContextMenuCurator.Other, ContextMenuCurator.Classify(rules, "verb:open", ""));
+        Assert.False(ContextMenuCurator.Matches("verb:", "x", ""));
+    }
+
+    [Fact]
+    public void RegexMatchesNormalizedText()
+    {
+        List<ContextMenuRule> rules = [new("re:^git (sync|commit)", "Git"), new("re:[", "壊れた")];
+        Assert.Equal("Git", ContextMenuCurator.Classify(rules, "Git &Commit -> \"master\"...", ""));
+        Assert.Equal(ContextMenuCurator.Other, ContextMenuCurator.Classify(rules, "Git Clone...", "")); // 不正な正規表現は当たらない
+    }
+
+    [Fact]
+    public void EmptyMatchNeverMatchesAndTargetsAreNormalized()
+    {
+        List<ContextMenuRule> rules = [new("", "Git"), new("  ", "Git"), new("Dropbox", " TOP "), new("x", "")];
+        Assert.Equal(ContextMenuCurator.Top, ContextMenuCurator.Classify(rules, "Dropbox", ""));
+        Assert.Equal(ContextMenuCurator.Other, ContextMenuCurator.Classify(rules, "x", ""));
+        Assert.Equal(ContextMenuCurator.Hidden, ContextMenuCurator.NormalizeTarget("Hidden"));
+    }
+
+    [Fact]
+    public void GroupOrderFollowsRulesWithOtherLast()
+    {
+        Assert.Equal(["開く", "Git", "Dropbox", ContextMenuCurator.Other], ContextMenuCurator.DefaultGroupOrder);
+        List<ContextMenuRule> rules = [new("a", "B"), new("b", ContextMenuCurator.Other), new("c", "A"), new("d", "b"), new("e", ContextMenuCurator.Hidden)];
+        Assert.Equal(["B", ContextMenuCurator.Other, "A"], ContextMenuCurator.GroupOrder(rules));
+    }
+}

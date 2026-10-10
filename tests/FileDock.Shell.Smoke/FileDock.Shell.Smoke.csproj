@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FileDock.Shell\FileDock.Shell.csproj" />
+    <ProjectReference Include="..\..\src\FileDock.Core\FileDock.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,30 @@
+namespace FileDock.Shell;
+
+/// <summary>シェルが作った最上位のメニュー項目 1 つ（整理の判定材料）。</summary>
+/// <param name="Verb">正規動詞（GCS_VERBW）。取れなければ空文字。</param>
+/// <param name="Text">表示名（&amp; のアクセラレータ付きのまま）。owner-draw などで取れなければ空文字。</param>
+/// <param name="HasSubmenu">サブメニューを持つ（「送る」「新規作成」、拡張のサブメニューなど）。</param>
+/// <param name="IsDefault">既定の項目（太字）。</param>
+public sealed record ShellMenuEntry(string Verb, string Text, bool HasSubmenu, bool IsDefault);
+
+/// <summary>
+/// 右クリックメニューのシェル項目の整理（DESIGN 4.6.1）。QueryContextMenu 後の最上位の項目を
+/// 「上に表示」・非表示・自前のサブメニューへ振り分ける。コマンド ID は変えない。
+/// </summary>
+public sealed class ShellMenuCuration
+{
+    /// <summary>Classify がこれ（または null / 空）を返したら上に表示。</summary>
+    public const string Top = "top";
+
+    /// <summary>Classify がこれを返したらメニューから外す。</summary>
+    public const string Hidden = "hidden";
+
+    /// <summary>項目の行き先: Top / Hidden / サブメニュー名。</summary>
+    public required Func<ShellMenuEntry, string?> Classify { get; init; }
+
+    /// <summary>サブメニューの並び。ここに無い名前は後ろに出てきた順で続ける。</summary>
+    public IReadOnlyList<string> GroupOrder { get; init; } = [];
+
+    /// <summary>整理する前の最上位の項目（区切りを除く、シェルの順）。設定画面の「最近のメニューに出た項目」用。</summary>
+    public Action<IReadOnlyList<ShellMenuEntry>>? Observed { get; init; }
+}

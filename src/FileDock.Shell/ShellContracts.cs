@@ -59,13 +59,16 @@ public interface IShellContextMenu
     /// onVerb: シェルの項目が選ばれたとき、実行前にその正規動詞（GetCommandString(GCS_VERBW)。
     /// "open" "explore" "rename" "delete" "cut" "copy" "paste" "properties" など。取れなければ空文字）を渡す。
     /// true を返したらシェルでは実行しない（App 側で処理する。例: rename はインライン名前変更、フォルダの open はアプリ内で移動）。
+    /// curation: シェルの項目を規則で振り分ける（DESIGN 4.6.1）。null か extended=true なら整理しない。
     /// </summary>
     void ShowForItems(Window owner, IReadOnlyList<string> paths, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null);
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null,
+        ShellMenuCuration? curation = null);
 
     /// <summary>フォルダの背景（何も無い所）のメニュー。「新規作成」「貼り付け」「プロパティ」など。onVerb は ShowForItems と同じ。</summary>
     void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null);
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null,
+        ShellMenuCuration? curation = null);
 
     /// <summary>path の項目メニューにある正規動詞（例: フォルダの "paste"）をメニューを出さずに実行する。その動詞が無ければ false。</summary>
     bool InvokeVerb(Window owner, string path, string verb);

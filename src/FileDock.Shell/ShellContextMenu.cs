@@ -7,7 +7,7 @@ using FileDock.Shell.Interop;
 
 namespace FileDock.Shell;
 
-public sealed class ShellContextMenu : IShellContextMenu
+public sealed partial class ShellContextMenu : IShellContextMenu
 {
     private const uint ExtraIdFirst = 1;
     private const uint ExtraIdLast = 0x0FFF;
@@ -15,19 +15,21 @@ public sealed class ShellContextMenu : IShellContextMenu
     private const uint ShellIdLast = 0x7FFF;
 
     public void ShowForItems(Window owner, IReadOnlyList<string> paths, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null)
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null,
+        ShellMenuCuration? curation = null)
     {
         if (paths.Count == 0) return;
         var hwnd = new WindowInteropHelper(owner).Handle;
-        using var session = MenuSession.CreateForItems(hwnd, paths, extraItems, extended);
+        using var session = MenuSession.CreateForItems(hwnd, paths, extraItems, extended, curation);
         Show(session, hwnd, screenPoint, onVerb);
     }
 
     public void ShowForFolderBackground(Window owner, string folderPath, Point screenPoint,
-        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null)
+        IReadOnlyList<ShellMenuItem>? extraItems = null, bool extended = false, Func<string, bool>? onVerb = null,
+        ShellMenuCuration? curation = null)
     {
         var hwnd = new WindowInteropHelper(owner).Handle;
-        using var session = MenuSession.CreateForBackground(hwnd, folderPath, extraItems, extended);
+        using var session = MenuSession.CreateForBackground(hwnd, folderPath, extraItems, extended, curation);
         Show(session, hwnd, screenPoint, onVerb);
     }
 
@@ -92,7 +94,7 @@ public sealed class ShellContextMenu : IShellContextMenu
     }
 
     /// <summary>メニュー 1 回分のネイティブ資源。テストからも組み立てだけを行えるよう internal。</summary>
-    internal sealed class MenuSession : IDisposable
+    internal sealed partial class MenuSession : IDisposable
     {
         private readonly List<IntPtr> _pidls = new();
         private readonly List<IntPtr> _bitmaps = new();
@@ -107,7 +109,8 @@ public sealed class ShellContextMenu : IShellContextMenu
         public Dictionary<uint, Action> ExtraActions { get; } = new();
         public string? Directory { get; private set; }
 
-        public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended,
+            ShellMenuCuration? curation = null)
         {
             var s = new MenuSession();
             s._dpi = hwnd != IntPtr.Zero ? NativeMethods.GetDpiForWindow(hwnd) : 0;
@@ -115,7 +118,7 @@ public sealed class ShellContextMenu : IShellContextMenu
             {
                 s.Directory = SafeParent(paths[0]);
                 s.BindItems(hwnd, paths);
-                s.BuildMenu(extraItems, extended);
+                s.BuildMenu(extraItems, extended, curation);
             }
             catch
             {
@@ -124,7 +127,8 @@ public sealed class ShellContextMenu : IShellContextMenu
             return s;
         }
 
-        public static MenuSession CreateForBackground(IntPtr hwnd, string folderPath, IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        public static MenuSession CreateForBackground(IntPtr hwnd, string folderPath, IReadOnlyList<ShellMenuItem>? extraItems, bool extended,
+            ShellMenuCuration? curation = null)
         {
             var s = new MenuSession();
             s._dpi = hwnd != IntPtr.Zero ? NativeMethods.GetDpiForWindow(hwnd) : 0;
@@ -132,7 +136,7 @@ public sealed class ShellContextMenu : IShellContextMenu
             {
                 s.Directory = folderPath;
                 s.BindBackground(hwnd, folderPath);
-                s.BuildMenu(extraItems, extended);
+                s.BuildMenu(extraItems, extended, curation);
             }
             catch
             {
@@ -245,7 +249,7 @@ public sealed class ShellContextMenu : IShellContextMenu
             }
         }
 
-        private void BuildMenu(IReadOnlyList<ShellMenuItem>? extraItems, bool extended)
+        private void BuildMenu(IReadOnlyList<ShellMenuItem>? extraItems, bool extended, ShellMenuCuration? curation)
         {
             HMenu = NativeMethods.CreatePopupMenu();
             if (HMenu == IntPtr.Zero) return;
@@ -260,13 +264,26 @@ public sealed class ShellContextMenu : IShellContextMenu
             if (ContextMenu != null)
             {
                 uint flags = NativeMethods.CMF_NORMAL | NativeMethods.CMF_CANRENAME | (extended ? NativeMethods.CMF_EXTENDEDVERBS : 0);
+                int shellStart = NativeMethods.GetMenuItemCount(HMenu);
                 try
                 {
-                    ContextMenu.QueryContextMenu(HMenu, (uint)NativeMethods.GetMenuItemCount(HMenu), ShellIdFirst, ShellIdLast, flags);
+                    ContextMenu.QueryContextMenu(HMenu, (uint)shellStart, ShellIdFirst, ShellIdLast, flags);
                 }
                 catch
                 {
                     // シェル拡張の失敗は無視し、独自項目だけでも出す
+                }
+                // Shift+右クリック（拡張メニュー）は整理しない（DESIGN 4.6.1）
+                if (curation != null && !extended)
+                {
+                    try
+                    {
+                        Curate(shellStart, curation);
+                    }
+                    catch
+                    {
+                        // 整理に失敗しても、そのときのメニューで出す
+                    }
                 }
             }
         }
@@ -386,6 +403,8 @@ public sealed class ShellContextMenu : IShellContextMenu
             }
             // DRAWITEM/MEASUREITEM の wParam が 0 以外はコントロール由来なので対象外
             if ((msg == NativeMethods.WM_DRAWITEM || msg == NativeMethods.WM_MEASUREITEM) && wParam != IntPtr.Zero) return IntPtr.Zero;
+            // 整理で作った自前のサブメニューはシェルの物ではないので渡さない
+            if (msg == NativeMethods.WM_INITMENUPOPUP && IsOwnPopup(wParam)) return IntPtr.Zero;
 
             try
             {
@@ -496,6 +515,7 @@ public sealed class ShellContextMenu : IShellContextMenu
                 NativeMethods.DestroyMenu(HMenu);
                 HMenu = IntPtr.Zero;
             }
+            DestroyDetachedMenus();
             foreach (var b in _bitmaps) NativeMethods.DeleteObject(b);
             _bitmaps.Clear();
             ContextMenu = null;

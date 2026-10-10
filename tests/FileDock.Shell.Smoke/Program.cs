@@ -19,8 +19,9 @@ internal static class Program
     private static int _failures;
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--dump-menus") return DumpMenus(args.Length > 1 ? args[1] : Environment.CurrentDirectory);
         var temp = Path.Combine(Path.GetTempPath(), "FileDock.Shell.Smoke." + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(temp);
         Window? owner = null;
@@ -37,6 +38,7 @@ internal static class Program
             Thumbnails(temp);
             FileOps(owner, temp);
             ContextMenuBuild(hwnd, temp);
+            MenuCurationSmoke.Check(hwnd, temp, Check);
         }
         catch (Exception ex)
         {
@@ -261,6 +263,19 @@ internal static class Program
         {
             int count = NativeMethods.GetMenuItemCount(s.HMenu);
             Check("context menu background", s.ContextMenu != null && count > 0, $"{count} items, verbs: {string.Join(",", CollectVerbs(s))}");
+        }
+    }
+
+    private static int DumpMenus(string folder)
+    {
+        var owner = new Window { ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None, Width = 1, Height = 1 };
+        try
+        {
+            return MenuCurationSmoke.Dump(new WindowInteropHelper(owner).EnsureHandle(), folder);
+        }
+        finally
+        {
+            owner.Close();
         }
     }
 

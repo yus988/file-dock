@@ -186,10 +186,11 @@ file-dock/
 - 規則 `ContextMenuRule(Match, Target)` を上から評価し、最初に一致したものを使う。Match は表示名（& を除く）の部分一致（大文字小文字無視）、`verb:<動詞>` は正規動詞（GCS_VERBW）の完全一致、`re:<正規表現>` は表示名の正規表現。どれにも当たらない項目は「その他」。
 - 既定の規則（実機のメニューで確かめて調整する）:
   - 上に表示: 開く（既定の動詞）・編集・印刷・切り取り・コピー・貼り付け・ショートカットの作成・削除・名前の変更・プロパティ・新規作成（背景）・送る は「その他」。
-  - 開く: プログラムから開く（openas）、表示名に「で開く」「Open with」「Open in」「Git Bash」「Git GUI」「ターミナル」「Terminal」「PowerShell」「コマンド プロンプト」「cmd」「WSL」「Code」を含むもの。
+  - 開く: プログラムから開く（openas）、表示名に「で開く」「Open with」「Open in」「Git Bash」「Git GUI」「ターミナル」「Terminal」「PowerShell」「コマンド プロンプト」「cmd」「WSL」「Code」を含むもの。実機で確かめて「で編集」（メモ帳・フォト・ペイント）「VLC」「Warp」「re:^Open 」を追加（2026-10-10）。
   - Git: 表示名に「Git」「TortoiseGit」を含むもの（Git Bash / GUI は先に「開く」に入る）。
   - Dropbox: 表示名に「Dropbox」を含むもの。
   - 非表示: 「CRC SHA」「アクセスを許可する」「Give access to」「以前のバージョンの復元」「ライブラリに追加」。
+- 既定の項目（太字。QTTabBar の「タブを開く」のように拡張が既定にしたものも含む）は規則によらず常に上に表示する。中身がサブメニュー 1 つだけのグループ（例: Git ▸ TortoiseGit ▸）は包まずにそのサブメニューを置く。規則・既定の一覧は `Core/Settings/ContextMenuCurator`、並べ替えは `Shell/ShellContextMenu.Curation.cs`（`ShellMenuCuration` を `ShowForItems/ShowForFolderBackground` の省略可能な引数で渡す）。実機メニューの整理結果は `FileDock.Shell.Smoke.exe --dump-menus <フォルダ>` で表示せずに確かめられる。
 - Shift+右クリックは整理しない（全項目の拡張メニュー）。`AppSettings.CurateContextMenu` で整理自体をオフにできる。
 - 設定画面「右クリックメニュー」: 規則の一覧の編集（追加・削除・上下・置き場所の選択）、「最近のメニューに出た項目」（表示名・動詞・今の置き場所）から選んで規則を作る、「既定に戻す」。`AppSettings.ContextMenuRules`（null なら既定）。
 - 実装: シェルの HMENU から項目を RemoveMenu（DeleteMenu ではない。サブメニューのハンドルを壊さない）で外し、自前のサブメニューへ InsertMenuItem で入れ直す（ID・データ・ビットマップ・owner-draw・hSubMenu を保つ）。コマンド ID は変えないので InvokeCommand・HandleMenuMsg はそのまま動く。

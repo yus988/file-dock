@@ -70,7 +70,7 @@ public partial class FolderView
         try
         {
             _services.ContextMenu.ShowForItems(w, live.Select(i => i.FullPath).ToList(), screen,
-                BuildItemExtras(live), extended, verb => OnItemVerb(verb, live));
+                BuildItemExtras(live), extended, verb => OnItemVerb(verb, live), BuildMenuCuration());
         }
         catch (Exception ex)
         {
@@ -87,7 +87,7 @@ public partial class FolderView
         try
         {
             _services.ContextMenu.ShowForFolderBackground(w, folder, screen, BuildBackgroundExtras(folder), extended,
-                verb => OnBackgroundVerb(verb, folder));
+                verb => OnBackgroundVerb(verb, folder), BuildMenuCuration());
         }
         catch (Exception ex)
         {

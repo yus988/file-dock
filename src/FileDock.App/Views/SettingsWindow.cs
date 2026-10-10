@@ -13,7 +13,7 @@ namespace FileDock.App.Views;
 /// 設定画面（DESIGN 4.11）。変更はその場で AppServices.UpdateSettings に渡し（保存 + 全タブへ即時反映）、
 /// 「閉じる」で閉じるだけ（取り消しは無い）。
 /// </summary>
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     private static SettingsWindow? _open;
 
@@ -121,6 +121,8 @@ public sealed class SettingsWindow : Window
         root.Children.Add(Section("自動更新"));
         root.Children.Add(Row("ポーリング間隔（秒。ネットワークドライブ・監視できないときだけ使う）",
             Number(S.PollingIntervalSeconds, 1, 120, v => Update(s => s.PollingIntervalSeconds = v))));
+
+        root.Children.Add(BuildContextMenuSection());
 
         root.Children.Add(Section("タグ"));
         var dbPath = _services.TagStore.DatabasePath;
