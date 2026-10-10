@@ -66,6 +66,7 @@ public sealed class WindowTitleBar : Grid
     private readonly Image _icon;
     private readonly ContentControl _menuHost;
     private readonly TextBlock _title;
+    private readonly Button _copyPath;
     private readonly CaptionButton _minimize;
     private readonly CaptionButton _maximize;
     private readonly CaptionButton _close;
@@ -109,8 +110,33 @@ public sealed class WindowTitleBar : Grid
             FontSize = 12,
             IsHitTestVisible = false,
         };
-        SetColumn(_title, 2);
-        Children.Add(_title);
+        // パスの左にコピーボタン（タブ内のアドレスバーが狭いときも、横に長いタイトルバーからフルパスをコピーできるように）
+        _copyPath = new Button
+        {
+            Content = "",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 12,
+            Width = 26,
+            Height = 24,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x56)),
+            ToolTip = "パスをコピー",
+            Focusable = false,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Visibility = Visibility.Collapsed,
+        };
+        WindowChrome.SetIsHitTestVisibleInChrome(_copyPath, true);
+        _copyPath.Click += (_, _) => CopyPathRequested?.Invoke(this, EventArgs.Empty);
+        var titleArea = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_copyPath, Dock.Left);
+        titleArea.Children.Add(_copyPath);
+        titleArea.Children.Add(_title);
+        SetColumn(titleArea, 2);
+        Children.Add(titleArea);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         _minimize = Caption("\uE921", "最小化", "CaptionButton");
@@ -171,8 +197,15 @@ public sealed class WindowTitleBar : Grid
     public string Title
     {
         get => _title.Text;
-        set => _title.Text = value;
+        set
+        {
+            _title.Text = value;
+            _copyPath.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
+
+    /// <summary>タイトル横のコピーボタンが押された。</summary>
+    public event EventHandler? CopyPathRequested;
 
     internal CaptionButton MaximizeButton => _maximize;
 
@@ -214,6 +247,7 @@ public sealed class WindowTitleBar : Grid
         _maximize.IsWindowActive = active;
         _close.IsWindowActive = active;
         _title.Opacity = active ? 1 : 0.7;
+        _copyPath.Opacity = active ? 1 : 0.7;
     }
 
     private void ToggleMaximize()

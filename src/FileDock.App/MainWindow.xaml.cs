@@ -48,6 +48,11 @@ public partial class MainWindow : Window
         _dock.ItemActivated += (_, _) => UpdateTitle();
         _tabs.TitlesRefreshed += (_, _) => UpdateTitle();
         _tabs.ActiveFolderViewChanged += (_, _) => UpdateTitle();
+        TitleBar.CopyPathRequested += (_, _) =>
+        {
+            var active = _dock.ActiveItem is { IsDocument: true } item && item.Content is FolderView v ? v : _tabs.ActiveFolderView;
+            if (active?.ViewModel.CurrentPath is { } path) active.CopyPaths([path]);
+        };
         ApplyDefaultLayout();
 
         PreviewKeyDown += OnWindowPreviewKeyDown;
