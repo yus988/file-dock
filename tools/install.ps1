@@ -17,8 +17,11 @@ $installDir = Join-Path $env:LOCALAPPDATA 'Programs\FileDock'
 $exe = Join-Path $installDir 'FileDock.exe'
 $publishDir = Join-Path $root 'artifacts\publish'
 
-# インストール版が起動中なら閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）
-$running = Get-Process FileDock -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+# インストール版が起動中なら閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）。
+# 32 ビット版の PowerShell からは 64 ビットのプロセスの Path が読めないため、CIM の ExecutablePath で照合する
+$running = Get-CimInstance Win32_Process -Filter "Name='FileDock.exe'" |
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ieq $exe } |
+    ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
 foreach ($p in $running) {
     [void]$p.CloseMainWindow()
     if (-not $p.WaitForExit(15000)) {
@@ -37,9 +40,10 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
 dotnet publish (Join-Path $root 'src\FileDock.Cli\FileDock.Cli.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'filedock-tag の dotnet publish に失敗しました。' }
 
-# 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）
-robocopy $publishDir $installDir /MIR /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "配置に失敗しました（robocopy 終了コード $LASTEXITCODE）。" }
+# 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）。
+# 使用中のファイルがあると robocopy の既定（100 万回・30 秒間隔）では事実上止まるので、短く再試行して失敗させる
+robocopy $publishDir $installDir /MIR /XJ /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "配置に失敗しました（robocopy 終了コード $LASTEXITCODE）。FileDock か filedock-tag が使用中なら閉じてから再実行してください。" }
 
 function New-AppShortcut([string]$path) {
     $shell = New-Object -ComObject WScript.Shell
