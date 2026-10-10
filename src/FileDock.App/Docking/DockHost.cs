@@ -155,7 +155,6 @@ internal sealed class DockHost : Border
     public (DockDropTarget Target, DockPreview Preview)? Resolve(Point p, DockItem dragged)
     {
         var host = new Rect(0, 0, Surface.ActualWidth, Surface.ActualHeight);
-        if (!host.Contains(p)) return null;
         var layout = _layout;
         var source = _manager.LayoutOf(dragged);
 
@@ -165,8 +164,10 @@ internal sealed class DockHost : Border
             return (target, new DockPreview(highlight, marker, p, dragged.Title, dragged.Icon));
         }
 
-        var root = DockZoneMath.RootZone(host, p);
-        if (root == DockZone.RootTop) return Result(new DockDropTarget(DockZone.RootTop), DockZoneMath.PreviewRect(DockZone.RootTop, Rect.Empty, host), Rect.Empty);
+        // タイトルバーの帯（Surface の真上）= ウィンドウ全体の上端。タブ帯の上端と重ねない（並べ替えのつもりが全体の分割にならないように）
+        if (p.Y < 0 && p.Y >= -WindowTitleBar.BarHeight && p.X >= 0 && p.X <= host.Width)
+            return Result(new DockDropTarget(DockZone.RootTop), DockZoneMath.PreviewRect(DockZone.RootTop, Rect.Empty, host), Rect.Empty);
+        if (!host.Contains(p)) return null;
 
         foreach (var control in GroupControls)
         {
@@ -179,13 +180,15 @@ internal sealed class DockHost : Border
             return Result(new DockDropTarget(DockZone.Tab, control.Group, index), strip, marker);
         }
 
-        if (root is { } edge) return Result(new DockDropTarget(edge), DockZoneMath.PreviewRect(edge, Rect.Empty, host), Rect.Empty);
+        // 上端の細い帯はタブ帯の上（ここまで来るのはスプリッターの上など）でだけ効く
+        if (DockZoneMath.RootZone(host, p) is { } edge) return Result(new DockDropTarget(edge), DockZoneMath.PreviewRect(edge, Rect.Empty, host), Rect.Empty);
 
         foreach (var control in GroupControls)
         {
             var content = control.ContentBoundsIn(Surface);
             if (!content.Contains(p)) continue;
-            var zone = DockZoneMath.ContentZone(content, p);
+            // 空のグループは分割せず中へ入れる（DockOperations.Move と同じ）
+            var zone = control.Group.Items.Count == 0 ? DockZone.Center : DockZoneMath.ContentZone(content, p);
             return Result(new DockDropTarget(zone, control.Group), DockZoneMath.PreviewRect(zone, control.BoundsIn(Surface), host), Rect.Empty);
         }
         return null;
@@ -199,7 +202,7 @@ internal sealed class DockHost : Border
         {
             case DockZone.RootLeft: return new Point(6, host.Height / 2);
             case DockZone.RootRight: return new Point(host.Width - 6, host.Height / 2);
-            case DockZone.RootTop: return new Point(host.Width / 2, 3);
+            case DockZone.RootTop: return new Point(host.Width / 2, -WindowTitleBar.BarHeight / 2);
             case DockZone.RootBottom: return new Point(host.Width / 2, host.Height - 6);
         }
         if (group is null || ControlOf(group) is not { } control) return null;

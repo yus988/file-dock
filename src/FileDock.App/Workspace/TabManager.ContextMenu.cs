@@ -27,10 +27,12 @@ public sealed partial class TabManager
         menu.Items.Add(Item("タブを複製", () => DuplicateTab(view)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("閉じる", () => CloseTab(view), gesture: "Ctrl+W"));
+        // 同じグループの中だけ（右側のタブを閉じると同じ範囲。他のグループ・ウィンドウには触れない）
+        var others = siblings.Select(i => i.Content).OfType<FolderView>().Where(v => !ReferenceEquals(v, view)).ToList();
         menu.Items.Add(Item("他のタブを閉じる", () =>
         {
-            foreach (var v in _views.Where(v => !ReferenceEquals(v, view)).ToList()) CloseTab(v);
-        }, _views.Count > 1));
+            foreach (var v in others) CloseTab(v);
+        }, others.Count > 0));
         var rightOf = siblings.Skip(siblings.IndexOf(item) + 1).Select(i => i.Content).OfType<FolderView>().ToList();
         menu.Items.Add(Item("右側のタブを閉じる", () =>
         {

@@ -35,6 +35,9 @@ public sealed class SqliteTagStore : ITagStore
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false, // Dispose でファイルを確実に閉じる
+            // ロック待ちの上限。Microsoft.Data.Sqlite は busy_timeout の後もこの秒数まで再試行する（既定 30 秒）ので、
+            // busy_timeout（5 秒）と合わせて約 5 秒で諦める（DESIGN 4.13）
+            DefaultTimeout = 5,
         }.ToString());
         _connection.Open();
         try
@@ -116,6 +119,8 @@ public sealed class SqliteTagStore : ITagStore
         Execute("PRAGMA journal_mode=WAL;");
         Execute("PRAGMA foreign_keys=ON;");
         Execute("PRAGMA busy_timeout=5000;");
+        // 作成済みなら書き込みのトランザクションを取らない（読むだけのコマンドが他の書き込みを待たないように）
+        if (IsSchemaReady()) return;
         using var tx = _connection.BeginTransaction();
         Execute("""
             CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -149,6 +154,19 @@ public sealed class SqliteTagStore : ITagStore
             Execute("INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', '1')", tx);
         }
         tx.Commit();
+    }
+
+    private bool IsSchemaReady()
+    {
+        try
+        {
+            return Scalar("SELECT value FROM meta WHERE key='seeded'") is not null
+                   && Scalar("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_tags'") is not null;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 1) // no such table
+        {
+            return false;
+        }
     }
 
     // ---- タグ定義 ----
@@ -188,8 +206,9 @@ public sealed class SqliteTagStore : ITagStore
         lock (_gate)
         {
             ThrowIfDisposed();
-            EnsureUniqueName(trimmed, null);
+            // 名前の確認はトランザクション（書き込みロック）の中で。別プロセスが同時に同じ名前を作る場合に備える
             using var tx = _connection.BeginTransaction();
+            EnsureUniqueName(trimmed, null, tx);
             var order = Convert.ToInt32(Scalar("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tags", tx));
             try
             {
@@ -208,17 +227,43 @@ public sealed class SqliteTagStore : ITagStore
         return created;
     }
 
+    /// <summary>
+    /// 名前（大文字小文字無視）のタグを返し、無ければ作る。確認と作成を 1 つの書き込みトランザクションで行うので、
+    /// 別プロセスが同時に同じ名前で呼んでも重複エラーにならない。
+    /// </summary>
+    public (TagDefinition Tag, bool Created) FindOrCreateTag(string name, TagColor color)
+    {
+        var trimmed = ValidateName(name);
+        TagDefinition tag;
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            using var tx = _connection.BeginTransaction();
+            var existing = ReadTagsUnordered(tx).FirstOrDefault(t => string.Equals(t.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null) return (existing, false);
+            var order = Convert.ToInt32(Scalar("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tags", tx));
+            Execute("INSERT INTO tags(name, color, sort_order) VALUES(@n, @c, @o)", tx,
+                ("@n", trimmed), ("@c", color.ToString()), ("@o", order));
+            var id = Convert.ToInt64(Scalar("SELECT last_insert_rowid()", tx));
+            tx.Commit();
+            tag = new TagDefinition(id, trimmed, color, order);
+        }
+        RaiseChanged(true, []);
+        return (tag, true);
+    }
+
     public void UpdateTag(long tagId, string name, TagColor color)
     {
         var trimmed = ValidateName(name);
         lock (_gate)
         {
             ThrowIfDisposed();
-            EnsureUniqueName(trimmed, tagId);
+            using var tx = _connection.BeginTransaction();
+            EnsureUniqueName(trimmed, tagId, tx);
             int n;
             try
             {
-                n = Execute("UPDATE tags SET name=@n, color=@c WHERE id=@id", null,
+                n = Execute("UPDATE tags SET name=@n, color=@c WHERE id=@id", tx,
                     ("@n", trimmed), ("@c", color.ToString()), ("@id", tagId));
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
@@ -226,6 +271,7 @@ public sealed class SqliteTagStore : ITagStore
                 throw new ArgumentException($"同じ名前のタグがあります: {trimmed}", nameof(name), ex);
             }
             if (n == 0) throw new ArgumentException($"タグがありません: {tagId}", nameof(tagId));
+            tx.Commit();
         }
         RaiseChanged(true, []);
     }
@@ -371,7 +417,8 @@ public sealed class SqliteTagStore : ITagStore
         foreach (var row in rows)
         {
             if (relocations.TryGetValue(row.Key, out var moved)) result.Add(new TaggedPath(moved, true));
-            else result.Add(new TaggedPath(row.Path, !missing.Contains(row.Key) && !offline.Contains(row.Key)));
+            else if (offline.Contains(row.Key)) result.Add(new TaggedPath(row.Path, false) { State = TaggedPathState.Offline });
+            else result.Add(new TaggedPath(row.Path, !missing.Contains(row.Key)));
         }
         if (affected.Count > 0) RaiseChanged(false, affected);
         return result
@@ -697,18 +744,20 @@ public sealed class SqliteTagStore : ITagStore
     }
 
     // _gate を保持して呼ぶ。SQLite の NOCASE は ASCII だけなので、全角英字なども含めてここで確かめる
-    private void EnsureUniqueName(string name, long? exceptId)
+    private void EnsureUniqueName(string name, long? exceptId, SqliteTransaction? tx)
     {
-        if (ReadTagsUnordered().Any(t => t.Id != exceptId && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
+        if (ReadTagsUnordered(tx).Any(t => t.Id != exceptId && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException($"同じ名前のタグがあります: {name}", nameof(name));
     }
 
-    private List<TagDefinition> ReadTagsUnordered() => ReadTags("SELECT id, name, color, sort_order FROM tags");
+    private List<TagDefinition> ReadTagsUnordered(SqliteTransaction? tx = null) => ReadTagsIn(tx, "SELECT id, name, color, sort_order FROM tags");
 
-    private List<TagDefinition> ReadTags(string sql, params (string, object)[] parameters)
+    private List<TagDefinition> ReadTags(string sql, params (string, object)[] parameters) => ReadTagsIn(null, sql, parameters);
+
+    private List<TagDefinition> ReadTagsIn(SqliteTransaction? tx, string sql, params (string, object)[] parameters)
     {
         var list = new List<TagDefinition>();
-        using var cmd = Command(sql, null, parameters);
+        using var cmd = Command(sql, tx, parameters);
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {

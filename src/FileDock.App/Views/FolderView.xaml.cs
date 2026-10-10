@@ -119,6 +119,38 @@ public partial class FolderView : UserControl, IDisposable
         List.Focus();
     }
 
+    /// <summary>
+    /// タブの切替・移動用: スクロール位置を変えずに一覧へフォーカスを移す（DESIGN 4.1）。
+    /// 選択項目が見えていればその項目、見えていなければ一覧自体にフォーカスし、フォーカスで動いたスクロールは戻す。
+    /// </summary>
+    public void FocusListKeepScroll()
+    {
+        if (ListScrollViewer is not { } sv)
+        {
+            FocusList();
+            return;
+        }
+        var horizontal = sv.HorizontalOffset;
+        var vertical = sv.VerticalOffset;
+        var item = List.SelectedItem as FileItemViewModel ?? ViewModel.Items.FirstOrDefault();
+        if (item is not null && List.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem container && IsInViewport(container, sv))
+            container.Focus();
+        else
+            Keyboard.Focus(List);
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!sv.VerticalOffset.Equals(vertical)) sv.ScrollToVerticalOffset(vertical);
+            if (!sv.HorizontalOffset.Equals(horizontal)) sv.ScrollToHorizontalOffset(horizontal);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private static bool IsInViewport(FrameworkElement element, ScrollViewer sv)
+    {
+        if (!element.IsVisible || !sv.IsAncestorOf(element)) return false;
+        var bounds = element.TransformToAncestor(sv).TransformBounds(new Rect(element.RenderSize));
+        return bounds.Top >= 0 && bounds.Bottom <= sv.ActualHeight;
+    }
+
     public void BeginAddressEdit(string? text = null)
     {
         AddressBox.Text = text ?? ViewModel.CurrentPath ?? string.Empty;
@@ -467,7 +499,7 @@ public partial class FolderView : UserControl, IDisposable
                 e.Handled = true;
                 return;
             case Key.Tab when ctrl || ctrlShift:
-                // メインウィンドウでは MainWindow が先に処理する。フローティングのウィンドウではここで処理する
+                // 通常はウィンドウ（MainWindow の PreviewKeyDown。フローティングにも配線）が先に処理する
                 _tabs.SelectAdjacentTab(this, forward: ctrl);
                 e.Handled = true;
                 return;

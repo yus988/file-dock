@@ -990,7 +990,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
 
         if (e.ReloadAll)
         {
-            ReloadAllTags();
+            ReloadAllTags(e.DefinitionsChanged);
             return;
         }
 
@@ -1033,7 +1033,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// 他のプロセスがタグを書き換えた（DESIGN 4.13）。どのパスが変わったか分からないので、表示中の全項目のタグを読み直す。
     /// 項目はその場で書き換えるので、選択とスクロールは保たれる。
     /// </summary>
-    private void ReloadAllTags()
+    private void ReloadAllTags(bool definitionsChanged)
     {
         // タグのタブは TagItemSource が ITagStore.TagsChanged で自分で読み直す（ここで二重に読まない）
         if (_source is not FolderItemSource folder) return;
@@ -1058,16 +1058,15 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             }
             var map = t.Result;
             var reposition = _comparer.Column == SortColumn.Tags || _tagFilter.Count > 0;
-            var anyChanged = false;
             foreach (var item in _byPath.Values.ToList())
             {
                 var tags = map.GetValueOrDefault(item.FullPath) ?? [];
                 if (tags.SequenceEqual(item.TagIds)) continue;
                 item.SetTagIds(tags);
-                anyChanged = true;
                 if (reposition) Reposition(item);
             }
-            if (!anyChanged && reposition) RebuildVisible();
+            // 定義（並び順・名前）が変わったときだけ全体を並べ直す。付与だけなら変わった項目の位置だけ直す（選択・フォーカスを崩さない）
+            if (definitionsChanged && reposition) RebuildVisible();
             UpdateCounts();
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }

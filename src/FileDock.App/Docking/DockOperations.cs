@@ -30,6 +30,37 @@ public static class DockOperations
         if (group.ItemList.Count == 0) RemoveNode(layout, group);
     }
 
+    /// <summary>
+    /// 木に入っていない（捨てた木の）グループからアイテムを外す。グループは畳まない（その木ごと捨てる前提）。
+    /// 復元の途中で失敗したときに、パネルを入れ直せるようにする。
+    /// </summary>
+    public static void Detach(DockItem item)
+    {
+        if (item.Group is not { } group) return;
+        var index = group.ItemList.IndexOf(item);
+        if (index >= 0) group.ItemList.RemoveAt(index);
+        item.Group = null;
+        if (ReferenceEquals(group.ActiveItem, item))
+            group.ActiveItem = group.ItemList.Count == 0 ? null : group.ItemList[Math.Min(Math.Max(index, 0), group.ItemList.Count - 1)];
+    }
+
+    /// <summary>
+    /// group を閉じたときに代わりにアクティブにするグループ: 同じ分割の隣（前があれば前、無ければ次）の部分木で、
+    /// group に最も近いグループ（フォルダ・タグのタブを含むものを優先）。分割に入っていなければ null。
+    /// group を木から外す前に呼ぶ。
+    /// </summary>
+    public static DockGroup? NeighbourGroup(DockGroup group)
+    {
+        if (group.Parent is not { } parent) return null;
+        var index = parent.ChildList.IndexOf(group);
+        var before = index > 0;
+        var sibling = before ? parent.ChildList[index - 1] : parent.ChildList.Count > 1 ? parent.ChildList[1] : null;
+        if (sibling is null) return null;
+        var groups = DockLayout.Enumerate(sibling).OfType<DockGroup>().ToList();
+        if (before) groups.Reverse();
+        return groups.FirstOrDefault(g => g.ItemList.Any(i => i.IsDocument)) ?? groups.FirstOrDefault();
+    }
+
     /// <summary>ノードを木から外して畳む。ルートなら残す（空のグループとして）。</summary>
     internal static void RemoveNode(DockLayout layout, DockNode node)
     {
@@ -204,6 +235,11 @@ public static class DockOperations
                 return true;
             }
             case DockZone.Center:
+                Remove(source, item);
+                AddTab(target.Group!, item);
+                return true;
+            case DockZone.Left or DockZone.Right or DockZone.Top or DockZone.Bottom when target.Group!.ItemList.Count == 0:
+                // 空のグループ（ルート）の端: 分割すると空のグループが残るので、そのグループへ入れる
                 Remove(source, item);
                 AddTab(target.Group!, item);
                 return true;

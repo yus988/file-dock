@@ -51,6 +51,12 @@ public partial class MainWindow : Window
 
         PreviewKeyDown += OnWindowPreviewKeyDown;
         KeyDown += OnWindowKeyDown;
+        // フローティングウィンドウでもパネル・空のグループにフォーカスがあるときのタブ操作を同じにする
+        _dock.FloatingWindowOpened += (_, w) =>
+        {
+            w.PreviewKeyDown += OnWindowPreviewKeyDown;
+            w.KeyDown += OnWindowKeyDown;
+        };
         Activated += OnWindowActivated;
         Loaded += (_, _) => OpenPendingFloating();
         // タブ・フローティングウィンドウの破棄より前に、終了中であることを知らせる（フローティングを閉じてもタブを閉じない）
@@ -90,6 +96,8 @@ public partial class MainWindow : Window
         var documents = _tabs.DocumentItems;
         _dock.CloseAllFloating();
         foreach (var item in _dock.MainLayout.Items.ToList()) DockOperations.Remove(_dock.MainLayout, item);
+        // 復元の途中で失敗すると、パネルが捨てた木のグループに入ったまま残る
+        DetachOrphanPanels();
         _panelHomes.Clear();
 
         var (layout, group) = DefaultLayout.Build(_quickAccessItem, _tagsItem);
@@ -103,6 +111,41 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 前回のメインウィンドウの位置・大きさ・最大化を戻す（表示前に呼ぶ）。タイトルバーがどのモニターにも載らなければ
+    /// 位置は戻さない（大きさと最大化だけ）。
+    /// </summary>
+    private void ApplyPlacement(MainWindowData? placement)
+    {
+        if (placement is null || IsLoaded || !(placement.Width >= 240) || !(placement.Height >= 160)) return;
+        var rect = new Rect(placement.Left, placement.Top, placement.Width, placement.Height);
+        var toDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice ?? System.Windows.Media.Matrix.Identity;
+        if (MonitorBounds.IsTitleBarVisible(rect, toDevice))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = rect.Left;
+            Top = rect.Top;
+            Width = rect.Width;
+            Height = rect.Height;
+        }
+        else if (MonitorBounds.NearestWorkArea(rect, toDevice) is { } work)
+        {
+            var size = MonitorBounds.ClampInto(rect, work);
+            Width = size.Width;
+            Height = size.Height;
+        }
+        if (placement.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>どのウィンドウの木にも無いグループに入ったままのパネルを外す。</summary>
+    private void DetachOrphanPanels()
+    {
+        foreach (var panel in new[] { _quickAccessItem, _tagsItem })
+        {
+            if (panel.Group is { } g && _dock.LayoutOf(g) is null) DockOperations.Detach(panel);
+        }
+    }
+
+    /// <summary>
     /// 前回のワークスペース（workspace.json）を復元する。タブを 1 つも開けなければ false
     /// （呼び出し側が既定のフォルダを開く）。どこで失敗しても起動は続ける（既定レイアウト）。
     /// </summary>
@@ -112,6 +155,7 @@ public partial class MainWindow : Window
         {
             var data = WorkspaceStore.Load(_services.SettingsStore.DataDirectory);
             if (data is null) return false;
+            if (!_services.IsCaptureMode) ApplyPlacement(data.MainWindow);
             var states = new Dictionary<string, DockItemData>(StringComparer.Ordinal);
             foreach (var s in data.Items) states.TryAdd(s.Id, s);
 
@@ -182,20 +226,25 @@ public partial class MainWindow : Window
         _dock.NotifyChanged();
     }
 
-    /// <summary>画面の構成が変わって見えなくなる位置なら、メインウィンドウの近くへ寄せる。</summary>
+    /// <summary>
+    /// 画面の構成が変わってタイトルバーがどのモニターにも載らない位置なら、メインウィンドウのモニターの作業領域へ寄せる
+    /// （フローティングウィンドウはタスクバーに出ないので、見えない所に開くと戻せない）。
+    /// </summary>
     private Rect KeepOnScreen(Rect r)
     {
-        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        var visible = Rect.Intersect(screen, r);
-        if (!visible.IsEmpty && visible.Width >= 120 && visible.Height >= 60) return r;
-        return new Rect(Left + 80, Top + 80, r.Width, r.Height);
+        var toDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice ?? System.Windows.Media.Matrix.Identity;
+        if (MonitorBounds.IsTitleBarVisible(r, toDevice)) return r;
+        var moved = new Rect(Left + 80, Top + 80, r.Width, r.Height);
+        return MonitorBounds.NearestWorkArea(new Rect(Left, Top, ActualWidth, ActualHeight), toDevice) is { } work
+            ? MonitorBounds.ClampInto(moved, work)
+            : moved;
     }
 
     public void SaveSession()
     {
         try
         {
-            WorkspaceStore.Save(_services.SettingsStore.DataDirectory, _dock, _tabs);
+            WorkspaceStore.Save(_services.SettingsStore.DataDirectory, _dock, _tabs, this);
         }
         catch (Exception ex)
         {
@@ -227,6 +276,7 @@ public partial class MainWindow : Window
     /// <summary>最後にあった場所、無ければ左端の列（もう一方のパネルの上下）、それも無ければルートの左端に出す。</summary>
     private void ShowPanel(DockItem item)
     {
+        DetachOrphanPanels();
         if (_panelHomes.Remove(item, out var home) && _dock.LayoutOf(home.Group) is not null && home.Group.Items.Count > 0)
         {
             _dock.AddItem(home.Group, item, Math.Min(home.Index, home.Group.Items.Count));
@@ -296,8 +346,9 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
         {
-            if (_tabs.ActiveFolderView is { } v)
-                _tabs.SelectAdjacentTab(v, forward: (Keyboard.Modifiers & ModifierKeys.Shift) == 0);
+            // パネルを含めて、アクティブなグループのアクティブなタブから数える（DESIGN 4.9）
+            if (_tabs.KeyboardOriginItem is { } origin)
+                _tabs.SelectAdjacentTab(origin, forward: (Keyboard.Modifiers & ModifierKeys.Shift) == 0);
             e.Handled = true;
         }
         else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))

@@ -54,6 +54,46 @@ public class DockOperationsTests
     }
 
     [Fact]
+    public void Move_EdgeOfEmptyRootGroup_AddsIntoItInsteadOfSplitting()
+    {
+        var empty = new DockLayout();
+        var a = Item("a");
+        var floating = new DockLayout(Group(a));
+        Assert.True(DockOperations.Move(floating, a, empty, new DockDropTarget(DockZone.Left, (DockGroup)empty.Root)));
+        Assert.Equal("(a*)", Describe(empty.Root));
+        AssertParents(empty);
+    }
+
+    [Fact]
+    public void NeighbourGroup_PrefersAdjacentSiblingWithDocuments()
+    {
+        var a = Item("a");
+        var b = Item("b");
+        var d = Item("d");
+        var layout = new DockLayout(Group(a, b));
+        DockOperations.Move(layout, b, layout, new DockDropTarget(DockZone.Right, a.Group));
+        DockOperations.SplitGroup(layout, b.Group!, d, DockSide.Right);
+        Assert.Same(a.Group, DockOperations.NeighbourGroup(b.Group!));
+        Assert.Same(b.Group, DockOperations.NeighbourGroup(d.Group!));
+        Assert.Same(b.Group, DockOperations.NeighbourGroup(a.Group!));
+        Assert.Null(DockOperations.NeighbourGroup(new DockGroup()));
+    }
+
+    [Fact]
+    public void Detach_ReleasesItemFromDiscardedTree()
+    {
+        var panel = new DockItem("panel", DockItemKind.Panel);
+        var other = Item("x");
+        var orphan = Group(panel, other);
+        DockOperations.Detach(panel);
+        Assert.Null(panel.Group);
+        Assert.Equal([other], orphan.Items);
+        var layout = new DockLayout();
+        DockOperations.AddTab((DockGroup)layout.Root, panel); // 入れ直せる
+        Assert.Same(layout.Root, panel.Group);
+    }
+
+    [Fact]
     public void SplitGroup_InGroupWithoutParent_WrapsInNewSplit()
     {
         var a = Item("a");

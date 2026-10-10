@@ -48,6 +48,7 @@ public static class TagCli
         ["rename"] = [],
         ["color"] = [],
         ["delete"] = ["yes"],
+        ["prune"] = ["yes"],
     };
 
     private static readonly JsonWriterOptions JsonOptions = new()
@@ -87,6 +88,7 @@ public static class TagCli
             {
                 if (options.Command is null && !options.Help)
                 {
+                    if (json) return Fail(ExitUsage, "コマンドを指定してください（--help で使い方を表示）", json, stdout, stderr);
                     stderr.Write(Usage);
                     return ExitUsage;
                 }
@@ -103,6 +105,11 @@ public static class TagCli
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
             return Fail(ExitDatabase, $"タグ DB のエラー: {ex.Message}", json, stdout, stderr);
+        }
+        catch (Exception ex)
+        {
+            // 想定外の失敗でも終了コード・JSON の約束（0〜3、--json なら {ok:false}）を守る
+            return Fail(ExitDatabase, $"予期しないエラー: {ex.Message}", json, stdout, stderr);
         }
     }
 
@@ -213,9 +220,12 @@ public static class TagCli
             case "rename": ExpectPositionals(o, 2, "rename <タグ> <新しい名前>"); break;
             case "color": ExpectPositionals(o, 2, "color <タグ> <色>"); break;
             case "delete": ExpectPositionals(o, 1, "delete <タグ> --yes"); break;
+            case "prune": ExpectPositionals(o, 1, "prune <タグ> --yes"); break;
         }
         if (o.Command == "delete" && !o.Yes)
             throw new CliException(ExitUsage, "削除には --yes が必要です（タグとその付与がすべて消えます）。");
+        if (o.Command == "prune" && !o.Yes)
+            throw new CliException(ExitUsage, "整理には --yes が必要です（見つからない項目からタグを外します）。");
         var color = o.Color is null ? (TagColor?)null : ParseColor(o.Color);
         TagColor? colorArg = o.Command == "color" ? ParseColor(o.Positionals[1]) : null;
 
@@ -245,6 +255,7 @@ public static class TagCli
             case "rename": Rename(store, output, o.Positionals[0], o.Positionals[1]); break;
             case "color": Recolor(store, output, o.Positionals[0], colorArg!.Value); break;
             case "delete": Delete(store, output, o.Positionals[0]); break;
+            case "prune": Prune(store, output, o.Positionals[0]); break;
         }
         output.Flush();
         return ExitOk;
@@ -254,7 +265,17 @@ public static class TagCli
     {
         // アプリ（AppServices）と同じ解決: settings.json の TagDatabasePath、無ければ DataDirectory\tags.db
         var settings = new JsonSettingsStore(o.DataDir is null ? null : Path.GetFullPath(o.DataDir, cwd));
-        var configured = settings.Load().TagDatabasePath;
+        // 読むだけ（壊れた settings.json を退避しない）。読めなければ既定の DB へ黙って切り替えず、エラーにする
+        AppSettings? loaded = null;
+        string? error = null;
+        for (var attempt = 0; attempt < 3 && loaded is null; attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(100); // アプリの保存（置き換え）と重なった場合
+            if (settings.TryLoad(out var s, out error)) loaded = s;
+        }
+        if (loaded is null)
+            throw new CliException(ExitDatabase, $"settings.json を読めません（{settings.SettingsFilePath}）: {error}");
+        var configured = loaded.TagDatabasePath;
         var dbPath = string.IsNullOrWhiteSpace(configured) ? Path.Combine(settings.DataDirectory, "tags.db") : configured;
         return new SqliteTagStore(dbPath);
     }
@@ -295,12 +316,27 @@ public static class TagCli
             if (!o.Create) throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}（--create で作成できます）");
             if (reference.StartsWith('#') && long.TryParse(reference.AsSpan(1), out _))
                 throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}（#ID のタグは作成できません）");
-            tag = CreateTagOrThrow(store, reference, color ?? TagColor.None);
-            created = true;
+            // 確認と作成を 1 つのトランザクションで（並列に同じタグを --create しても重複エラーにしない）
+            try
+            {
+                (tag, created) = store.FindOrCreateTag(reference, color ?? TagColor.None);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new CliException(ExitUsage, StripParamName(ex));
+            }
         }
 
         var added = paths.Where(p => !store.GetTagIds(p).Contains(tag.Id)).ToList();
-        store.AddTag(paths.ToList(), tag.Id);
+        try
+        {
+            store.AddTag(paths.ToList(), tag.Id);
+        }
+        catch (ArgumentException) when (store.FindTag(tag.Id) is null)
+        {
+            // 付与の途中で別のプロセスがタグを削除した
+            throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}（付与の途中で削除されました）");
+        }
 
         output.Json(w =>
         {
@@ -312,13 +348,17 @@ public static class TagCli
         });
         if (created) output.Line($"タグ「{tag.Name}」(#{tag.Id}, {ColorLabel(tag.Color)}) を作成しました。");
         output.Line($"タグ「{tag.Name}」を {paths.Count} 件に付けました（新たに付けたもの {added.Count} 件）。");
-        foreach (var p in paths) output.Line((added.Contains(p) ? "  + " : "  = ") + p);
+        if (output.IsJson) return;
+        var addedSet = new HashSet<string>(added, StringComparer.OrdinalIgnoreCase);
+        foreach (var p in paths) output.Line((addedSet.Contains(p) ? "  + " : "  = ") + p);
     }
 
     private static void Remove(SqliteTagStore store, Output output, string reference, IReadOnlyList<string> paths)
     {
         var tag = RequireTag(store, reference);
-        var removed = paths.Where(p => store.GetTagIds(p).Contains(tag.Id)).ToList();
+        var tagIds = paths.ToDictionary(p => p, store.GetTagIds, StringComparer.OrdinalIgnoreCase);
+        var removed = paths.Where(p => tagIds[p].Contains(tag.Id)).ToList();
+        var unknown = paths.Where(p => tagIds[p].Count == 0 && !Exists(p)).ToList();
         store.RemoveTag(paths.ToList(), tag.Id);
         output.Json(w =>
         {
@@ -326,39 +366,54 @@ public static class TagCli
             WriteTag(w, tag);
             WritePaths(w, "paths", paths);
             WritePaths(w, "removed", removed);
+            WritePaths(w, "unknown", unknown);
         });
         output.Line($"タグ「{tag.Name}」を {removed.Count} 件から外しました（指定 {paths.Count} 件）。");
         foreach (var p in removed) output.Line("  - " + p);
+        NoteUnknown(output, unknown);
     }
 
     private static void Clear(SqliteTagStore store, Output output, IReadOnlyList<string> paths)
     {
         var cleared = paths.Where(p => store.GetTagIds(p).Count > 0).ToList();
+        var clearedSet = new HashSet<string>(cleared, StringComparer.OrdinalIgnoreCase);
+        var unknown = paths.Where(p => !clearedSet.Contains(p) && !Exists(p)).ToList();
         store.ClearTags(paths.ToList());
         output.Json(w =>
         {
             WritePaths(w, "paths", paths);
             WritePaths(w, "cleared", cleared);
+            WritePaths(w, "unknown", unknown);
         });
         output.Line($"{cleared.Count} 件のタグをすべて外しました（指定 {paths.Count} 件）。");
         foreach (var p in cleared) output.Line("  - " + p);
+        NoteUnknown(output, unknown);
+    }
+
+    /// <summary>存在せずタグの記録も無いパス（パスの書き間違い・解釈の違いの可能性）を知らせる。</summary>
+    private static void NoteUnknown(Output output, IReadOnlyList<string> unknown)
+    {
+        if (unknown.Count == 0) return;
+        output.Note($"存在せず、タグの記録も無いパスが {unknown.Count} 件あります（パスを確かめてください）:");
+        foreach (var p in unknown) output.Note("  ? " + p);
     }
 
     private static void Show(SqliteTagStore store, Output output, IReadOnlyList<string> paths)
     {
         var byId = store.GetTags().ToDictionary(t => t.Id);
         var items = paths
-            .Select(p => (Path: p, Exists: Exists(p),
+            .Select(p => (Path: p, State: StateOf(p),
                 Tags: store.GetTagIds(p).Select(id => byId.GetValueOrDefault(id)).OfType<TagDefinition>().ToList()))
             .ToList();
         output.Json(w =>
         {
             w.WriteStartArray("items");
-            foreach (var (path, exists, tags) in items)
+            foreach (var (path, state, tags) in items)
             {
                 w.WriteStartObject();
                 w.WriteString("path", path);
-                w.WriteBoolean("exists", exists);
+                w.WriteBoolean("exists", state == TaggedPathState.Ok);
+                w.WriteString("state", StateName(state));
                 w.WriteStartArray("tags");
                 foreach (var t in tags) WriteTag(w, t);
                 w.WriteEndArray();
@@ -366,10 +421,10 @@ public static class TagCli
             }
             w.WriteEndArray();
         });
-        foreach (var (path, exists, tags) in items)
+        foreach (var (path, state, tags) in items)
         {
             var names = tags.Count == 0 ? "（タグなし）" : string.Join(", ", tags.Select(t => t.Name));
-            output.Line($"{path}{(exists ? "" : "  [見つかりません]")}\t{names}");
+            output.Line($"{path}{StateLabel(state)}\t{names}");
         }
     }
 
@@ -391,12 +446,56 @@ public static class TagCli
                 w.WriteStartObject();
                 w.WriteString("path", p.Path);
                 w.WriteBoolean("exists", p.Exists);
+                w.WriteString("state", StateName(p.State));
                 w.WriteEndObject();
             }
             w.WriteEndArray();
         });
         if (items.Count == 0) output.Note($"タグ「{tag.Name}」の付いた項目はありません。");
-        foreach (var p in items) output.Line(p.Exists ? p.Path : p.Path + "\t[見つかりません]");
+        foreach (var p in items) output.Line(p.State == TaggedPathState.Ok ? p.Path : p.Path + "\t" + StateLabel(p.State).Trim());
+    }
+
+    private static void Prune(SqliteTagStore store, Output output, string reference)
+    {
+        var tag = RequireTag(store, reference);
+        // オフライン（外したドライブ・NAS）の項目は消さない（SqliteTagStore.PruneMissing）
+        var pruned = store.PruneMissing(tag.Id);
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, tag);
+            w.WriteNumber("pruned", pruned);
+        });
+        output.Line($"タグ「{tag.Name}」を、見つからない {pruned} 件から外しました（オフラインのドライブ・共有の項目は残します）。");
+    }
+
+    private static string StateName(TaggedPathState state) => state switch
+    {
+        TaggedPathState.Ok => "ok",
+        TaggedPathState.Offline => "offline",
+        _ => "missing",
+    };
+
+    private static string StateLabel(TaggedPathState state) => state switch
+    {
+        TaggedPathState.Ok => "",
+        TaggedPathState.Offline => "  [オフライン]",
+        _ => "  [見つかりません]",
+    };
+
+    /// <summary>show 用の状態。無い場合、ドライブ・共有のルートに届かなければオフライン。</summary>
+    private static TaggedPathState StateOf(string path)
+    {
+        if (Exists(path)) return TaggedPathState.Ok;
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            return !string.IsNullOrEmpty(root) && Directory.Exists(root) ? TaggedPathState.Missing : TaggedPathState.Offline;
+        }
+        catch (Exception)
+        {
+            return TaggedPathState.Offline;
+        }
     }
 
     private static void Create(SqliteTagStore store, Output output, string name, TagColor color)
@@ -483,6 +582,8 @@ public static class TagCli
         }
         catch (ArgumentException ex)
         {
+            // 別のプロセスが先に削除した
+            if (store.FindTag(id) is null) throw new CliException(ExitNotFound, $"タグが見つかりません: #{id}");
             throw new CliException(ExitUsage, StripParamName(ex));
         }
     }
@@ -538,11 +639,16 @@ public static class TagCli
     private static string ResolvePath(string raw, string cwd)
     {
         var s = raw.Trim();
+        // Git Bash（MSYS）・WSL・Cygwin の書き方: /c/Users/… /mnt/c/… /cygdrive/c/…（標準入力は MSYS が変換しない）
+        if (PosixDrivePath(StripQuotes(s)) is { } posix) s = posix;
         var absolute = PathInput.Normalize(s);
         if (absolute is not null) return absolute;
 
         var relative = StripQuotes(s).Replace('/', '\\');
         if (relative.Length == 0) throw new CliException(ExitUsage, $"パスを解釈できません: {raw}");
+        // ドライブの無い絶対パス（\foo、/tmp/x）・ドライブ相対（C:foo）を、カレントフォルダのドライブで黙って解釈しない
+        if (Path.IsPathRooted(relative) && !Path.IsPathFullyQualified(relative))
+            throw new CliException(ExitUsage, $"パスを解釈できません: {raw}（ドライブ付きの絶対パスか相対パスを指定してください）");
         try
         {
             return PathUtil.NormalizeFullPath(Path.GetFullPath(relative, cwd));
@@ -551,6 +657,14 @@ public static class TagCli
         {
             throw new CliException(ExitUsage, $"パスを解釈できません: {raw}");
         }
+    }
+
+    /// <summary>/c/…・/mnt/c/…・/cygdrive/c/… を C:\… にする。該当しなければ null。</summary>
+    public static string? PosixDrivePath(string s)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(s, @"^/(?:(?:mnt|cygdrive)/)?([A-Za-z])(?:/(.*))?$");
+        if (!m.Success) return null;
+        return char.ToUpperInvariant(m.Groups[1].Value[0]) + ":\\" + m.Groups[2].Value.Replace('/', '\\');
     }
 
     private static string StripQuotes(string s)
@@ -624,6 +738,8 @@ public static class TagCli
     {
         private Action<Utf8JsonWriter>? _json;
 
+        public bool IsJson => json;
+
         public void Json(Action<Utf8JsonWriter> body) => _json = body;
 
         public void Line(string text)
@@ -665,11 +781,13 @@ public static class TagCli
           filedock-tag rename <タグ> <新しい名前>            名前を変える
           filedock-tag color <タグ> <色>                     色を変える
           filedock-tag delete <タグ> --yes                   タグとその付与をすべて消す
+          filedock-tag prune <タグ> --yes                    見つからない項目からタグを外す（オフラインの項目は残す）
 
         <タグ>  名前（大文字小文字無視）または #ID（例 #3）
         <色>    red orange yellow green blue purple gray none
                 レッド オレンジ イエロー グリーン ブルー パープル グレイ なし
-        <パス>  絶対パス・相対パス（カレントフォルダ基準）。引用符は外す。
+        <パス>  絶対パス・相対パス（カレントフォルダ基準）。引用符は外す。/c/… /mnt/c/… は C:\… として読む。
+                ドライブの無い絶対パス（\foo、/tmp/x）・ドライブ相対（C:foo）はエラー。
                 --stdin で改行区切りのパスを標準入力（UTF-8）から読む（引数のパスに追加）。
                 add は存在しないパスをエラーにする（--allow-missing で許可）。
 
@@ -688,10 +806,13 @@ public static class TagCli
           <tag>   {"id": 1, "name": "レッド", "color": "red", "sortOrder": 0}
           list    "tags": [<tag> + "count": <件数>]
           add     "tag": <tag>, "created": bool, "paths": [全パス], "added": [新たに付けたパス]
-          remove  "tag": <tag>, "paths": [...], "removed": [実際に外れたパス]
-          clear   "paths": [...], "cleared": [タグが付いていたパス]
-          show    "items": [{"path": "...", "exists": bool, "tags": [<tag>]}]
-          find    "tag": <tag>, "under": "<フォルダ>" | null, "items": [{"path": "...", "exists": bool}]
+          remove  "tag": <tag>, "paths": [...], "removed": [実際に外れたパス], "unknown": [存在せず記録も無いパス]
+          clear   "paths": [...], "cleared": [タグが付いていたパス], "unknown": [...]
+          show    "items": [{"path": "...", "exists": bool, "state": "<状態>", "tags": [<tag>]}]
+          find    "tag": <tag>, "under": "<フォルダ>" | null, "items": [{"path": "...", "exists": bool, "state": "<状態>"}]
+          prune   "tag": <tag>, "pruned": <外した件数>
+          <状態>  ok / missing（場所には届くのに無い）/ offline（外したドライブ・NAS。タグを外さない）
+                  exists=false だけを根拠にタグを外さない。整理は prune を使う。
           create / rename / color   "tag": <tag>
           delete  "deleted": <tag>, "removedAssignments": <件数>
           パスはすべて正規化したフルパス。

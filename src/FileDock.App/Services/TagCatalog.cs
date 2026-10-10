@@ -58,11 +58,14 @@ public sealed class TagCatalogChangedEventArgs(bool definitionsChanged, IReadOnl
     /// <summary>付与が変わったパス（正規化済みフルパス）。</summary>
     public IReadOnlyList<string> AffectedPaths { get; } = affectedPaths;
 
-    /// <summary>他のプロセスが DB を書き換えた。購読側はタグの付与もすべて読み直す（DefinitionsChanged も true、AffectedPaths は空）。</summary>
+    /// <summary>
+    /// 他のプロセスが DB を書き換えた。購読側はタグの付与もすべて読み直す（AffectedPaths は空）。
+    /// DefinitionsChanged は、読み直した定義が前と違うときだけ true（付与だけの変更で全タブの表示を作り直さない）。
+    /// </summary>
     public bool ReloadAll { get; }
 
     public TagCatalogChangedEventArgs(bool definitionsChanged, IReadOnlyList<string> affectedPaths, bool reloadAll)
-        : this(definitionsChanged || reloadAll, reloadAll ? [] : affectedPaths)
+        : this(definitionsChanged, reloadAll ? [] : affectedPaths)
     {
         ReloadAll = reloadAll;
     }
@@ -126,9 +129,12 @@ public sealed class TagCatalog : IDisposable
     {
         if (defs)
         {
+            var old = Tags;
             try
             {
                 Reload();
+                // 他プロセスの書き込みは定義を変えていないことが多い（付与だけ）。同じなら定義の変更として知らせない
+                if (reloadAll) defs = !old.SequenceEqual(Tags);
             }
             catch (Exception ex)
             {

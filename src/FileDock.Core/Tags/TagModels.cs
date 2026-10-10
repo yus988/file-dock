@@ -5,8 +5,27 @@ public enum TagColor { None = 0, Red, Orange, Yellow, Green, Blue, Purple, Gray 
 
 public sealed record TagDefinition(long Id, string Name, TagColor Color, int SortOrder);
 
-/// <summary>タグが付いたパス。Exists=false は実体が見つからず、ファイル ID でも再発見できなかったもの。</summary>
-public sealed record TaggedPath(string Path, bool Exists);
+/// <summary>タグが付いたパスの状態。</summary>
+public enum TaggedPathState
+{
+    /// <summary>実体がある（移動先を再発見したものを含む）。</summary>
+    Ok,
+
+    /// <summary>場所（ドライブ・共有）には届くのに見つからない。整理（PruneMissing）の対象。</summary>
+    Missing,
+
+    /// <summary>外したドライブ・つながらない NAS など、今は確かめられない。整理で消さない。</summary>
+    Offline,
+}
+
+/// <summary>
+/// タグが付いたパス。Exists=false は実体が見つからず、ファイル ID でも再発見できなかったもの。
+/// State で「無くなった（Missing）」と「今は確かめられない（Offline）」を区別する。
+/// </summary>
+public sealed record TaggedPath(string Path, bool Exists)
+{
+    public TaggedPathState State { get; init; } = Exists ? TaggedPathState.Ok : TaggedPathState.Missing;
+}
 
 public sealed class TagsChangedEventArgs(bool definitionsChanged, IReadOnlyList<string> affectedPaths) : EventArgs
 {

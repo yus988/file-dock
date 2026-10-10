@@ -64,6 +64,9 @@ internal sealed class DockManager
     /// <summary>木の構造が変わった（どのウィンドウでも）。</summary>
     public event EventHandler? LayoutChanged;
 
+    /// <summary>フローティングウィンドウを開いた（キー操作の配線用）。</summary>
+    public event EventHandler<FloatingDockWindow>? FloatingWindowOpened;
+
     /// <summary>閉じるボタン・中クリック・フローティングウィンドウを閉じたとき。処理（破棄・非表示）は受け手が決める。</summary>
     public event EventHandler<DockItem>? CloseRequested;
 
@@ -161,7 +164,11 @@ internal sealed class DockManager
             NotifyChanged();
             Activate(item, focus: true);
             // 別のウィンドウへ移したら、そのウィンドウを前面へ
-            if (!ReferenceEquals(source, targetLayout) && WindowOf(item) is { IsActive: false, ShowActivated: true } w) w.Activate();
+            if (!ReferenceEquals(source, targetLayout) && WindowOf(item) is { IsActive: false, ShowActivated: true } w)
+            {
+                if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                w.Activate();
+            }
             return true;
         }
         catch (Exception ex)
@@ -233,6 +240,7 @@ internal sealed class DockManager
         _floating.Add(window);
         window.Closing += (_, _) => OnFloatingClosing(window);
         window.Closed += (_, _) => _floating.Remove(window);
+        FloatingWindowOpened?.Invoke(this, window);
         window.Show();
         window.UpdateTitle();
         return window;
@@ -317,7 +325,12 @@ internal sealed class FloatingDockWindow : Window
         panel.Children.Add(Host);
         var root = new Border { Child = panel };
         Content = root;
-        _titleBar.Attach(this, root);
+        _titleBar.Attach(this, root, allowMinimize: false);
+        // システムメニュー・Win+↓ でも最小化しない（タスクバー・Alt+Tab に出ないので戻せなくなる）
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        };
         try
         {
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/FileDock.ico"));

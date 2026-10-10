@@ -12,13 +12,25 @@ internal static class WorkspaceStore
 {
     public const string FileName = "workspace.json";
 
-    public static void Save(string dataDirectory, DockManager dock, TabManager tabs)
+    public static void Save(string dataDirectory, DockManager dock, TabManager tabs, System.Windows.Window mainWindow)
     {
         Directory.CreateDirectory(dataDirectory);
+        var mainBounds = mainWindow.WindowState == System.Windows.WindowState.Normal
+            ? new System.Windows.Rect(mainWindow.Left, mainWindow.Top, mainWindow.Width, mainWindow.Height)
+            : mainWindow.RestoreBounds;
         var data = new WorkspaceData
         {
             ActiveItemId = dock.ActiveItem?.Id ?? tabs.ActiveFolderView?.TabId,
             Main = DockLayoutSerializer.ToData(dock.MainLayout.Root),
+            MainWindow = mainBounds.IsEmpty ? null : new MainWindowData
+            {
+                Left = Math.Round(mainBounds.Left, 1),
+                Top = Math.Round(mainBounds.Top, 1),
+                Width = Math.Round(mainBounds.Width, 1),
+                Height = Math.Round(mainBounds.Height, 1),
+                // 最小化中に終了したら最小化前の状態は分からないので、元に戻した状態で開く
+                Maximized = mainWindow.WindowState == System.Windows.WindowState.Maximized,
+            },
         };
         foreach (var f in dock.FloatingWindows)
         {

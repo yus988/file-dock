@@ -221,6 +221,7 @@ file-dock/
 - 明るい配色（旧 AvalonDock VS2013 Light と同程度）。フォントは `Segoe UI, Yu Gothic UI`。一覧のフォントサイズは設定値（既定 13）。
 - 描画は既定でソフトウェア（`AppSettings.UseHardwareRendering = false`）。起動時にログへ描画モードと `RenderCapability.Tier` を書く。
 - 層付きウィンドウ（`AllowsTransparency=true` の Window / Popup）は使わない（描画の乱れ・負荷の原因になりやすい）。ドラッグのゴーストやプレビューはウィンドウ内の装飾レイヤー（Adorner）で描く。
+  - 例外: WPF 標準の ToolTip と ContextMenu は WPF が `AllowsTransparency=true` に固定しているため層付きのまま（タイトルバーのメニューだけは自前テンプレートで層なし）。既定のソフトウェア描画では問題が出ていない。GPU 描画で乱れが出たら、自前の層なし Popup に置き換える。
 - 行の高さ 22px 程度（エクスプローラーの詳細表示と同程度の密度）。選択色はアクセント色の薄い塗り。
 - 状態で文言が変わる要素（監視状態など）は最長の文言が収まる固定幅にし、切替で周囲を動かさない。トースト・警告は重ねて表示し、既存の要素を押し出さない。
 - ダークテーマ（P2）。

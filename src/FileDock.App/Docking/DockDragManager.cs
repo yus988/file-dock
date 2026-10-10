@@ -65,7 +65,8 @@ internal sealed class DockDragManager
         if (sender is not DockTabHeader header) return;
         _manager.Activate(header.Item, focus: true);
         _header = header;
-        _start = e.GetPosition(header);
+        // スクリーン座標で覚える（アクティブ化でタブ帯がスクロールしてタブが動いても、ドラッグと誤認しない）
+        _start = header.PointToScreen(e.GetPosition(header));
         _dragging = false;
         header.CaptureMouse();
         e.Handled = true;
@@ -79,15 +80,16 @@ internal sealed class DockDragManager
             Reset();
             return;
         }
-        var p = e.GetPosition(_header);
+        var screen = _header.PointToScreen(e.GetPosition(_header));
         if (!_dragging)
         {
-            if (Math.Abs(p.X - _start.X) < SystemParameters.MinimumHorizontalDragDistance * 2
-                && Math.Abs(p.Y - _start.Y) < SystemParameters.MinimumVerticalDragDistance * 2)
+            var toDevice = PresentationSource.FromVisual(_header)?.CompositionTarget?.TransformToDevice ?? System.Windows.Media.Matrix.Identity;
+            if (Math.Abs(screen.X - _start.X) < SystemParameters.MinimumHorizontalDragDistance * 2 * toDevice.M11
+                && Math.Abs(screen.Y - _start.Y) < SystemParameters.MinimumVerticalDragDistance * 2 * toDevice.M22)
                 return;
             BeginDrag();
         }
-        Update(_header.PointToScreen(p));
+        Update(screen);
     }
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -161,11 +163,18 @@ internal sealed class DockDragManager
     private void Update(Point screen)
     {
         _screen = screen;
-        var host = HostAt(screen);
+        var host = HostAt(screen, out var overOwnWindow);
         if (!ReferenceEquals(host, _previewHost))
         {
             _previewHost?.ShowPreview(null);
             _previewHost = host;
+        }
+        if (host is null && overOwnWindow)
+        {
+            // このアプリのウィンドウの枠・余白の上: 行き先なし（離しても何もしない）
+            _target = null;
+            _targetLayout = null;
+            return;
         }
         if (host is null)
         {
@@ -184,18 +193,23 @@ internal sealed class DockDragManager
     private DockPreview GhostOnly(DockHost host, Point screen) =>
         new(Rect.Empty, Rect.Empty, host.Surface.PointFromScreen(screen), _header!.Item.Title, _header.Item.Icon);
 
-    /// <summary>スクリーン座標の点の下にある、このアプリのドッキング領域（他のアプリの窓が手前なら null）。</summary>
-    private DockHost? HostAt(Point screen)
+    /// <summary>
+    /// スクリーン座標の点の下にある、このアプリのドッキング領域（他のアプリの窓が手前なら null）。
+    /// overOwnWindow: このアプリのウィンドウの上だが、ドッキング領域・タイトルバーの外（枠など）。
+    /// </summary>
+    private DockHost? HostAt(Point screen, out bool overOwnWindow)
     {
+        overOwnWindow = false;
         var hwnd = WindowFromPoint(new POINT { X = (int)screen.X, Y = (int)screen.Y });
         if (hwnd == IntPtr.Zero) return null;
         var root = GetAncestor(hwnd, 2); // GA_ROOT
         foreach (var (window, host) in _manager.Hosts)
         {
             if (new WindowInteropHelper(window).Handle != root) continue;
+            overOwnWindow = true;
             var p = host.Surface.PointFromScreen(screen);
-            // タイトルバーの上はドッキング領域の外（ルートの上端として扱う）
-            if (p.Y < 0 && p.Y > -WindowTitleBar.BarHeight && p.X >= 0 && p.X <= host.Surface.ActualWidth) return host;
+            // タイトルバーの上はドッキング領域の外（ルートの上端として扱う。DockHost.Resolve）
+            if (p.Y < 0 && p.Y >= -WindowTitleBar.BarHeight && p.X >= 0 && p.X <= host.Surface.ActualWidth) return host;
             return p.X >= 0 && p.Y >= 0 && p.X <= host.Surface.ActualWidth && p.Y <= host.Surface.ActualHeight ? host : null;
         }
         return null;

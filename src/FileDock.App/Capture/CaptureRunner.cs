@@ -307,6 +307,12 @@ public static class CaptureRunner
             var titleArea = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth / 2, 16));
             var menu = window.ViewMenu.PointToScreen(new Point(window.ViewMenu.ActualWidth / 2, window.ViewMenu.ActualHeight / 2));
             Console.Out.WriteLine($"WM_NCHITTEST: 最大化ボタン = {WindowTitleBar.HitTest(window, center)}（9 = HTMAXBUTTON）、タイトルの空き領域 = {WindowTitleBar.HitTest(window, titleArea)}（2 = HTCAPTION）、メニュー = {WindowTitleBar.HitTest(window, menu)}（1 = HTCLIENT）");
+            // キャプションボタンの上・右上の角・キャプションの右端もリサイズ枠になるか
+            var close = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 23, 1));
+            var corner = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 1, 0));
+            var rightEdge = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 1, 16));
+            var maxTop = button.PointToScreen(new Point(button.ActualWidth / 2, 1));
+            Console.Out.WriteLine($"WM_NCHITTEST: 閉じるボタンの上端 = {WindowTitleBar.HitTest(window, close)}（12 = HTTOP）、最大化ボタンの上端 = {WindowTitleBar.HitTest(window, maxTop)}（12）、右上の角 = {WindowTitleBar.HitTest(window, corner)}（14 = HTTOPRIGHT）、キャプションの右端 = {WindowTitleBar.HitTest(window, rightEdge)}（11 = HTRIGHT）");
         }
         catch (Exception ex)
         {

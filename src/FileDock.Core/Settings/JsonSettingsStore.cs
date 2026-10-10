@@ -65,6 +65,45 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
     }
 
+    /// <summary>
+    /// 読み取り専用の読み込み（filedock-tag 用）。壊れたファイルを .bak へ退避せず、読めない・解釈できないときは false と理由を返す。
+    /// ファイルが無ければ既定値で true。
+    /// </summary>
+    public bool TryLoad(out AppSettings settings, out string? error)
+    {
+        settings = new AppSettings();
+        error = null;
+        lock (_gate)
+        {
+            var path = SettingsFilePath;
+            string json;
+            try
+            {
+                if (!File.Exists(path)) return true;
+                json = File.ReadAllText(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            try
+            {
+                settings = JsonSerializer.Deserialize<AppSettings>(json, Options) ?? new AppSettings();
+                settings.Favorites ??= [];
+                settings.Favorites.RemoveAll(f => f is null || string.IsNullOrEmpty(f.Path));
+                return true;
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
+            {
+                settings = new AppSettings();
+                error = ex.Message;
+                return false;
+            }
+        }
+    }
+
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

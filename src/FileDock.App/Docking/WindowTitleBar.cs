@@ -47,6 +47,7 @@ public sealed class WindowTitleBar : Grid
 {
     public const double BarHeight = 32;
 
+    private const int WmNcCalcSize = 0x0083;
     private const int WmNcHitTest = 0x0084;
     private const int WmNcMouseMove = 0x00A0;
     private const int WmNcLButtonDown = 0x00A1;
@@ -54,6 +55,13 @@ public sealed class WindowTitleBar : Grid
     private const int WmNcLButtonDblClk = 0x00A3;
     private const int WmNcMouseLeave = 0x02A2;
     private const int HtMaxButton = 9;
+    private const int HtRight = 11;
+    private const int HtTop = 12;
+    private const int HtTopLeft = 13;
+    private const int HtTopRight = 14;
+
+    /// <summary>角のリサイズとして扱う、枠の先の長さ（DIP）。</summary>
+    private const double CornerAllowance = 12;
 
     private readonly Image _icon;
     private readonly ContentControl _menuHost;
@@ -80,8 +88,10 @@ public sealed class WindowTitleBar : Grid
             Height = 16,
             Margin = new Thickness(10, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Source = LoadIcon(),
+            Source = LoadIcon(16),
         };
+        // モニターの拡大率に合ったフレームを使う（100% なら 16px、125% なら 20px …）
+        Loaded += (_, _) => UpdateIcon(VisualTreeHelper.GetDpi(this).DpiScaleX);
         RenderOptions.SetBitmapScalingMode(_icon, BitmapScalingMode.HighQuality);
         Children.Add(_icon);
 
@@ -117,13 +127,25 @@ public sealed class WindowTitleBar : Grid
         _close.Click += (_, _) => _window?.Close();
     }
 
-    private static ImageSource? LoadIcon()
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateIcon(newDpi.DpiScaleX);
+    }
+
+    private void UpdateIcon(double scale)
+    {
+        if (LoadIcon((int)Math.Ceiling(16 * scale)) is { } icon) _icon.Source = icon;
+    }
+
+    /// <summary>表示する大きさ（物理ピクセル）以上で最小のフレーム（縮小でぼやけないように）。無ければ最大のフレーム。</summary>
+    private static ImageSource? LoadIcon(int pixels)
     {
         try
         {
             var decoder = BitmapDecoder.Create(new Uri("pack://application:,,,/Assets/FileDock.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            // 16px に近いフレームを使う（縮小でぼやけないように）
-            return decoder.Frames.OrderBy(f => Math.Abs(f.PixelWidth - 32)).FirstOrDefault();
+            return decoder.Frames.Where(f => f.PixelWidth >= pixels).OrderBy(f => f.PixelWidth).FirstOrDefault()
+                   ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
         }
         catch (Exception)
         {
@@ -154,10 +176,14 @@ public sealed class WindowTitleBar : Grid
 
     internal CaptionButton MaximizeButton => _maximize;
 
-    /// <summary>ウィンドウにタイトルバーを結びつける。root はウィンドウの中身の最上位（最大化時の余白を付ける）。</summary>
-    public void Attach(Window window, FrameworkElement root)
+    /// <summary>
+    /// ウィンドウにタイトルバーを結びつける。root はウィンドウの中身の最上位（最大化時の余白を付ける）。
+    /// allowMinimize=false は最小化ボタンを出さない（タスクバーに出ないフローティングウィンドウ。最小化すると戻しにくい）。
+    /// </summary>
+    public void Attach(Window window, FrameworkElement root, bool allowMinimize = true)
     {
         _window = window;
+        _minimize.Visibility = allowMinimize ? Visibility.Visible : Visibility.Collapsed;
         _root = root;
         _chrome = new WindowChrome
         {
@@ -204,11 +230,52 @@ public sealed class WindowTitleBar : Grid
         _maximize.Content = maximized ? "\uE923" : "\uE922";
         _maximize.ToolTip = maximized ? "元に戻す" : "最大化";
         // 最大化するとウィンドウの枠の分だけ画面外へはみ出すので、その分だけ中身を内側へ寄せる
-        var frame = FrameThickness(w);
-        if (_root is not null) _root.Margin = maximized ? frame : new Thickness(0);
+        // 自動的に隠れるタスクバーがあるモニターでは、クライアント領域を作業領域に収める（WM_NCCALCSIZE）ので余白は要らない
+        var frame = maximized && !HasAutoHideTaskbar(w) ? FrameThickness(w) : new Thickness(0);
+        if (_root is not null) _root.Margin = frame;
         _chrome.ResizeBorderThickness = maximized ? new Thickness(0) : SystemParameters.WindowResizeBorderThickness;
         // キャプション（ドラッグできる帯）はリサイズ枠の下から数える。最大化時は枠が無く、中身が枠の分だけ下がる
         _chrome.CaptionHeight = maximized ? BarHeight + frame.Top : Math.Max(0, BarHeight - _chrome.ResizeBorderThickness.Top);
+    }
+
+    private static bool HasAutoHideTaskbar(Window w)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        return hwnd != IntPtr.Zero && AutoHideEdges(hwnd, out _) != 0;
+    }
+
+    /// <summary>ウィンドウのあるモニターで、自動的に隠れるタスクバーがある辺（ビット: 1=左 2=上 4=右 8=下）。</summary>
+    private static int AutoHideEdges(IntPtr hwnd, out RECT work)
+    {
+        work = default;
+        var monitor = MonitorFromWindow(hwnd, 2); // MONITOR_DEFAULTTONEAREST
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info)) return 0;
+        work = info.rcWork;
+        var edges = 0;
+        for (uint edge = 0; edge < 4; edge++) // ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM
+        {
+            var data = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), uEdge = edge, rc = info.rcMonitor };
+            if (SHAppBarMessage(0x0000000B, ref data) != IntPtr.Zero) edges |= 1 << (int)edge; // ABM_GETAUTOHIDEBAREX
+        }
+        return edges;
+    }
+
+    /// <summary>
+    /// 最大化時、自動的に隠れるタスクバーがあるモニターでは、クライアント領域を作業領域から隠れる辺を 1px 引いた大きさにする。
+    /// クライアント領域がモニター全体を覆うと全画面とみなされ、タスクバーが出てこなくなるため。
+    /// </summary>
+    private static bool AdjustMaximizedClient(IntPtr hwnd, IntPtr lParam)
+    {
+        if (!IsZoomed(hwnd)) return false;
+        var edges = AutoHideEdges(hwnd, out var work);
+        if (edges == 0) return false;
+        if ((edges & 1) != 0) work.Left += 1;
+        if ((edges & 2) != 0) work.Top += 1;
+        if ((edges & 4) != 0) work.Right -= 1;
+        if ((edges & 8) != 0) work.Bottom -= 1;
+        Marshal.StructureToPtr(work, lParam, false); // NCCALCSIZE_PARAMS.rgrc[0]
+        return true;
     }
 
     /// <summary>最大化時にはみ出す枠の太さ（DIP）。</summary>
@@ -254,11 +321,50 @@ public sealed class WindowTitleBar : Grid
         }
     }
 
+    /// <summary>
+    /// タイトルバーの上端・右端のリサイズ枠（最大化していないとき）。WindowChrome はキャプションボタン
+    /// （IsHitTestVisibleInChrome）を枠より優先するので、ボタンの上の上端・右上の角・キャプションの右端を自前で返す。
+    /// 該当しなければ null（WindowChrome に任せる）。
+    /// </summary>
+    private IntPtr? ResizeHitTest(IntPtr hwnd, IntPtr lParam)
+    {
+        if (_window is not { } w || w.WindowState != WindowState.Normal || _chrome is null || w.ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize) return null;
+        if (!GetWindowRect(hwnd, out var rc)) return null;
+        var dpi = GetDpiForWindow(hwnd);
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        var x = unchecked((short)(long)lParam);
+        var y = unchecked((short)((long)lParam >> 16));
+        var border = _chrome.ResizeBorderThickness;
+        var top = border.Top * scale;
+        var right = border.Right * scale;
+        var corner = (border.Right + CornerAllowance) * scale;
+        if (x < rc.Left || x >= rc.Right || y < rc.Top || y >= rc.Bottom) return null;
+        var nearTop = y < rc.Top + top;
+        var nearRight = x >= rc.Right - right;
+        if ((nearTop && x >= rc.Right - corner) || (nearRight && y < rc.Top + corner)) return HtTopRight;
+        if (nearTop && x < rc.Left + (border.Left + CornerAllowance) * scale) return HtTopLeft;
+        if (nearTop) return HtTop;
+        if (nearRight && y < rc.Top + BarHeight * scale) return HtRight;
+        return null;
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         switch (msg)
         {
+            case WmNcCalcSize when wParam != IntPtr.Zero:
+                if (AdjustMaximizedClient(hwnd, lParam))
+                {
+                    handled = true;
+                    return IntPtr.Zero;
+                }
+                break;
             case WmNcHitTest:
+                if (ResizeHitTest(hwnd, lParam) is { } edge)
+                {
+                    handled = true;
+                    return edge;
+                }
                 if (IsOverMaximize(lParam))
                 {
                     handled = true;
@@ -302,6 +408,53 @@ public sealed class WindowTitleBar : Grid
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct APPBARDATA
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RECT rc;
+        public IntPtr lParam;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("shell32.dll")]
+    private static extern IntPtr SHAppBarMessage(uint message, ref APPBARDATA data);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);

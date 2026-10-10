@@ -109,8 +109,14 @@ public sealed partial class TabManager : ITabManager
         get
         {
             if (_active is not null && _items.ContainsKey(_active)) return _active;
-            // アクティブだったタブが閉じられた: 最後のフォルダのグループのアクティブなタブで代用
-            if (_lastDocumentGroup?.ActiveItem?.Content is FolderView v && _items.ContainsKey(v)) return v;
+            // アクティブだったタブが閉じられた: 表示中のタブで代用（裏に隠れたタブ・最後に開いたタブを選ばない）
+            if (_dock.ActiveItem?.Content is FolderView a && _items.ContainsKey(a)) return a;
+            if (_lastDocumentGroup is { } last && _dock.LayoutOf(last) is not null
+                && last.ActiveItem?.Content is FolderView v && _items.ContainsKey(v)) return v;
+            foreach (var group in _dock.Layouts.SelectMany(l => l.Groups))
+            {
+                if (group.ActiveItem?.Content is FolderView shown && _items.ContainsKey(shown)) return shown;
+            }
             return _views.LastOrDefault();
         }
     }
@@ -227,21 +233,38 @@ public sealed partial class TabManager : ITabManager
     {
         if (!_items.TryGetValue(view, out var item)) return;
         var group = item.Group;
+        var layout = _dock.LayoutOf(item);
         var wasActive = ReferenceEquals(_active, view);
         var hadFocus = view.IsKeyboardFocusWithin;
+        // グループごと消える（最後のタブ）ときの代わり: 分割の隣のグループ
+        var neighbour = group is { Items.Count: 1 } ? DockOperations.NeighbourGroup(group) : null;
         _dock.RemoveItem(item);
         Cleanup(view);
-        // 同じグループの次のタブを表示・アクティブにする
-        if (group is not null && _dock.LayoutOf(group) is not null && group.ActiveItem is { } next && (wasActive || hadFocus))
-            _dock.Activate(next, focus: hadFocus);
+        if (!wasActive && !hadFocus) return;
+        // 同じグループの次のタブを表示・アクティブにする。グループが消えたら隣のグループ、同じウィンドウの他のグループ、メインの順
+        DockItem? next = null;
+        if (group is not null && _dock.LayoutOf(group) is not null) next = group.ActiveItem;
+        if (next is null && neighbour is not null && _dock.LayoutOf(neighbour) is not null) next = neighbour.ActiveItem;
+        if (next is null && layout is not null && _dock.Layouts.Contains(layout)) next = ShownItemIn(layout);
+        next ??= ShownItemIn(_dock.MainLayout);
+        if (next is not null) _dock.Activate(next, focus: hadFocus);
     }
+
+    /// <summary>レイアウトの中で表示されているタブ（フォルダ・タグのグループを優先）。</summary>
+    private static DockItem? ShownItemIn(DockLayout layout) =>
+        layout.Groups.FirstOrDefault(g => g.ActiveItem is { IsDocument: true })?.ActiveItem
+        ?? layout.Groups.FirstOrDefault(g => g.ActiveItem is not null)?.ActiveItem;
 
     public void ActivateTab(FolderView view)
     {
         if (!_items.TryGetValue(view, out var item)) return;
         _dock.Activate(item, focus: true);
         SetActive(view);
-        if (_dock.WindowOf(item) is FloatingDockWindow w && !w.IsActive) w.Activate();
+        if (_dock.WindowOf(item) is FloatingDockWindow w && !w.IsActive)
+        {
+            if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+            w.Activate();
+        }
     }
 
     public DockItem? GetItem(FolderView view) => _items.GetValueOrDefault(view);
@@ -262,14 +285,23 @@ public sealed partial class TabManager : ITabManager
 
     public void SelectAdjacentTab(FolderView from, bool forward)
     {
-        if (!_items.TryGetValue(from, out var item) || item.Group is not { } group) return;
+        if (_items.TryGetValue(from, out var item)) SelectAdjacentTab(item, forward);
+    }
+
+    /// <summary>Ctrl+Tab: item（パネルを含む）と同じグループの次 / 前のタブ。フォーカスは OnItemActivated が移す（スクロールは変えない）。</summary>
+    internal void SelectAdjacentTab(DockItem item, bool forward)
+    {
+        if (item.Group is not { } group) return;
         var items = group.Items;
         if (items.Count < 2) return;
         var index = items.ToList().IndexOf(item);
         var next = items[(index + (forward ? 1 : -1) + items.Count) % items.Count];
         _dock.Activate(next, focus: true);
-        if (next.Content is FolderView v) v.FocusList();
     }
+
+    /// <summary>キー操作の起点になるタブ: アクティブなグループのアクティブなタブ（パネルを含む）、無ければアクティブなフォルダのタブ。</summary>
+    internal DockItem? KeyboardOriginItem =>
+        _dock.ActiveItem ?? (ActiveFolderView is { } v ? GetItem(v) : null);
 
     public bool ReopenClosedTab()
     {
@@ -363,12 +395,15 @@ public sealed partial class TabManager : ITabManager
 
     // ---- フォーカス・アクティブ ----
 
-    /// <summary>レイアウトの更新（表示）が済んでから、一覧にフォーカスが無ければ移す。</summary>
+    /// <summary>
+    /// レイアウトの更新（表示）が済んでから、一覧にフォーカスが無ければ移す。
+    /// タブの切替・移動なのでスクロール位置は変えない（DESIGN 4.1）。
+    /// </summary>
     private static void FocusListLater(FolderView view)
     {
         view.Dispatcher.InvokeAsync(() =>
         {
-            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusList();
+            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusListKeepScroll();
         }, DispatcherPriority.Loaded);
     }
 
@@ -540,6 +575,7 @@ public sealed partial class TabManager : ITabManager
         }
         _hookedViews.Remove(view);
         if (ReferenceEquals(_lastBackgroundInsert, item)) _lastBackgroundInsert = null;
+        if (_lastDocumentGroup is { } last && _dock.LayoutOf(last) is null) _lastDocumentGroup = null;
         view.Dispose();
         if (ReferenceEquals(_active, view))
         {

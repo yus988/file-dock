@@ -18,6 +18,9 @@ public sealed class WorkspaceData
 
     public List<FloatingWindowData> Floating { get; set; } = [];
 
+    /// <summary>メインウィンドウの位置・大きさ（元に戻したときの値）と最大化。旧版のファイルには無い（null）。</summary>
+    public MainWindowData? MainWindow { get; set; }
+
     /// <summary>各タブの状態（種類・パス or タグ ID・並べ替え）。木の中では Id で参照する。</summary>
     public List<DockItemData> Items { get; set; } = [];
 }
@@ -30,6 +33,15 @@ public sealed class DockNodeData
     public List<double>? Ratios { get; set; }
     public List<string>? Tabs { get; set; }
     public string? Active { get; set; }
+}
+
+public sealed class MainWindowData
+{
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Maximized { get; set; }
 }
 
 public sealed class FloatingWindowData

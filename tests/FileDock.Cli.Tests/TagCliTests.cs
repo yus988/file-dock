@@ -432,4 +432,116 @@ public sealed class TagCliTests : IDisposable
         Assert.True(Volatile.Read(ref reloads) > 0);
         Assert.Single(app.GetTagIds(a));
     }
+
+    [Fact]
+    public void PosixDrivePathsFromGitBashStdin()
+    {
+        var a = File("posix.txt");
+        Assert.Equal(0, Run("add", "レッド", a).Code);
+        // Git Bash は標準入力のパスを変換しない: /c/Users/... のまま届く
+        var posix = "/" + char.ToLowerInvariant(a[0]) + a[2..].Replace('\\', '/');
+        var shown = RunIn(_work, posix + "\n", "show", "--stdin", "--json").Json.GetProperty("items")[0];
+        Assert.Equal(a, shown.GetProperty("path").GetString());
+        Assert.True(shown.GetProperty("exists").GetBoolean());
+
+        var removed = RunIn(_work, "/mnt" + posix + "\n", "remove", "レッド", "--stdin", "--json");
+        Assert.Equal(0, removed.Code);
+        Assert.Equal([a], Paths(removed.Json.GetProperty("removed")));
+
+        Assert.Equal(@"C:\", TagCli.PosixDrivePath("/c"));
+        Assert.Equal(@"D:\x\y", TagCli.PosixDrivePath("/cygdrive/d/x/y"));
+        Assert.Null(TagCli.PosixDrivePath("/tmp/x"));
+    }
+
+    [Theory]
+    [InlineData(@"\foo\bar.txt")]
+    [InlineData("/tmp/x")]
+    [InlineData("C:foo.txt")]
+    public void DrivelessOrDriveRelativePathsAreRejected(string path)
+    {
+        var r = Run("show", path, "--json");
+        Assert.Equal(1, r.Code);
+        Assert.False(r.Json.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void RemoveReportsUnknownPaths()
+    {
+        var a = File("known.txt");
+        Assert.Equal(0, Run("add", "レッド", a).Code);
+        var typo = Path.Combine(_work, "typo.txt");
+        var r = Run("remove", "レッド", a, typo, "--json");
+        Assert.Equal(0, r.Code);
+        Assert.Equal([typo], Paths(r.Json.GetProperty("unknown")));
+        Assert.Contains("typo.txt", Run("clear", typo).Err);
+    }
+
+    [Fact]
+    public void FindReportsStateAndPruneKeepsOffline()
+    {
+        var offlineDrive = Enumerable.Range('D', 'Z' - 'D' + 1).Select(c => $"{(char)c}:\\")
+            .FirstOrDefault(root => !Directory.Exists(root));
+        if (offlineDrive is null) return;
+        var gone = File("gone.txt");
+        var offline = Path.Combine(offlineDrive, "nas", "mitsumori.pdf");
+        Assert.Equal(0, Run("add", "整理", gone, offline, "--create", "--allow-missing").Code);
+        System.IO.File.Delete(gone);
+
+        var items = Run("find", "整理", "--json").Json.GetProperty("items").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("path").GetString()!, e => e.GetProperty("state").GetString(), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("missing", items[gone]);
+        Assert.Equal("offline", items[offline]);
+
+        Assert.Equal(1, Run("prune", "整理").Code); // --yes が必要
+        var pruned = Run("prune", "整理", "--yes", "--json");
+        Assert.Equal(0, pruned.Code);
+        Assert.Equal(1, pruned.Json.GetProperty("pruned").GetInt32());
+        Assert.Equal([offline], Run("find", "整理", "--json").Json.GetProperty("items").EnumerateArray()
+            .Select(e => e.GetProperty("path").GetString()!));
+    }
+
+    [Fact]
+    public void JsonWithoutCommandWritesJsonError()
+    {
+        var r = Run("--json");
+        Assert.Equal(1, r.Code);
+        Assert.False(r.Json.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void BrokenSettingsFailWithoutSwitchingDatabase()
+    {
+        var custom = Path.Combine(_root, "custom.db");
+        Directory.CreateDirectory(_dataDir);
+        var settingsPath = Path.Combine(_dataDir, "settings.json");
+        System.IO.File.WriteAllText(settingsPath, "{ \"TagDatabasePath\": \"" + custom.Replace("\\", "\\\\") + "\" \"ShowHiddenFiles\": true }");
+
+        var r = Run("list", "--json");
+        Assert.Equal(3, r.Code);
+        Assert.False(r.Json.GetProperty("ok").GetBoolean());
+        Assert.True(System.IO.File.Exists(settingsPath)); // 退避（.bak への移動）をしない
+        Assert.False(System.IO.File.Exists(settingsPath + ".bak"));
+        Assert.False(System.IO.File.Exists(Path.Combine(_dataDir, "tags.db")));
+    }
+
+    [Fact]
+    public void ParallelAddCreateOfSameNewTagAllSucceed()
+    {
+        Run("list");
+        var files = Enumerable.Range(0, 8).Select(i => File($"p{i}.txt")).ToArray();
+        var codes = new int[files.Length];
+        Parallel.For(0, files.Length, i => codes[i] = Run("add", "並列", files[i], "--create", "--color", "green").Code);
+        Assert.All(codes, c => Assert.Equal(0, c));
+        var found = Run("find", "並列", "--json").Json.GetProperty("items").GetArrayLength();
+        Assert.Equal(files.Length, found);
+    }
+
+    [Fact]
+    public void LargeAddWithJsonListsAddedPaths()
+    {
+        var paths = Enumerable.Range(0, 3000).Select(i => Path.Combine(_work, "many", $"f{i:D5}.txt")).ToList();
+        var r = RunIn(_work, string.Join("\n", paths), "add", "大量", "--create", "--stdin", "--allow-missing", "--json");
+        Assert.Equal(0, r.Code);
+        Assert.Equal(paths.Count, r.Json.GetProperty("added").GetArrayLength());
+    }
 }

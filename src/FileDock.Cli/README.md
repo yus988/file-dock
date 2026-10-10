@@ -18,11 +18,13 @@ filedock-tag create <名前> [--color <色>]
 filedock-tag rename <タグ> <新しい名前>
 filedock-tag color <タグ> <色>
 filedock-tag delete <タグ> --yes
+filedock-tag prune <タグ> --yes
 ```
 
+- `prune`: 見つからない（`state` が `missing` の）項目からタグを外す。外したドライブ・つながらない NAS（`offline`）の項目は残す。見つからない項目の整理はこれを使い、`exists=false` を `remove` / `clear` に渡さない。
 - `<タグ>`: 名前（大文字小文字無視）または `#ID`（`list` で確認）。
 - `<色>`: `red orange yellow green blue purple gray none`、または `レッド オレンジ イエロー グリーン ブルー パープル グレイ なし`。
-- `<パス>`: 絶対パス・相対パス（カレントフォルダ基準）。前後の引用符は外す。
+- `<パス>`: 絶対パス・相対パス（カレントフォルダ基準）。前後の引用符は外す。Git Bash・WSL の `/c/…`・`/mnt/c/…`・`/cygdrive/c/…` は `C:\…` として読む（Git Bash は標準入力のパスを変換しないため）。ドライブの無い絶対パス（`\foo`、`/tmp/x`）・ドライブ相対（`C:foo`）は終了コード 1。
 - `add` は存在しないパスがあると何も書かずに終了コード 2（`--allow-missing` で許可）。`--create` で無いタグを作る（既にあれば色は変えない）。
 - `--stdin`: 改行区切りのパスを標準入力（UTF-8）から読む。大量指定用。引数のパスにも追加できる。
 - 共通: `--json`（JSON を 1 個だけ標準出力へ）、`--data-dir <dir>`（`FILEDOCK_DATA_DIR` と同じ。テスト用）、`--help`、`--`（以降をパスとして扱う）。
@@ -52,7 +54,7 @@ bash（Git Bash）:
 ```bash
 filedock-tag add "#8" ./資料/見積.pdf
 find ./案件A -type f | filedock-tag add 案件A --stdin --create
-filedock-tag find 案件A --json | jq -r '.items[] | select(.exists) | .path'
+filedock-tag find 案件A --json | jq -r '.items[] | select(.state == "ok") | .path'
 filedock-tag remove 案件A ./資料/古い.txt
 ```
 
@@ -63,7 +65,7 @@ filedock-tag remove 案件A ./資料/古い.txt
 | 0 | 成功（`find` の該当なしも 0） |
 | 1 | 使い方の誤り（不明なコマンド・オプション・色、引数の数、重複したタグ名、`--yes` なしの `delete`） |
 | 2 | タグ・パスが見つからない |
-| 3 | DB エラー（開けない・ロックが 5 秒以上解けない等） |
+| 3 | DB エラー（開けない・ロックが 5 秒以上解けない・`settings.json` を読めない等） |
 
 メッセージは日本語で標準エラーへ。`--json` のときは失敗も JSON で標準出力へ出す。
 
@@ -84,14 +86,16 @@ filedock-tag remove 案件A ./資料/古い.txt
 "tags": [ { <tag>, "count": 3 } ]
 // add
 "tag": <tag>, "created": false, "paths": ["指定した全パス"], "added": ["新たに付けたパス"]
-// remove
-"tag": <tag>, "paths": [...], "removed": ["実際に外れたパス"]
+// remove（unknown: 存在せず、タグの記録も無いパス。パスの書き間違いの可能性）
+"tag": <tag>, "paths": [...], "removed": ["実際に外れたパス"], "unknown": [...]
 // clear
-"paths": [...], "cleared": ["タグが付いていたパス"]
+"paths": [...], "cleared": ["タグが付いていたパス"], "unknown": [...]
 // show
-"items": [ { "path": "...", "exists": true, "tags": [<tag>] } ]
-// find（exists=false は実体が見つからず、ファイル ID でも移動先が分からないもの）
-"tag": <tag>, "under": "C:\\work" | null, "items": [ { "path": "...", "exists": true } ]
+"items": [ { "path": "...", "exists": true, "state": "ok", "tags": [<tag>] } ]
+// find（state: ok / missing = 場所には届くのに無い / offline = 外したドライブ・NAS で確かめられない）
+"tag": <tag>, "under": "C:\\work" | null, "items": [ { "path": "...", "exists": true, "state": "ok" } ]
+// prune
+"tag": <tag>, "pruned": 2
 // create / rename / color
 "tag": <tag>
 // delete
