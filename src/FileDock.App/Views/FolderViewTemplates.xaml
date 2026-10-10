@@ -7,7 +7,7 @@
     <Style x:Key="IconCellStyle" TargetType="ListViewItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
-        <Setter Property="Foreground" Value="#1F1F1F" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -20,7 +20,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
                         </Trigger>
                         <!-- キーボードの位置（Ctrl+矢印でフォーカスだけ動かしたとき。選択中は選択の枠が出る） -->
                         <MultiTrigger>
@@ -28,34 +28,34 @@
                                 <Condition Property="IsKeyboardFocused" Value="True" />
                                 <Condition Property="IsSelected" Value="False" />
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SelectedBorderBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
                                 <Condition Property="IsSelected" Value="True" />
                                 <Condition Property="Selector.IsSelectionActive" Value="False" />
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource InactiveSelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#D2DAE3" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource InactiveSelectedBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource InactiveSelectedBorderBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
                                 <Condition Property="IsSelected" Value="True" />
                                 <Condition Property="Selector.IsSelectionActive" Value="True" />
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SelectedBorderBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
                         </MultiTrigger>
                         <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#0A84FF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DockAccentBrush}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsHidden}" Value="True">
-                            <Setter Property="Foreground" Value="#7A7A7A" />
+                            <Setter Property="Foreground" Value="{DynamicResource DetailTextBrush}" />
                             <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                            <Setter Property="Foreground" Value="#A0A0A0" />
+                            <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}" />
                             <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
@@ -66,7 +66,7 @@
 
     <!-- タグの色点（名前の横・画像の角） -->
     <DataTemplate x:Key="TagDotTemplate">
-        <Ellipse Width="9" Height="9" Fill="{Binding Brush}" Stroke="White" StrokeThickness="1" Margin="0,0,-2,0" />
+        <Ellipse Width="9" Height="9" Fill="{Binding Brush}" Stroke="{DynamicResource TagDotRingBrush}" StrokeThickness="1" Margin="0,0,-2,0" />
     </DataTemplate>
     <ItemsPanelTemplate x:Key="TagDotPanel">
         <StackPanel Orientation="Horizontal" />
@@ -93,7 +93,7 @@
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
             <TextBox x:Name="RenameBox" Grid.Row="1" Margin="-3,3,-3,0" Padding="1,0" Visibility="Collapsed"
                      VerticalAlignment="Top" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="64"
-                     BorderBrush="{StaticResource AccentBrush}"
+                     BorderBrush="{DynamicResource AccentBrush}"
                      Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
                      IsVisibleChanged="OnRenameBoxVisibleChanged"
                      PreviewKeyDown="OnRenameBoxPreviewKeyDown"
@@ -133,14 +133,14 @@
                         <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <TextBox x:Name="RenameBox" Margin="-3,-1,0,-1" Padding="1,0" Visibility="Collapsed"
-                             BorderBrush="{StaticResource AccentBrush}"
+                             BorderBrush="{DynamicResource AccentBrush}"
                              Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
                              IsVisibleChanged="OnRenameBoxVisibleChanged"
                              PreviewKeyDown="OnRenameBoxPreviewKeyDown"
                              LostKeyboardFocus="OnRenameBoxLostFocus" />
                 </Grid>
-                <TextBlock Text="{Binding TypeName}" Foreground="#6B6B6B" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding SizeText}" Foreground="#6B6B6B" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding TypeName}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
         <DataTemplate.Triggers>

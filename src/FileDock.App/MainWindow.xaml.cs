@@ -39,9 +39,13 @@ public partial class MainWindow : Window
         _tabs = new TabManager(_dock, services);
         _quickAccess = new QuickAccessPanel(services, _tabs);
         _tagsPanel = new TagsPanel(services, _tabs);
-        _quickAccessItem = DefaultLayout.CreatePanelItem(DefaultLayout.QuickAccessId, _quickAccess);
-        _tagsItem = DefaultLayout.CreatePanelItem(DefaultLayout.TagsId, _tagsPanel);
-        InitializePreview();
+        var panelIconBrush = ThemeManager.FindBrush(this, PanelIconBrushKey);
+        _quickAccessItem = DefaultLayout.CreatePanelItem(DefaultLayout.QuickAccessId, _quickAccess, panelIconBrush);
+        _tagsItem = DefaultLayout.CreatePanelItem(DefaultLayout.TagsId, _tagsPanel, panelIconBrush);
+        InitializePreview(panelIconBrush);
+        // パネルのタブのアイコンは画像なのでリソース参照で追従しない。テーマが変わったら作り直す
+        services.Theme.Changed += OnThemeChanged;
+        Closed += (_, _) => services.Theme.Changed -= OnThemeChanged;
 
         _dock.ContextMenuProvider = BuildTabMenu;
         _dock.CloseRequested += OnCloseRequested;
@@ -71,6 +75,8 @@ public partial class MainWindow : Window
         Closed += (_, _) => _tabs.DisposeAll();
     }
 
+    private const string PanelIconBrushKey = "PanelIconBrush";
+
     public ITabManager Tabs => _tabs;
 
     internal TabManager TabManager => _tabs;
@@ -92,6 +98,12 @@ public partial class MainWindow : Window
         TitleBar.Title = text;
         var name = active is null ? null : _tabs.GetItem(active)?.Title;
         Title = string.IsNullOrEmpty(name) ? "FileDock" : $"{name} - FileDock";
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        var brush = ThemeManager.FindBrush(this, PanelIconBrushKey);
+        foreach (var item in new[] { _quickAccessItem, _tagsItem, _previewItem }) item.Icon = DefaultLayout.PanelIcon(item.Id, brush);
     }
 
     // ---- レイアウト ----

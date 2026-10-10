@@ -265,6 +265,7 @@ file-dock/
 
 - 起動時に前回のタブを復元 / 隠しファイル / 拡張子 / 空き部分のダブルクリックで上の階層へ / 既定の表示モード / プレビューで動画・音声を自動再生する / タブ名の最大幅 / 一覧のフォントサイズ / パスコピーの既定形式 / タグ DB の場所（表示と「フォルダを開く」）/ ポーリング間隔 / GPU で描画する（既定オフ。「表示が乱れる場合はオフ」。再起動で反映）。
 - 保存は `ISettingsStore.Save`。変更は即時に全タブへ反映。画面の高さは作業領域まで（中身はスクロール、「閉じる」は常に表示）。
+- **既定のアプリ**（2026-10-10）: 「フォルダを開くときに FileDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `filedock` にし、`filedock`（(既定) = 「FileDock で開く」）と `filedock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\FileDock\FileDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\FileDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。FileDock の「エクスプローラーで開く」は `explore` 動詞を明示して本物のエクスプローラーを開く（既定の動詞に従わない）。
 
 ### 4.12 見た目
 
@@ -335,12 +336,12 @@ Claude Code / Codex がシェルから呼び、「この案件の資料に◯◯
 
 ```
 FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-tag <タグ名>] [--split]
-             [--select <名前>] [--capture-size 1400x900] [--capture-delay-ms 1500]
+             [--select <名前>] [--capture-size 1400x900] [--capture-delay-ms 1500] [--theme light|dark]
 ```
 
 - 単一インスタンス処理とセッション保存をしない。プレビューの動画・音声は再生するが音は出さない（出力音量 0。設定の音量・ミュートは変えない。検証中にユーザーの PC で音が鳴らないように）。`--data-dir` は `FILEDOCK_DATA_DIR` と同じ扱い（本番の設定・タグを汚さない）。
 - ウィンドウは画面外（仮想スクリーンの外）に `ShowActivated=false` で出し、ユーザーの作業を邪魔しない。
-- `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。
+- `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。`--theme light|dark` はその実行だけテーマを固定する（設定・システムより優先。保存しない。DESIGN 4.12）。
 - 指定時間後に MainWindow を `RenderTargetBitmap` で PNG に保存して終了（終了コード 0。失敗は 1 と stderr）。
 
 ## 7. 実装時の約束

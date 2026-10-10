@@ -34,6 +34,8 @@ public sealed class NewTagDialog : Window
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI, Yu Gothic UI");
         FontSize = 13;
+        SetResourceReference(BackgroundProperty, "ContentBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextBrush");
 
         var root = new StackPanel { Margin = new Thickness(16) };
         root.Children.Add(new TextBlock { Text = "名前", Margin = new Thickness(0, 0, 0, 4) });
@@ -46,16 +48,24 @@ public sealed class NewTagDialog : Window
         foreach (var color in Enum.GetValues<TagColor>().Where(c => c != TagColor.None).Append(TagColor.None))
         {
             var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(new Ellipse
+            var dot = new Ellipse
             {
                 Width = 12,
                 Height = 12,
-                Fill = color == TagColor.None ? Brushes.White : TagPalette.ToBrush(color),
-                Stroke = color == TagColor.None ? Brushes.Gray : null,
                 StrokeThickness = 1,
                 Margin = new Thickness(0, 0, 5, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+            };
+            if (color == TagColor.None)
+            {
+                dot.SetResourceReference(Shape.FillProperty, "TagNoneFillBrush");
+                dot.SetResourceReference(Shape.StrokeProperty, "TagNoneStrokeBrush");
+            }
+            else
+            {
+                dot.Fill = TagPalette.ToBrush(color);
+            }
+            content.Children.Add(dot);
             content.Children.Add(new TextBlock { Text = TagPalette.ToJapanese(color), VerticalAlignment = VerticalAlignment.Center });
             var rb = new RadioButton
             {
@@ -71,7 +81,8 @@ public sealed class NewTagDialog : Window
         }
         root.Children.Add(colors);
 
-        _error = new TextBlock { Foreground = Brushes.Firebrick, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, MinHeight = 18 };
+        _error = new TextBlock { Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, MinHeight = 18 };
+        _error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorTextBrush");
         root.Children.Add(_error);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };

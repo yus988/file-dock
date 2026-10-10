@@ -2,21 +2,11 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:dock="clr-namespace:FileDock.App.Docking">
 
-    <!-- ドッキング（DESIGN 4.1 / 4.12）: VS Code / Unity の明るい配色 -->
-    <SolidColorBrush x:Key="DockBackgroundBrush" Color="#EDEDF0" />
-    <SolidColorBrush x:Key="DockTabHoverBrush" Color="#F5F5F7" />
-    <SolidColorBrush x:Key="DockTabActiveBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="DockAccentBrush" Color="#0A84FF" />
-    <SolidColorBrush x:Key="DockInactiveLineBrush" Color="#B4B4BA" />
-    <SolidColorBrush x:Key="DockBorderBrush" Color="#DCDCE0" />
-    <SolidColorBrush x:Key="DockTabTextBrush" Color="#5C5C62" />
-    <SolidColorBrush x:Key="DockTabActiveTextBrush" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="#C6C6CC" />
-    <SolidColorBrush x:Key="TitleBarBrush" Color="#F3F3F5" />
+    <!-- ドッキング（DESIGN 4.1 / 4.12）: VS Code / Unity の配色。色のブラシは Light.xaml / Dark.xaml -->
 
     <!-- グループ間のスプリッター（背景と同じ色、ホバーで濃く） -->
     <Style x:Key="DockSplitter" TargetType="GridSplitter">
-        <Setter Property="Background" Value="{StaticResource DockBackgroundBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DockBackgroundBrush}" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -30,10 +20,10 @@
         </Setter>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{StaticResource DockSplitterHoverBrush}" />
+                <Setter Property="Background" Value="{DynamicResource DockSplitterHoverBrush}" />
             </Trigger>
             <Trigger Property="IsDragging" Value="True">
-                <Setter Property="Background" Value="{StaticResource DockSplitterHoverBrush}" />
+                <Setter Property="Background" Value="{DynamicResource DockSplitterHoverBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -44,7 +34,7 @@
         <Setter Property="Height" Value="18" />
         <Setter Property="FontFamily" Value="{StaticResource GlyphFont}" />
         <Setter Property="FontSize" Value="8" />
-        <Setter Property="Foreground" Value="#505056" />
+        <Setter Property="Foreground" Value="{DynamicResource DockGlyphBrush}" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Content" Value="&#xE8BB;" />
         <Setter Property="ToolTip" Value="閉じる (Ctrl+W)" />
@@ -56,10 +46,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E2E2E6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DockButtonHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#D2D2D8" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DockButtonPressedBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -71,7 +61,7 @@
     <Style x:Key="DockOverflowButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource GlyphFont}" />
         <Setter Property="FontSize" Value="9" />
-        <Setter Property="Foreground" Value="#505056" />
+        <Setter Property="Foreground" Value="{DynamicResource DockGlyphBrush}" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Content" Value="&#xE70D;" />
         <Setter Property="ToolTip" Value="すべてのタブ" />
@@ -83,7 +73,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E0E0E4" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DockButtonHoverBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -97,7 +87,7 @@
         <Setter Property="Height" Value="32" />
         <Setter Property="FontFamily" Value="{StaticResource GlyphFont}" />
         <Setter Property="FontSize" Value="10" />
-        <Setter Property="Foreground" Value="#1F1F1F" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -110,19 +100,19 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E3E3E6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CaptionHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsNcHover" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E3E3E6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CaptionHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#D2D2D6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CaptionPressedBrush}" />
                         </Trigger>
                         <Trigger Property="IsNcPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#D2D2D6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CaptionPressedBrush}" />
                         </Trigger>
                         <Trigger Property="IsWindowActive" Value="False">
-                            <Setter TargetName="Glyph" Property="Foreground" Value="#9A9AA0" />
+                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource CaptionInactiveBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -140,7 +130,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsWindowActive" Value="False">
-                            <Setter TargetName="Glyph" Property="Foreground" Value="#9A9AA0" />
+                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource CaptionInactiveBrush}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
@@ -158,7 +148,7 @@
 
     <!-- タイトルバーのメニュー（ファイル・表示）の最上位項目に Style で付ける（ItemContainerStyle にするとサブ項目にまで伝わるため）。サブメニューの Popup は層付きウィンドウにしない（DESIGN 4.12） -->
     <Style x:Key="TitleMenuItem" TargetType="MenuItem">
-        <Setter Property="Foreground" Value="#1F1F1F" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
@@ -168,7 +158,7 @@
                             <Popup x:Name="PART_Popup" AllowsTransparency="False" Placement="Bottom" Focusable="False"
                                    PopupAnimation="None" VerticalOffset="3" HorizontalOffset="-9"
                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
-                                <Border Background="White" BorderBrush="#CCCCD2" BorderThickness="1" Padding="2,3">
+                                <Border Background="{DynamicResource MenuBackgroundBrush}" BorderBrush="{DynamicResource MenuBorderBrush}" BorderThickness="1" Padding="2,3">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"
                                                     Grid.IsSharedSizeScope="True" />
                                 </Border>
@@ -177,10 +167,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E3E3E6" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CaptionHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsSubmenuOpen" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#DADADF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource TitleMenuOpenBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

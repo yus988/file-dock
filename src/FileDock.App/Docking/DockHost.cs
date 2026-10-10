@@ -271,13 +271,6 @@ internal sealed class DockHost : Border
 /// <summary>ドラッグ中の行き先（半透明のアクセント色 + 枠）、タブの挿入マーカー、カーソル付近のゴースト（DESIGN 4.12: Adorner で描く）。</summary>
 internal sealed class DockPreviewAdorner : Adorner
 {
-    private static readonly Brush Fill = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0x0A, 0x84, 0xFF)));
-    private static readonly Pen Border = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(0xC0, 0x0A, 0x84, 0xFF)), 1.5));
-    private static readonly Brush Accent = Freeze(new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF)));
-    private static readonly Brush GhostFill = Freeze(new SolidColorBrush(Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF)));
-    private static readonly Pen GhostBorder = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(0xB0, 0x0A, 0x84, 0xFF)), 1));
-    private static readonly Brush GhostText = Freeze(new SolidColorBrush(Color.FromRgb(0x30, 0x30, 0x34)));
-
     private DockPreview? _preview;
 
     public DockPreviewAdorner(UIElement adorned) : base(adorned)
@@ -285,11 +278,8 @@ internal sealed class DockPreviewAdorner : Adorner
         IsHitTestVisible = false;
     }
 
-    private static T Freeze<T>(T f) where T : Freezable
-    {
-        f.Freeze();
-        return f;
-    }
+    /// <summary>テーマのブラシ（DESIGN 4.12）。ドラッグ中だけ描くので、描くたびに引く。</summary>
+    private Brush ThemeBrush(string key) => Services.ThemeManager.FindBrush(this, key);
 
     public void Update(DockPreview? preview)
     {
@@ -305,14 +295,15 @@ internal sealed class DockPreviewAdorner : Adorner
         {
             var r = p.Highlight;
             r.Inflate(-2, -2);
-            if (r.Width > 0 && r.Height > 0) dc.DrawRoundedRectangle(Fill, Border, r, 3, 3);
+            if (r.Width > 0 && r.Height > 0)
+                dc.DrawRoundedRectangle(ThemeBrush("DropHighlightBrush"), new Pen(ThemeBrush("DropHighlightBorderBrush"), 1.5), r, 3, 3);
         }
-        if (!p.Marker.IsEmpty) dc.DrawRectangle(Accent, null, p.Marker);
+        if (!p.Marker.IsEmpty) dc.DrawRectangle(ThemeBrush("DockAccentBrush"), null, p.Marker);
 
         // ゴースト: 半透明のタブ見出し
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var text = new FormattedText(p.GhostText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(new FontFamily("Segoe UI, Yu Gothic UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 12.5, GhostText, dpi)
+            new Typeface(new FontFamily("Segoe UI, Yu Gothic UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 12.5, ThemeBrush("DragGhostTextBrush"), dpi)
         {
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
@@ -326,7 +317,7 @@ internal sealed class DockPreviewAdorner : Adorner
         if (origin.Y + 26 > size.Height) origin.Y = Math.Max(0, p.Cursor.Y - 32);
         var box = new Rect(origin, new Size(width, 26));
         dc.PushOpacity(0.92);
-        dc.DrawRoundedRectangle(GhostFill, GhostBorder, box, 4, 4);
+        dc.DrawRoundedRectangle(ThemeBrush("DragGhostBrush"), new Pen(ThemeBrush("DragGhostBorderBrush"), 1), box, 4, 4);
         if (p.GhostIcon is { } icon) dc.DrawImage(icon, new Rect(box.Left + 10, box.Top + 5, 16, 16));
         dc.DrawText(text, new Point(box.Left + 10 + iconWidth, box.Top + (26 - text.Height) / 2));
         dc.Pop();

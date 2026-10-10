@@ -123,6 +123,17 @@ public sealed class ShellLauncher : IShellLauncher
         {
             if (Directory.Exists(path))
             {
+                // 「フォルダを開くときに FileDock を使う」（Directory\shell の既定の動詞が FileDock）でも本物のエクスプローラーで開くよう、
+                // 既定の動詞ではなく explore 動詞（Folder\shell\explore。エクスプローラーのもの）を明示する
+                var info = new SHELLEXECUTEINFO
+                {
+                    cbSize = Marshal.SizeOf<SHELLEXECUTEINFO>(),
+                    fMask = NativeMethods.SEE_MASK_NOASYNC | NativeMethods.SEE_MASK_FLAG_NO_UI,
+                    lpVerb = "explore",
+                    lpFile = path,
+                    nShow = NativeMethods.SW_SHOWNORMAL,
+                };
+                if (NativeMethods.ShellExecuteEx(ref info)) return;
                 var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
                 psi.ArgumentList.Add(path);
                 Process.Start(psi)?.Dispose();

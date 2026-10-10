@@ -1,4 +1,5 @@
 using System.Globalization;
+using FileDock.Core.Settings;
 
 namespace FileDock.App.Services;
 
@@ -6,7 +7,7 @@ namespace FileDock.App.Services;
 /// コマンドライン。通常: FileDock.exe [パス…]。
 /// キャプチャモード（DESIGN 6）: --capture out.png [--data-dir dir] [--open path]... [--open-tag 名前] [--split]
 /// [--select 名前] [--capture-size 1400x900] [--capture-delay-ms 1500] [--capture-tag "パス|タグ名"]...
-/// [--capture-drag タブ:グループ:行き先]... [--capture-drop]
+/// [--capture-drag タブ:グループ:行き先]... [--capture-drop] [--theme light|dark]
 /// </summary>
 public sealed class StartupOptions
 {
@@ -55,6 +56,9 @@ public sealed class StartupOptions
     /// 行き先 = --capture-drag と同じ + float（どのウィンドウの上でもない）。--capture-drop があれば順に開いた後の配置を撮る。
     /// </summary>
     public List<string> CapturePanelDrags { get; } = [];
+
+    /// <summary>キャプチャ専用: テーマを固定する（DESIGN 4.12。設定・システムより優先し、保存しない）。</summary>
+    public AppTheme? Theme { get; private set; }
 
     public List<string> Errors { get; } = [];
 
@@ -130,6 +134,23 @@ public sealed class StartupOptions
                     break;
                 case "--capture-panel-drag":
                     if (Next() is { } panelDrag) o.CapturePanelDrags.Add(panelDrag);
+                    break;
+                case "--theme":
+                    if (Next() is { } theme)
+                    {
+                        switch (theme.ToLowerInvariant())
+                        {
+                            case "light":
+                                o.Theme = AppTheme.Light;
+                                break;
+                            case "dark":
+                                o.Theme = AppTheme.Dark;
+                                break;
+                            default:
+                                o.Errors.Add($"--theme は light か dark で指定します: {theme}");
+                                break;
+                        }
+                    }
                     break;
                 case "--capture-drop":
                     o.CaptureDrop = true;

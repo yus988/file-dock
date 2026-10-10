@@ -20,8 +20,10 @@ public sealed class TagRowItem(TagInfo tag) : ObservableBase
     public TagInfo Tag { get; } = tag;
     public long Id => Tag.Id;
     public string Name => Tag.Name;
-    public Brush Brush => Tag.Color == TagColor.None ? Brushes.White : Tag.Brush;
-    public Brush? Stroke => Tag.Color == TagColor.None ? Brushes.Gray : null;
+    public Brush Brush => Tag.Brush;
+
+    /// <summary>色なしのタグ（白抜きの丸。塗りと枠はテーマの色をテンプレートで当てる）。</summary>
+    public bool IsNoColor => Tag.Color == TagColor.None;
     public string ToolTip => $"{Tag.Name}（{_count:N0} 件）。クリックで一覧、ファイルをドロップで付与";
 
     public int Count

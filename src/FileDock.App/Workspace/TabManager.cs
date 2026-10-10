@@ -113,6 +113,11 @@ public sealed partial class TabManager : ITabManager
         _dock.LayoutChanged += (_, _) => QueueRefreshTitles();
         _services.SettingsChanged += (_, _) => RefreshTitles();
         _services.Tags.Changed += OnTagsChanged;
+        // タグのタブのアイコン（色の丸の縁取り）はテーマの色で作るので、テーマが変わったら作り直す
+        _services.Theme.Changed += (_, _) =>
+        {
+            foreach (var view in _views.Where(v => v.ViewModel.Source is TagItemSource).ToList()) UpdateIcon(view);
+        };
         _dock.CloseBlocked += (_, item) =>
         {
             if (item.Content is FolderView view) view.ShowToast(LockedCloseMessage);
@@ -561,7 +566,7 @@ public sealed partial class TabManager : ITabManager
         if (vm.Source is TagItemSource tag)
         {
             var color = _services.Tags.Find(tag.TagId)?.Color ?? Core.Tags.TagColor.None;
-            item.Icon = TagIcon(color);
+            item.Icon = TagIcon(color, ThemeManager.FindBrush(null, TagRingBrushKey));
             return;
         }
         if (vm.CurrentPath is not { } path) return;
@@ -590,18 +595,21 @@ public sealed partial class TabManager : ITabManager
         }
     }
 
-    private static readonly Dictionary<Core.Tags.TagColor, ImageSource> TagIcons = new();
+    internal const string TagRingBrushKey = "TagDotRingBrush";
 
-    /// <summary>タグのタブのアイコン（色の丸）。</summary>
-    internal static ImageSource TagIcon(Core.Tags.TagColor color)
+    private static readonly Dictionary<(Core.Tags.TagColor, Color), ImageSource> TagIcons = new();
+
+    /// <summary>タグのタブのアイコン（色の丸）。ring は縁取りの色（テーマの TagDotRingBrush）。</summary>
+    internal static ImageSource TagIcon(Core.Tags.TagColor color, Brush ring)
     {
-        if (TagIcons.TryGetValue(color, out var icon)) return icon;
+        var key = (color, ring is SolidColorBrush solid ? solid.Color : Colors.Transparent);
+        if (TagIcons.TryGetValue(key, out var icon)) return icon;
         var group = new DrawingGroup();
         group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
-        group.Children.Add(new GeometryDrawing(TagPalette.ToBrush(color), new Pen(Brushes.White, 1), new EllipseGeometry(new Point(8, 8), 5.5, 5.5)));
+        group.Children.Add(new GeometryDrawing(TagPalette.ToBrush(color), new Pen(ring, 1), new EllipseGeometry(new Point(8, 8), 5.5, 5.5)));
         var image = new DrawingImage(group);
         image.Freeze();
-        TagIcons[color] = image;
+        TagIcons[key] = image;
         return image;
     }
 

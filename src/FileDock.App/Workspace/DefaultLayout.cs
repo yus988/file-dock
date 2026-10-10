@@ -37,13 +37,21 @@ internal static class DefaultLayout
         return (new DockLayout(root), documents);
     }
 
-    /// <summary>パネルのタブ（中身は同じインスタンスをずっと使う）。</summary>
-    public static DockItem CreatePanelItem(string id, object content) => new(id, DockItemKind.Panel, content)
+    /// <summary>パネルのタブ（中身は同じインスタンスをずっと使う）。iconBrush はアイコンの色（テーマの PanelIconBrush）。</summary>
+    public static DockItem CreatePanelItem(string id, object content, Brush iconBrush) => new(id, DockItemKind.Panel, content)
     {
         Title = id == TagsId ? TagsTitle : QuickAccessTitle,
         ToolTip = id == TagsId ? TagsTitle : QuickAccessTitle,
-        Icon = GlyphIcon(id == TagsId ? "" : ""),
+        Icon = PanelIcon(id, iconBrush),
     };
+
+    /// <summary>パネルのタブのアイコン（テーマが変わったら作り直す）。</summary>
+    public static ImageSource PanelIcon(string id, Brush brush) => GlyphIcon(brush, id switch
+    {
+        TagsId => "",
+        PreviewId => "",
+        _ => "",
+    });
 
     // ---- プレビュー パネル（DESIGN 4.14） ----
 
@@ -69,15 +77,15 @@ internal static class DefaultLayout
         DockOperations.SplitRoot(layout, preview, DockSide.Right, PreviewRatio);
     }
 
-    public static DockItem CreatePreviewItem(object content) => new(PreviewId, DockItemKind.Panel, content)
+    public static DockItem CreatePreviewItem(object content, Brush iconBrush) => new(PreviewId, DockItemKind.Panel, content)
     {
         Title = PreviewTitle,
         ToolTip = $"{PreviewTitle}（Alt+P）",
-        Icon = GlyphIcon(""),
+        Icon = PanelIcon(PreviewId, iconBrush),
     };
 
     /// <summary>Segoe Fluent Icons の字形を 16px のアイコンにする（パネルのタブ用）。</summary>
-    private static ImageSource GlyphIcon(string glyph)
+    private static ImageSource GlyphIcon(Brush brush, string glyph)
     {
         var text = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
@@ -85,7 +93,7 @@ internal static class DefaultLayout
         var geometry = text.BuildGeometry(new Point((16 - text.Width) / 2, (16 - text.Height) / 2));
         var group = new DrawingGroup();
         group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
-        group.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0x5C, 0x5C, 0x62)), null, geometry));
+        group.Children.Add(new GeometryDrawing(brush, null, geometry));
         var image = new DrawingImage(group);
         image.Freeze();
         return image;

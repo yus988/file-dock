@@ -68,6 +68,7 @@ public partial class App : Application
         {
             _services = AppServices.Create(Dispatcher, _options.DataDirectory, isCaptureMode: false);
             ApplyRenderMode(_services);
+            _services.Theme.Attach(this, fixedTheme: null);
         }
         catch (Exception ex)
         {
@@ -117,7 +118,9 @@ public partial class App : Application
         {
             try
             {
-                if (PathInput.TryParse(arg, out var target, shellResolver)) list.Add((target.FolderPath, target.ItemToSelect));
+                // "C:\" を引用符で囲んで渡されると C:" に壊れる（\" がエスケープ扱い）。ドライブのルートとして読み直す
+                var fixedArg = arg.Length == 3 && char.IsAsciiLetter(arg[0]) && arg[1] == ':' && arg[2] == '"' ? arg[..2] + "\\" : arg;
+                if (PathInput.TryParse(fixedArg, out var target, shellResolver)) list.Add((target.FolderPath, target.ItemToSelect));
                 else AppLog.Info($"引数をパスとして解釈できません: {arg}");
             }
             catch (Exception ex)

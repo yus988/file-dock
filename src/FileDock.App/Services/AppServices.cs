@@ -23,6 +23,7 @@ public sealed partial class AppServices : IDisposable
         SettingsStore = new JsonSettingsStore(dataDirectoryOverride);
         AppLog.Initialize(SettingsStore.DataDirectory);
         Settings = SettingsStore.Load();
+        Theme = Track(new ThemeManager(this));
 
         var dbPath = string.IsNullOrWhiteSpace(Settings.TagDatabasePath)
             ? Path.Combine(SettingsStore.DataDirectory, "tags.db")
@@ -58,6 +59,9 @@ public sealed partial class AppServices : IDisposable
 
     public ISettingsStore SettingsStore { get; }
     public AppSettings Settings { get; }
+
+    /// <summary>テーマ（DESIGN 4.12）。App・キャプチャモードが Attach してから使う。</summary>
+    public ThemeManager Theme { get; }
     public ITagStore TagStore { get; }
     public TagCatalog Tags { get; }
     public IDirectoryLister DirectoryLister { get; }

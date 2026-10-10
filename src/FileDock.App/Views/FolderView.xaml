@@ -4,8 +4,8 @@
              xmlns:local="clr-namespace:FileDock.App.Views"
              FontFamily="{StaticResource UiFont}"
              FontSize="12"
-             Background="White"
-             Foreground="#1F1F1F"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
     <UserControl.Resources>
@@ -28,14 +28,14 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Ellipse Width="8" Height="8" Fill="{Binding Brush}" Stroke="White" StrokeThickness="0.75" Margin="0,0,-2,0" />
+                                <Ellipse Width="8" Height="8" Fill="{Binding Brush}" Stroke="{DynamicResource TagDotRingBrush}" StrokeThickness="0.75" Margin="0,0,-2,0" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
                 <TextBox x:Name="RenameBox" Grid.Column="1" Visibility="Collapsed" Margin="-3,0,0,0" Padding="1,0"
-                         VerticalContentAlignment="Center" BorderBrush="{StaticResource AccentBrush}"
+                         VerticalContentAlignment="Center" BorderBrush="{DynamicResource AccentBrush}"
                          Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
                          IsVisibleChanged="OnRenameBoxVisibleChanged"
                          PreviewKeyDown="OnRenameBoxPreviewKeyDown"
@@ -65,19 +65,19 @@
         </DataTemplate>
 
         <DataTemplate x:Key="DateCellTemplate">
-            <TextBlock Text="{Binding DateText}" TextTrimming="CharacterEllipsis" Foreground="#5A5A5A" />
+            <TextBlock Text="{Binding DateText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
         <DataTemplate x:Key="TypeCellTemplate">
-            <TextBlock Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" Foreground="#5A5A5A" />
+            <TextBlock Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
         <DataTemplate x:Key="SizeCellTemplate">
-            <TextBlock Text="{Binding SizeText}" TextAlignment="Right" Foreground="#5A5A5A" />
+            <TextBlock Text="{Binding SizeText}" TextAlignment="Right" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
         <DataTemplate x:Key="TagsCellTemplate">
-            <TextBlock Text="{Binding TagText}" TextTrimming="CharacterEllipsis" Foreground="#5A5A5A" />
+            <TextBlock Text="{Binding TagText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
         <DataTemplate x:Key="LocationCellTemplate">
-            <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" Foreground="#5A5A5A" ToolTip="{Binding Location}" />
+            <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" ToolTip="{Binding Location}" />
         </DataTemplate>
     </UserControl.Resources>
 
@@ -106,8 +106,8 @@
             </StackPanel>
 
             <!-- アドレスバー: パンくず ↔ テキスト編集 -->
-            <Border x:Name="AddressBorder" Grid.Column="1" Margin="6,0,4,0" Height="28" Background="White"
-                    BorderBrush="{StaticResource ChromeBorderBrush}" BorderThickness="1" CornerRadius="3"
+            <Border x:Name="AddressBorder" Grid.Column="1" Margin="6,0,4,0" Height="28" Background="{DynamicResource InputBackgroundBrush}"
+                    BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="1" CornerRadius="3"
                     Cursor="IBeam" MouseLeftButtonDown="OnAddressAreaMouseDown">
                 <Grid>
                     <ScrollViewer x:Name="CrumbScroller" Background="Transparent" Focusable="False"
@@ -124,7 +124,7 @@
                                     <StackPanel Orientation="Horizontal" Height="24">
                                         <Button Style="{StaticResource CrumbButton}" Content="{Binding Name}" Tag="{Binding Path}" Cursor="Arrow"
                                                 ToolTip="{Binding Path}" Click="OnCrumbClick" MouseRightButtonUp="OnCrumbRightClick" />
-                                        <TextBlock Text="&#xE76C;" FontFamily="{StaticResource GlyphFont}" FontSize="8" Foreground="#8A8A8A"
+                                        <TextBlock Text="&#xE76C;" FontFamily="{StaticResource GlyphFont}" FontSize="8" Foreground="{DynamicResource HintTextBrush}"
                                                    VerticalAlignment="Center" Margin="1,1,1,0" />
                                     </StackPanel>
                                 </DataTemplate>
@@ -133,9 +133,9 @@
                     </ScrollViewer>
                     <!-- タグのタブなど（パンくずの無い一覧）の説明 -->
                     <TextBlock x:Name="CollectionLabel" Visibility="Collapsed" Text="{Binding Description}" Margin="8,0,8,0"
-                               VerticalAlignment="Center" Foreground="#404040" TextTrimming="CharacterEllipsis" />
+                               VerticalAlignment="Center" Foreground="{DynamicResource TextMediumBrush}" TextTrimming="CharacterEllipsis" />
                     <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Padding="4,0"
-                             VerticalContentAlignment="Center" Background="White"
+                             VerticalContentAlignment="Center" Background="{DynamicResource InputBackgroundBrush}"
                              PreviewKeyDown="OnAddressBoxPreviewKeyDown" LostKeyboardFocus="OnAddressBoxLostFocus"
                              TextChanged="OnAddressBoxTextChanged" />
                 </Grid>
@@ -160,19 +160,25 @@
                     <DataTemplate>
                         <ToggleButton Style="{StaticResource TagChip}" IsChecked="{Binding IsActive, Mode=TwoWay}"
                                       ToolTip="{Binding Name}" Click="OnTagChipClick" MouseRightButtonUp="OnTagChipRightClick">
-                            <Ellipse Width="10" Height="10" Fill="{Binding Brush}" Stroke="{Binding Stroke}" StrokeThickness="1" />
+                            <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{Binding Brush}" StrokeThickness="1" />
                         </ToggleButton>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsNoColor}" Value="True">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource TagNoneFillBrush}" />
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TagNoneStrokeBrush}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
             <!-- 絞り込み -->
-            <Border x:Name="FilterBorder" Grid.Column="4" Width="190" Height="28" Margin="6,0,0,0" Background="White"
-                    BorderBrush="{StaticResource ChromeBorderBrush}" BorderThickness="1" CornerRadius="3">
+            <Border x:Name="FilterBorder" Grid.Column="4" Width="190" Height="28" Margin="6,0,0,0" Background="{DynamicResource InputBackgroundBrush}"
+                    BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="1" CornerRadius="3">
                 <Grid>
-                    <TextBlock Text="&#xE71C;" FontFamily="{StaticResource GlyphFont}" FontSize="11" Foreground="#8A8A8A"
+                    <TextBlock Text="&#xE71C;" FontFamily="{StaticResource GlyphFont}" FontSize="11" Foreground="{DynamicResource HintTextBrush}"
                                VerticalAlignment="Center" Margin="8,0,0,0" IsHitTestVisible="False" />
-                    <TextBlock x:Name="FilterPlaceholder" Text="絞り込み (Ctrl+F)" Foreground="#8A8A8A"
+                    <TextBlock x:Name="FilterPlaceholder" Text="絞り込み (Ctrl+F)" Foreground="{DynamicResource HintTextBrush}"
                                VerticalAlignment="Center" Margin="27,0,0,0" IsHitTestVisible="False" />
                     <TextBox x:Name="FilterBox" Background="Transparent" BorderThickness="0" Padding="24,0,4,0"
                              VerticalContentAlignment="Center"
@@ -194,9 +200,9 @@
                       ItemsSource="{Binding Items}"
                       SelectionMode="Extended"
                       BorderThickness="0,1,0,0"
-                      BorderBrush="{StaticResource ChromeBorderBrush}"
-                      Background="White"
-             Foreground="#1F1F1F"
+                      BorderBrush="{DynamicResource ChromeBorderBrush}"
+                      Background="{DynamicResource ContentBackgroundBrush}"
+                      Foreground="{DynamicResource TextBrush}"
                       AllowDrop="True"
                       IsTextSearchEnabled="False"
                       ItemContainerStyle="{StaticResource FileRowStyle}"
@@ -220,9 +226,9 @@
             <!-- 一覧の場所に出すメッセージ（エラー・空・読み込み中） -->
             <StackPanel x:Name="MessagePanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="24,64,24,0"
                         Visibility="Collapsed" IsHitTestVisible="False">
-                <TextBlock x:Name="MessageGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="28" Foreground="#9A9A9A"
+                <TextBlock x:Name="MessageGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="28" Foreground="{DynamicResource HintTextBrush}"
                            HorizontalAlignment="Center" Margin="0,0,0,10" />
-                <TextBlock x:Name="MessageText" Foreground="#5A5A5A" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
+                <TextBlock x:Name="MessageText" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
             </StackPanel>
 
             <!-- トースト（レイアウト外に重ねる） -->
@@ -231,14 +237,14 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="ToastGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="13" Foreground="#7FD18B"
                                VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE73E;" />
-                    <TextBlock x:Name="ToastText" Foreground="White" FontSize="12.5" VerticalAlignment="Center"
+                    <TextBlock x:Name="ToastText" Foreground="{DynamicResource ToastTextBrush}" FontSize="12.5" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" MaxWidth="590" />
                 </StackPanel>
             </Border>
         </Grid>
 
         <!-- ステータスバー（高さ固定） -->
-        <Border Grid.Row="2" Background="{StaticResource StatusBackgroundBrush}" BorderBrush="{StaticResource ChromeBorderBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{DynamicResource StatusBackgroundBrush}" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="10,0,8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -246,17 +252,17 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="104" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding ItemCountText}" VerticalAlignment="Center" Foreground="#404040" />
+                <TextBlock Text="{Binding ItemCountText}" VerticalAlignment="Center" Foreground="{DynamicResource TextMediumBrush}" />
                 <TextBlock Grid.Column="1" Text="{Binding SelectionText}" VerticalAlignment="Center" Margin="18,0,0,0"
-                           Foreground="#404040" TextTrimming="CharacterEllipsis" />
+                           Foreground="{DynamicResource TextMediumBrush}" TextTrimming="CharacterEllipsis" />
                 <!-- タグのタブで実体が見つからない項目があるときだけ出す（高さ固定の行内） -->
                 <Button x:Name="PruneButton" Grid.Column="2" Visibility="Collapsed" Margin="8,0,8,0" Style="{StaticResource StatusLinkButton}"
                         Content="見つからない項目を整理" Click="OnPruneClick"
                         ToolTip="実体が見つからず、移動先も見つからないタグの付与を削除します" />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                             ToolTip="フォルダーの変更を自動で反映する方式">
-                    <Ellipse x:Name="WatchDot" Width="7" Height="7" Margin="0,1,6,0" Fill="#B0B0B0" />
-                    <TextBlock x:Name="WatchText" Text="{Binding WatchStatusText}" Foreground="#505050" />
+                    <Ellipse x:Name="WatchDot" Width="7" Height="7" Margin="0,1,6,0" Fill="Transparent" />
+                    <TextBlock x:Name="WatchText" Text="{Binding WatchStatusText}" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
             </Grid>
         </Border>

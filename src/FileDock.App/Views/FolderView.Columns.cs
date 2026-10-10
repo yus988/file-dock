@@ -64,7 +64,7 @@ public partial class FolderView
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(path));
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
-        text.SetValue(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0x5A, 0x5A, 0x5A)));
+        text.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryTextBrush");
         var template = new DataTemplate { VisualTree = text };
         template.Seal();
         return template;

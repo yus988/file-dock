@@ -58,6 +58,9 @@ public sealed class AppSettings
 
     /// <summary>詳細表示の列（並び順 = リストの順）。null なら既定（DESIGN 4.3）。</summary>
     public List<ListColumnSetting>? ListColumns { get; set; }
+
+    /// <summary>テーマ（DESIGN 4.12）。System はシステムのアプリのモード（AppsUseLightTheme）に合わせる。</summary>
+    public AppTheme Theme { get; set; } = AppTheme.System;
 }
 
 /// <summary>
@@ -72,3 +75,6 @@ public sealed record ListColumnSetting(string Key, bool Visible, double Width);
 
 /// <summary>一覧の表示モード（DESIGN 4.3.1）。</summary>
 public enum ViewMode { Details, Tiles, MediumIcons, LargeIcons, ExtraLargeIcons }
+
+/// <summary>テーマ（DESIGN 4.12）。</summary>
+public enum AppTheme { System, Light, Dark }

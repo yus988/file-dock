@@ -155,7 +155,7 @@ public partial class FolderView : UserControl, IDisposable
     public void BeginAddressEdit(string? text = null)
     {
         AddressBox.Text = text ?? ViewModel.CurrentPath ?? string.Empty;
-        AddressBorder.BorderBrush = (Brush)FindResource("AccentBrush");
+        AddressBorder.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         CrumbScroller.Visibility = Visibility.Hidden;
         AddressBox.Visibility = Visibility.Visible;
         Dispatcher.InvokeAsync(() =>
@@ -217,7 +217,7 @@ public partial class FolderView : UserControl, IDisposable
     {
         _typeAhead = string.Empty;
         EndAddressEdit();
-        AddressBorder.BorderBrush = (Brush)FindResource("ChromeBorderBrush");
+        AddressBorder.SetResourceReference(Border.BorderBrushProperty, "ChromeBorderBrush");
 
         // 別の場所へ移ったら絞り込み（文字列・タグ）を外す。同じ場所の読み直し（F5 など）では保つ
         var location = (object?)ViewModel.CurrentPath ?? ViewModel.Source;
@@ -261,15 +261,16 @@ public partial class FolderView : UserControl, IDisposable
             panel.Children.Add(new TextBlock { Text = info.Text, VerticalAlignment = VerticalAlignment.Center });
             if (ViewModel.SortColumn == info.Column)
             {
-                panel.Children.Add(new TextBlock
+                var arrow = new TextBlock
                 {
                     Text = ViewModel.SortDescending ? "" : "",
                     FontFamily = (FontFamily)FindResource("GlyphFont"),
                     FontSize = 9,
-                    Foreground = (Brush)FindResource("SubtleTextBrush"),
                     Margin = new Thickness(6, 1, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
-                });
+                };
+                arrow.SetResourceReference(TextBlock.ForegroundProperty, "SubtleTextBrush");
+                panel.Children.Add(arrow);
             }
             col.Header = panel;
         }
@@ -726,7 +727,7 @@ public partial class FolderView : UserControl, IDisposable
         if (!AddressBox.IsVisible) return;
         AddressBox.Visibility = Visibility.Collapsed;
         CrumbScroller.Visibility = Visibility.Visible;
-        AddressBorder.BorderBrush = (Brush)FindResource("ChromeBorderBrush");
+        AddressBorder.SetResourceReference(Border.BorderBrushProperty, "ChromeBorderBrush");
         Dispatcher.InvokeAsync(() => CrumbScroller.ScrollToRightEnd(), DispatcherPriority.Loaded);
     }
 
@@ -753,7 +754,7 @@ public partial class FolderView : UserControl, IDisposable
 
     private void OnAddressBoxTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (AddressBox.IsVisible) AddressBorder.BorderBrush = (Brush)FindResource("AccentBrush");
+        if (AddressBox.IsVisible) AddressBorder.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
     }
 
     private void CommitAddress()

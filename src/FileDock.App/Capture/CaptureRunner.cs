@@ -30,6 +30,7 @@ public static partial class CaptureRunner
             var services = AppServices.Create(app.Dispatcher, o.DataDirectory, isCaptureMode: true);
             App.SetServices(services);
             App.ApplyRenderMode(services);
+            services.Theme.Attach(app, o.Theme);
             ApplyCaptureTags(services, o);
 
             var window = new MainWindow(services)

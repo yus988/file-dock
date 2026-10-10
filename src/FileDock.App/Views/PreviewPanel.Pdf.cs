@@ -16,8 +16,6 @@ public partial class PreviewPanel
     private const double PdfPageGap = 10;
     private const int PdfKeepDistance = 3;
 
-    private static readonly Brush PdfPageBorder = CreateFrozen(Color.FromRgb(0xD0, 0xD0, 0xD0));
-
     private DispatcherTimer _pdfTimer = null!;
     private PdfPreviewDocument? _pdf;
     private int _pdfGeneration;
@@ -94,26 +92,28 @@ public partial class PreviewPanel
         {
             var image = new Image { Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            // ページの地は紙の白のまま（テーマで変えない）。枠だけテーマの色
             var frame = new Border
             {
                 Background = Brushes.White,
-                BorderBrush = PdfPageBorder,
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 0, PdfPageGap),
                 Child = image,
             };
+            frame.SetResourceReference(Border.BorderBrushProperty, "PdfPageBorderBrush");
             _pdfSlots.Add(new PdfPageSlot(frame, image, h / w));
             PdfPages.Children.Add(frame);
         }
         if (doc.PageCount > doc.PageSizes.Count)
         {
-            PdfPages.Children.Add(new TextBlock
+            var note = new TextBlock
             {
                 Text = $"先頭の {doc.PageSizes.Count} ページを表示（全 {doc.PageCount:N0} ページ）",
-                Foreground = (Brush)FindResource("SubtleTextBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 8),
-            });
+            };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "SubtleTextBrush");
+            PdfPages.Children.Add(note);
         }
         PdfScroll.ScrollToTop();
         PdfScroll.Visibility = Visibility.Visible;

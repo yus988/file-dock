@@ -16,8 +16,10 @@ public sealed class TagChipItem(TagInfo tag, bool isActive) : ObservableBase
     public long Id => Tag.Id;
     public TagInfo Tag { get; } = tag;
     public string Name => Tag.Name;
-    public Brush Brush => Tag.Color == TagColor.None ? Brushes.White : Tag.Brush;
-    public Brush? Stroke => Tag.Color == TagColor.None ? Brushes.Gray : null;
+    public Brush Brush => Tag.Brush;
+
+    /// <summary>色なしのタグ（白抜きの丸。塗りと枠はテーマの色をテンプレートで当てる）。</summary>
+    public bool IsNoColor => Tag.Color == TagColor.None;
 
     public bool IsActive
     {

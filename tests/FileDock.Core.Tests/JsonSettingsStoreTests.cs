@@ -76,6 +76,16 @@ public class JsonSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Theme_DefaultsToSystem_AndRoundTripsAsName()
+    {
+        var store = new JsonSettingsStore(_temp.Combine("data"));
+        Assert.Equal(AppTheme.System, store.Load().Theme);
+        store.Save(new AppSettings { Theme = AppTheme.Dark });
+        Assert.Contains("\"Theme\": \"Dark\"", File.ReadAllText(Path.Combine(store.DataDirectory, "settings.json")));
+        Assert.Equal(AppTheme.Dark, store.Load().Theme);
+    }
+
+    [Fact]
     public void CorruptFileIsBackedUp()
     {
         var dir = _temp.Dir("data");

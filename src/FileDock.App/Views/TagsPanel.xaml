@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FontFamily="{StaticResource UiFont}"
              FontSize="12"
-             Background="White"
-             Foreground="#1F1F1F"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
              UseLayoutRounding="True">
     <Grid>
         <Grid.RowDefinitions>
@@ -12,7 +12,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid Margin="9,0,4,0">
-            <TextBlock Text="タグを選ぶと、そのタグの付いた項目を一覧します" Foreground="#7A7A7A" VerticalAlignment="Center"
+            <TextBlock Text="タグを選ぶと、そのタグの付いた項目を一覧します" Foreground="{DynamicResource DetailTextBrush}" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Margin="0,0,30,0" />
             <Button Style="{StaticResource ToolButton}" HorizontalAlignment="Right" Width="26" Height="26" FontSize="12"
                     Content="&#xE710;" ToolTip="新しいタグ" Click="OnAddClick" />
@@ -30,20 +30,24 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Ellipse Width="10" Height="10" Fill="{Binding Brush}" Stroke="{Binding Stroke}" StrokeThickness="1"
+                                <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{Binding Brush}" StrokeThickness="1"
                                          HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" Text="{Binding CountText}" VerticalAlignment="Center" Foreground="#7A7A7A"
+                                <TextBlock Grid.Column="2" Text="{Binding CountText}" VerticalAlignment="Center" Foreground="{DynamicResource DetailTextBrush}"
                                            Margin="8,0,0,0" />
                             </Grid>
                         </Border>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsNoColor}" Value="True">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource TagNoneFillBrush}" />
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TagNoneStrokeBrush}" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{StaticResource SelectedBrush}" />
-                                <Setter TargetName="Row" Property="BorderBrush" Value="#0A84FF" />
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource DockAccentBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{StaticResource InactiveSelectedBrush}" />
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource InactiveSelectedBrush}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>

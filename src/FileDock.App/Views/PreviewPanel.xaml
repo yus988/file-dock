@@ -4,8 +4,8 @@
              xmlns:local="clr-namespace:FileDock.App.Views"
              FontFamily="{StaticResource UiFont}"
              FontSize="12"
-             Background="White"
-             Foreground="#1F1F1F"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
              Focusable="True"
              FocusVisualStyle="{x:Null}"
              UseLayoutRounding="True">
@@ -17,7 +17,7 @@
         </Grid.RowDefinitions>
 
         <!-- PDF: ページを縦に並べる（見えているページとその前後だけ描画）。余白なしで端まで使う -->
-        <ScrollViewer x:Name="PdfScroll" Visibility="Collapsed" Background="#EDEDED"
+        <ScrollViewer x:Name="PdfScroll" Visibility="Collapsed" Background="{DynamicResource PdfBackgroundBrush}"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel x:Name="PdfPages" Margin="10,10,10,4" />
         </ScrollViewer>
@@ -35,25 +35,25 @@
             <!-- フォルダ: 合計サイズ・ファイル数・フォルダー数（3 行の高さは常に確保して、数え終わりで動かさない） -->
             <StackPanel x:Name="FolderPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <TextBlock x:Name="FolderSizeText" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock x:Name="FolderCountsText" Margin="0,6,0,0" FontSize="13" Foreground="#505050" HorizontalAlignment="Center"
+                <TextBlock x:Name="FolderCountsText" Margin="0,6,0,0" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock x:Name="FolderNoteText" Margin="0,4,0,0" FontSize="12" Foreground="#8A8A8A" HorizontalAlignment="Center"
+                <TextBlock x:Name="FolderNoteText" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource HintTextBrush}" HorizontalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" Text=" " />
             </StackPanel>
             <Border x:Name="MessageBorder" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Stretch"
-                    Background="#F7F7F7" BorderBrush="#E3E3E3" BorderThickness="1" CornerRadius="4" Padding="10,7,10,7">
+                    Background="{DynamicResource PreviewMessageBackgroundBrush}" BorderBrush="{DynamicResource PreviewMessageBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7,10,7">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock FontFamily="{StaticResource GlyphFont}" FontSize="14" Foreground="#8A8A8A"
+                    <TextBlock FontFamily="{StaticResource GlyphFont}" FontSize="14" Foreground="{DynamicResource HintTextBrush}"
                                VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE946;" />
-                    <TextBlock x:Name="MessageText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#505050" />
+                    <TextBlock x:Name="MessageText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
             </Border>
             <TextBlock x:Name="PlaceholderText" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
-                       Foreground="#ABABAB" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource DisabledTextBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" />
         </Grid>
 
         <!-- 動画・音声の操作部 -->
-        <Border x:Name="MediaBar" Grid.Row="1" Visibility="Collapsed" BorderBrush="#E6E6E6" BorderThickness="0,1,0,0" Padding="8,4,8,6">
+        <Border x:Name="MediaBar" Grid.Row="1" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="8,4,8,6">
             <StackPanel>
                 <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" IsMoveToPointEnabled="True" Focusable="False"
                         ToolTip="再生位置（ドラッグでコマ送りのように表示）" Margin="0,2,0,0" />
@@ -67,7 +67,7 @@
                     <Button x:Name="PlayButton" Style="{StaticResource ToolButton}" Content="&#xE768;" ToolTip="再生 / 一時停止（Space）"
                             Click="OnPlayClick" />
                     <!-- 経過 / 長さ は桁が増えても周りを動かさない固定幅 -->
-                    <TextBlock x:Name="TimeText" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#505050"
+                    <TextBlock x:Name="TimeText" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource SecondaryTextBrush}"
                                MinWidth="110" Text="0:00 / 0:00" />
                     <Button x:Name="MuteButton" Grid.Column="2" Style="{StaticResource ToolButton}" Content="&#xE767;" ToolTip="ミュート"
                             Click="OnMuteClick" />

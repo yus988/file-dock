@@ -64,11 +64,11 @@ internal sealed class DockTabHeader : Border
             TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(0, 4, 0, 0),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x56)),
             ToolTip = "ロック中のタブ",
             Visibility = Visibility.Hidden,
         };
         _lock.SetResourceReference(TextBlock.FontFamilyProperty, "GlyphFont");
+        _lock.SetResourceReference(TextBlock.ForegroundProperty, "DockGlyphBrush");
         Grid.SetColumn(_lock, 2);
         grid.Children.Add(_lock);
 
@@ -169,7 +169,8 @@ internal sealed class DockGroupControl : Grid
         Children.Add(_strip);
 
         _content = new Grid { ClipToBounds = true };
-        var contentBorder = new Border { BorderThickness = new Thickness(1, 0, 1, 1), Child = _content, Background = Brushes.White };
+        var contentBorder = new Border { BorderThickness = new Thickness(1, 0, 1, 1), Child = _content };
+        contentBorder.SetResourceReference(Border.BackgroundProperty, "ContentBackgroundBrush");
         contentBorder.SetResourceReference(Border.BorderBrushProperty, "DockBorderBrush");
         SetRow(contentBorder, 1);
         Children.Add(contentBorder);

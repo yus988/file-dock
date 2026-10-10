@@ -414,15 +414,6 @@ public partial class FolderView
 
     // ---- 絞り込みボックスの段階（DESIGN 4.3） ----
 
-    private static readonly Brush ToolGlyphBrush = CreateFrozen(Color.FromRgb(0x30, 0x30, 0x30));
-
-    private static SolidColorBrush CreateFrozen(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
-    }
-
     private const string FilterPlaceholderLong = "絞り込み (Ctrl+F)";
     private const string FilterPlaceholderShort = "絞り込み";
 
@@ -493,10 +484,18 @@ public partial class FolderView
     private void UpdateFilterIndicator()
     {
         var active = ViewModel.FilterText.Length > 0 || FilterBox.Text.Length > 0 || ViewModel.TagFilter.Count > 0;
-        var accent = (Brush)FindResource("AccentBrush");
-        FilterButton.Foreground = active ? accent : ToolGlyphBrush;
-        FilterButton.Background = active ? (Brush)FindResource("SelectedBrush") : Brushes.Transparent;
+        // 色はテーマのリソース参照で付ける（テーマの切替に追従させるため、ブラシの実体を代入しない）
+        if (active)
+        {
+            FilterButton.SetResourceReference(ForegroundProperty, "AccentBrush");
+            FilterButton.SetResourceReference(BackgroundProperty, "SelectedBrush");
+        }
+        else
+        {
+            FilterButton.ClearValue(ForegroundProperty);
+            FilterButton.Background = Brushes.Transparent;
+        }
         FilterButton.ToolTip = active ? $"絞り込み中: {ViewModel.FilterText} (Ctrl+F)" : "絞り込み (Ctrl+F)";
-        FilterBorder.BorderBrush = active || FilterBox.IsKeyboardFocusWithin ? accent : (Brush)FindResource("ChromeBorderBrush");
+        FilterBorder.SetResourceReference(Border.BorderBrushProperty, active || FilterBox.IsKeyboardFocusWithin ? "AccentBrush" : "ChromeBorderBrush");
     }
 }

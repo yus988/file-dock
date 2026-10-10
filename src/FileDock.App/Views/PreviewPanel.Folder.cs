@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FileDock.Core.FileSystem;
@@ -15,8 +16,6 @@ namespace FileDock.App.Views;
 public partial class PreviewPanel
 {
     private static readonly FolderSizeCache FolderSizes = new();
-    private static readonly Brush CountingBrush = CreateFrozen(Color.FromRgb(0x8A, 0x8A, 0x8A));
-    private static readonly Brush DoneBrush = CreateFrozen(Color.FromRgb(0x1F, 0x1F, 0x1F));
 
     private string? _folderCountingPath;
 
@@ -123,7 +122,7 @@ public partial class PreviewPanel
     private void ShowFolderProgress(FolderSizeResult p)
     {
         FolderSizeText.Text = SizeFormatter.FormatShort(p.Bytes);
-        FolderSizeText.Foreground = CountingBrush;
+        FolderSizeText.SetResourceReference(TextBlock.ForegroundProperty, "HintTextBrush");
         FolderCountsText.Text = "計算中… " + FolderSizeCalculator.FormatProgress(p);
         FolderNoteText.Text = " ";
     }
@@ -138,7 +137,7 @@ public partial class PreviewPanel
             return;
         }
         FolderSizeText.Text = SizeFormatter.FormatShort(r.Bytes);
-        FolderSizeText.Foreground = DoneBrush;
+        FolderSizeText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         FolderCountsText.Text = FolderSizeCalculator.FormatCounts(r);
         var exact = r.Bytes.ToString("N0", CultureInfo.InvariantCulture) + " バイト";
         FolderNoteText.Text = r.Inaccessible > 0

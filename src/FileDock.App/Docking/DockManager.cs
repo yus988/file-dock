@@ -338,6 +338,7 @@ internal sealed class FloatingDockWindow : Window
         FontSize = 12;
         UseLayoutRounding = true;
         SetResourceReference(BackgroundProperty, "DockBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextBrush");
 
         _titleBar = new WindowTitleBar();
         var panel = new DockPanel();

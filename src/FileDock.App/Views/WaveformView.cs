@@ -11,10 +11,18 @@ namespace FileDock.App.Views;
 /// </summary>
 public sealed class WaveformView : FrameworkElement
 {
-    private static readonly Brush PlayedBrush = Frozen(Color.FromRgb(0x2F, 0x7F, 0xD8));
-    private static readonly Brush RestBrush = Frozen(Color.FromRgb(0xB4, 0xBC, 0xC6));
-    private static readonly Pen PlayheadPen = FrozenPen(Color.FromRgb(0x1F, 0x1F, 0x1F), 1.5);
-    private static readonly Pen BaselinePen = FrozenPen(Color.FromRgb(0xE2, 0xE5, 0xE9), 1);
+    // 色はテーマのリソースを参照する（DESIGN 4.12。テーマの切替で描き直す）
+    public static readonly DependencyProperty PlayedBrushProperty = DependencyProperty.Register(
+        nameof(PlayedBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty RestBrushProperty = DependencyProperty.Register(
+        nameof(RestBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty PlayheadBrushProperty = DependencyProperty.Register(
+        nameof(PlayheadBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty BaselineBrushProperty = DependencyProperty.Register(
+        nameof(BaselineBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     private float[] _peaks = [];
     private double _position = -1;
@@ -32,6 +40,34 @@ public sealed class WaveformView : FrameworkElement
     {
         Focusable = false;
         SnapsToDevicePixels = true;
+        SetResourceReference(PlayedBrushProperty, "WaveformPlayedBrush");
+        SetResourceReference(RestBrushProperty, "WaveformRestBrush");
+        SetResourceReference(PlayheadBrushProperty, "WaveformPlayheadBrush");
+        SetResourceReference(BaselineBrushProperty, "WaveformBaselineBrush");
+    }
+
+    public Brush? PlayedBrush
+    {
+        get => (Brush?)GetValue(PlayedBrushProperty);
+        set => SetValue(PlayedBrushProperty, value);
+    }
+
+    public Brush? RestBrush
+    {
+        get => (Brush?)GetValue(RestBrushProperty);
+        set => SetValue(RestBrushProperty, value);
+    }
+
+    public Brush? PlayheadBrush
+    {
+        get => (Brush?)GetValue(PlayheadBrushProperty);
+        set => SetValue(PlayheadBrushProperty, value);
+    }
+
+    public Brush? BaselineBrush
+    {
+        get => (Brush?)GetValue(BaselineBrushProperty);
+        set => SetValue(BaselineBrushProperty, value);
     }
 
     /// <summary>0〜1 のピーク列（空なら基線だけ）。</summary>
@@ -78,7 +114,7 @@ public sealed class WaveformView : FrameworkElement
         // 透明でもクリックを受けるよう背景を塗る
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var mid = Math.Round(h / 2) + 0.5;
-        dc.DrawLine(BaselinePen, new Point(0, mid), new Point(w, mid));
+        dc.DrawLine(new Pen(BaselineBrush, 1), new Point(0, mid), new Point(w, mid));
         if (_peaks.Length > 0)
         {
             var size = new Size(w, h);
@@ -105,7 +141,7 @@ public sealed class WaveformView : FrameworkElement
         if (_position >= 0)
         {
             var x = Math.Round(_position * w) + 0.25;
-            dc.DrawLine(PlayheadPen, new Point(x, 0), new Point(x, h));
+            dc.DrawLine(new Pen(PlayheadBrush, 1.5), new Point(x, 0), new Point(x, h));
         }
     }
 
@@ -182,18 +218,4 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private double Fraction(MouseEventArgs e) => Math.Clamp(e.GetPosition(this).X / ActualWidth, 0, 1);
-
-    private static Brush Frozen(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
-    }
-
-    private static Pen FrozenPen(Color c, double thickness)
-    {
-        var p = new Pen(Frozen(c), thickness);
-        p.Freeze();
-        return p;
-    }
 }

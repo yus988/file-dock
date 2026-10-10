@@ -33,7 +33,8 @@ public sealed partial class SettingsWindow : Window
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI, Yu Gothic UI");
         FontSize = 13;
-        Background = Brushes.White;
+        SetResourceReference(BackgroundProperty, "ContentBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextBrush");
         Content = Build();
     }
 
@@ -81,6 +82,7 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Row("復元しないときに開くフォルダー（空ならユーザーフォルダー）", startup));
 
         root.Children.Add(Section("表示"));
+        root.Children.Add(Row("テーマ", ThemeChoice()));
         root.Children.Add(Check("隠しファイルを表示する（Ctrl+H）", S.ShowHiddenFiles, v => Update(s => s.ShowHiddenFiles = v)));
         root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
         root.Children.Add(Check("一覧の空き部分のダブルクリックで上の階層へ", S.DoubleClickBackgroundGoesUp, v => Update(s => s.DoubleClickBackgroundGoesUp = v)));
@@ -90,13 +92,14 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Row("一覧のフォントサイズ",
             Number((int)Math.Round(S.ListFontSize), 9, 24, v => Update(s => s.ListFontSize = v))));
         root.Children.Add(Check("GPU で描画する（表示が乱れる場合はオフ）", S.UseHardwareRendering, v => Update(s => s.UseHardwareRendering = v)));
-        root.Children.Add(new TextBlock
+        root.Children.Add(Subtle(new TextBlock
         {
             Text = "描画方式の変更は FileDock の再起動後に反映されます。",
-            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
             Margin = new Thickness(22, 0, 0, 4),
             TextWrapping = TextWrapping.Wrap,
-        });
+        }));
+
+        root.Children.Add(BuildDefaultAppSection());
 
         root.Children.Add(Section("プレビュー"));
         root.Children.Add(Check("プレビューで動画・音声を自動再生する", S.PreviewAutoPlay, v => Update(s => s.PreviewAutoPlay = v)));
@@ -131,23 +134,23 @@ public sealed partial class SettingsWindow : Window
         open.Click += (_, _) => _services.Launcher.RevealInExplorer(dbPath);
         DockPanel.SetDock(open, Dock.Right);
         dbRow.Children.Add(open);
-        dbRow.Children.Add(new TextBox
+        var dbText = new TextBox
         {
             Text = dbPath,
             IsReadOnly = true,
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x40, 0x40, 0x40)),
-        });
+        };
+        dbText.SetResourceReference(ForegroundProperty, "TextMediumBrush");
+        dbRow.Children.Add(dbText);
         root.Children.Add(Row("タグ DB の場所（変更は settings.json の TagDatabasePath。再起動後に有効）", dbRow));
-        root.Children.Add(new TextBlock
+        root.Children.Add(Subtle(new TextBlock
         {
             Text = $"設定ファイル: {Path.Combine(_services.SettingsStore.DataDirectory, "settings.json")}",
-            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
             Margin = new Thickness(0, 4, 0, 0),
             TextWrapping = TextWrapping.Wrap,
-        });
+        }));
 
         var close = new Button { Content = "閉じる", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 16) };
         close.Click += (_, _) => Close();
@@ -179,6 +182,32 @@ public sealed partial class SettingsWindow : Window
             if (combo.SelectedItem is ComboBoxItem { Tag: ViewMode m }) Update(s => s.DefaultViewMode = m);
         };
         return combo;
+    }
+
+    /// <summary>テーマ（DESIGN 4.12）。変更はその場で全ウィンドウへ反映される。</summary>
+    private ComboBox ThemeChoice()
+    {
+        var combo = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        var themes = new (AppTheme Theme, string Label)[]
+        {
+            (AppTheme.System, "システムに合わせる"),
+            (AppTheme.Light, "ライト"),
+            (AppTheme.Dark, "ダーク"),
+        };
+        foreach (var (theme, label) in themes)
+            combo.Items.Add(new ComboBoxItem { Content = label, Tag = theme, IsSelected = theme == S.Theme });
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: AppTheme t }) Update(s => s.Theme = t);
+        };
+        return combo;
+    }
+
+    /// <summary>補足の文字色（テーマのリソース参照）にする。</summary>
+    private static T Subtle<T>(T text) where T : TextBlock
+    {
+        text.SetResourceReference(TextBlock.ForegroundProperty, "SubtleTextBrush");
+        return text;
     }
 
     private static TextBlock Section(string text) => new()
@@ -229,13 +258,12 @@ public sealed partial class SettingsWindow : Window
         };
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
         panel.Children.Add(box);
-        panel.Children.Add(new TextBlock
+        panel.Children.Add(Subtle(new TextBlock
         {
             Text = $"（{min}〜{max}）",
-            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
-        });
+        }));
         return panel;
     }
 }

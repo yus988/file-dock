@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using FileDock.App.Docking;
+using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.App.Views;
 
@@ -38,7 +39,7 @@ public sealed partial class TabManager : IPanelItemDragHost
         {
             if (_services.Tags.Find(tagId) is not { } tag) return null;
             var existing = FindTagView(tagId) is { } v ? GetItem(v) : null;
-            return new DockExternalPayload(tag.Name, p.Icon ?? TagIcon(tag.Color), DockItemKind.Tag, existing,
+            return new DockExternalPayload(tag.Name, p.Icon ?? TagIcon(tag.Color, ThemeManager.FindBrush(null, TagRingBrushKey)), DockItemKind.Tag, existing,
                 (target, layout, screen) => DropPanelItem(p, target, layout, screen));
         }
         if (string.IsNullOrEmpty(p.FolderPath)) return null;

@@ -14,8 +14,6 @@ public sealed partial class SettingsWindow
     private const string HiddenLabel = "非表示";
     private const string DefaultItemLabel = "上に表示（既定）";
 
-    private static readonly Brush SubtleBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B));
-
     private List<ContextMenuRule> _menuRules = [];
     private ListBox? _ruleList;
     private ListBox? _recentList;
@@ -212,7 +210,7 @@ public sealed partial class SettingsWindow
             _recentList.Items.Add(new ListBoxItem
             {
                 IsEnabled = false,
-                Content = new TextBlock { Text = "まだありません。右クリックメニューを開くと、ここに出ます。", Foreground = SubtleBrush, TextWrapping = TextWrapping.Wrap },
+                Content = Subtle(new TextBlock { Text = "まだありません。右クリックメニューを開くと、ここに出ます。", TextWrapping = TextWrapping.Wrap }),
             });
             return;
         }
@@ -247,10 +245,14 @@ public sealed partial class SettingsWindow
         var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         name.Inlines.Add(new System.Windows.Documents.Run(left));
         if (!string.IsNullOrEmpty(verb))
-            name.Inlines.Add(new System.Windows.Documents.Run("  " + verb) { Foreground = SubtleBrush });
+        {
+            var run = new System.Windows.Documents.Run("  " + verb);
+            run.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SubtleTextBrush");
+            name.Inlines.Add(run);
+        }
         name.ToolTip = string.IsNullOrEmpty(verb) ? left : $"{left}\n動詞: {verb}";
         grid.Children.Add(name);
-        var target = new TextBlock { Text = right, Foreground = SubtleBrush, Margin = new Thickness(8, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var target = Subtle(new TextBlock { Text = right, Margin = new Thickness(8, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
         Grid.SetColumn(target, 1);
         grid.Children.Add(target);
         return grid;
@@ -263,13 +265,12 @@ public sealed partial class SettingsWindow
         return b;
     }
 
-    private static TextBlock Note(string text) => new()
+    private static TextBlock Note(string text) => Subtle(new TextBlock
     {
         Text = text,
-        Foreground = SubtleBrush,
         Margin = new Thickness(0, 2, 0, 4),
         TextWrapping = TextWrapping.Wrap,
-    };
+    });
 
     private static void AddCell(Grid grid, UIElement element, int row, int column)
     {

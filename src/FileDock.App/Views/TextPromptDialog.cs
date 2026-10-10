@@ -20,6 +20,8 @@ public sealed class TextPromptDialog : Window
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI, Yu Gothic UI");
         FontSize = 13;
+        SetResourceReference(BackgroundProperty, "ContentBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextBrush");
 
         var root = new StackPanel { Margin = new Thickness(16) };
         root.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });

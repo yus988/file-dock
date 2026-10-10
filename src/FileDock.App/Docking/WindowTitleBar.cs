@@ -106,10 +106,10 @@ public sealed class WindowTitleBar : Grid
             Margin = new Thickness(12, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x56)),
             FontSize = 12,
             IsHitTestVisible = false,
         };
+        _title.SetResourceReference(TextBlock.ForegroundProperty, "DockGlyphBrush");
         // パスの左にコピーボタン（タブ内のアドレスバーが狭いときも、横に長いタイトルバーからフルパスをコピーできるように）
         _copyPath = new Button
         {
@@ -123,12 +123,12 @@ public sealed class WindowTitleBar : Grid
             VerticalAlignment = VerticalAlignment.Center,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x56)),
             ToolTip = "パスをコピー",
             Focusable = false,
             Cursor = System.Windows.Input.Cursors.Hand,
             Visibility = Visibility.Collapsed,
         };
+        _copyPath.SetResourceReference(Control.ForegroundProperty, "DockGlyphBrush");
         WindowChrome.SetIsHitTestVisibleInChrome(_copyPath, true);
         _copyPath.Click += (_, _) => CopyPathRequested?.Invoke(this, EventArgs.Empty);
         var titleArea = new DockPanel { LastChildFill = true };

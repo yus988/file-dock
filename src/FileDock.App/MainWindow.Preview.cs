@@ -16,10 +16,10 @@ public partial class MainWindow
     internal PreviewPanel PreviewPanel => _previewPanel;
 
     /// <summary>コンストラクタから、既定レイアウトを組む前に呼ぶ。</summary>
-    private void InitializePreview()
+    private void InitializePreview(System.Windows.Media.Brush iconBrush)
     {
         _previewPanel = new PreviewPanel(_services, _tabs);
-        _previewItem = DefaultLayout.CreatePreviewItem(_previewPanel);
+        _previewItem = DefaultLayout.CreatePreviewItem(_previewPanel, iconBrush);
 
         ViewMenu.SubmenuOpened += (_, _) => PreviewMenuItem.IsChecked = IsPanelVisible(DefaultLayout.PreviewId);
         PreviewKeyDown += OnPreviewToggleKey;
