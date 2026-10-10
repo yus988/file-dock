@@ -18,6 +18,9 @@ public sealed class SqliteTagStore : ITagStore
     private readonly object _gate = new();
     private readonly SqliteConnection _connection;
     private bool _disposed;
+    private Timer? _monitorTimer;
+    private long _dataVersion;
+    private int _polling;
 
     /// <param name="databasePath">DB ファイル。フォルダが無ければ作る。初回作成時だけ 7 色の既定タグを入れる。</param>
     public SqliteTagStore(string databasePath)
@@ -48,6 +51,65 @@ public sealed class SqliteTagStore : ITagStore
     public event EventHandler<TagsChangedEventArgs>? TagsChanged;
 
     public string DatabasePath { get; }
+
+    /// <summary>
+    /// 他の接続・プロセス（filedock-tag.exe 等）による書き込みの監視を始める。interval ごとに PRAGMA data_version を確認し、
+    /// 変わっていたら TagsChanged（ReloadAll = true）をタイマーのスレッドで発火する。
+    /// data_version は自分の接続のコミットでは変わらないので、このストア自身の書き込みでは発火しない。
+    /// 2 回目以降の呼び出しは間隔を変えるだけ。Dispose で止まる。
+    /// </summary>
+    public void StartExternalChangeMonitoring(TimeSpan interval)
+    {
+        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            if (_monitorTimer is not null)
+            {
+                _monitorTimer.Change(interval, interval);
+                return;
+            }
+            _dataVersion = ReadDataVersion();
+            _monitorTimer = new Timer(_ => PollExternalChanges(), null, interval, interval);
+        }
+    }
+
+    /// <summary>外部の変更を今すぐ確認する（タイマーと同じ処理）。変更があれば TagsChanged（ReloadAll）を発火して true。監視を始めていなければ何もしない。</summary>
+    public bool CheckExternalChanges() => PollExternalChanges();
+
+    private bool PollExternalChanges()
+    {
+        // タイマーの重複実行（前回の発火処理が長い場合）を避ける
+        if (Interlocked.Exchange(ref _polling, 1) == 1) return false;
+        try
+        {
+            bool changed;
+            lock (_gate)
+            {
+                if (_disposed || _monitorTimer is null) return false;
+                long version;
+                try
+                {
+                    version = ReadDataVersion();
+                }
+                catch (SqliteException)
+                {
+                    return false; // 一時的なロック等。次の周期で確かめる
+                }
+                changed = version != _dataVersion;
+                _dataVersion = version;
+            }
+            if (changed) TagsChanged?.Invoke(this, new TagsChangedEventArgs(true, [], reloadAll: true));
+            return changed;
+        }
+        finally
+        {
+            Volatile.Write(ref _polling, 0);
+        }
+    }
+
+    // _gate を保持して呼ぶ
+    private long ReadDataVersion() => Convert.ToInt64(Scalar("PRAGMA data_version"));
 
     private void InitializeSchema()
     {
@@ -411,6 +473,8 @@ public sealed class SqliteTagStore : ITagStore
         {
             if (_disposed) return;
             _disposed = true;
+            _monitorTimer?.Dispose();
+            _monitorTimer = null;
             _connection.Dispose();
         }
     }

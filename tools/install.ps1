@@ -26,8 +26,16 @@ foreach ($p in $running) {
     }
 }
 
+# 前回の publish の残り（消したファイル）を配置先へ持ち込まないよう、毎回空にしてから出力する
+if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
+
 dotnet publish (Join-Path $root 'src\FileDock.App\FileDock.App.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
+
+# エージェント向けのタグ CLI（filedock-tag.exe）も FileDock.exe と同じフォルダに置く（DESIGN 4.13）。
+# 共有する DLL（FileDock.Core・SQLite）は同じ版なので、同じ出力先に重ねてよい
+dotnet publish (Join-Path $root 'src\FileDock.Cli\FileDock.Cli.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
+if ($LASTEXITCODE -ne 0) { throw 'filedock-tag の dotnet publish に失敗しました。' }
 
 # 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）
 robocopy $publishDir $installDir /MIR /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -54,3 +62,4 @@ if ($Desktop) {
 }
 
 Write-Host "インストール先: $installDir"
+Write-Host "タグ CLI: $(Join-Path $installDir 'filedock-tag.exe')"

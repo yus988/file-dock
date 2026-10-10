@@ -2,7 +2,7 @@
 
 タブ型の Windows 用ファイラー。Tablacus Explorer の置き換え用。
 
-- タブを上下左右へ自由に分割・切り離し（Unity / Visual Studio 型のドッキング）。レイアウトは次回起動時に復元
+- タブを上下左右へ自由に分割・切り離し（Unity / Unreal 型のドッキング。タブをドラッグして離した場所に置く）。レイアウトは次回起動時に復元
 - Finder 風のタグ（7 色 + 任意名）。タグパネルから、そのタグの付いたファイルだけを一覧
 - パスのコピーを 1 操作で確実に（アドレスバー横のボタン / 行ホバーのボタン / Ctrl+Shift+C）。クリップボードのパスへ移動（Ctrl+Shift+G）
 - 長いフォルダ名のタブは中央を省略（最大幅は設定で変更）
@@ -24,6 +24,22 @@ pwsh -File tools\install.ps1
 更新するときも同じコマンド（起動中なら閉じてから置き換える）。
 アイコンは `tools/make_icon.py`（Pillow）で生成した `src/FileDock.App/Assets/FileDock.ico`。
 
+## エージェントからタグを付ける
+
+`install.ps1` は、タグ用のコマンドライン `filedock-tag.exe` を `FileDock.exe` と同じフォルダ（`%LOCALAPPDATA%\Programs\FileDock`）に置く。
+Claude Code や Codex にシェルから呼ばせれば、「この案件の資料に◯◯タグを付けて」のような依頼をエージェント側で実行できる。
+起動中の FileDock は約 1 秒で変更を拾い、一覧のタグ・タグパネルの件数・タグのタブを更新する。
+
+```powershell
+$tag = "$env:LOCALAPPDATA\Programs\FileDock\filedock-tag.exe"
+& $tag list                                                        # タグ一覧（ID・名前・色・件数）
+& $tag add 案件A 見積書.pdf 仕様書.docx --create --color blue      # 無ければ作って付ける（相対パス可）
+& $tag find 案件A --under D:\work --json                          # そのタグの付いたパス（機械可読）
+Get-ChildItem *.pdf -Name | & $tag add レッド --stdin              # 大量のパスは標準入力から
+```
+
+`<タグ>` は名前（`レッド` など。大文字小文字は無視）か `#ID`。全コマンド・オプション・終了コード・JSON の形は [src/FileDock.Cli/README.md](src/FileDock.Cli/README.md)。
+
 ## 開発中の起動
 
 ```powershell
@@ -35,12 +51,14 @@ src\FileDock.App\bin\Release\net9.0-windows\FileDock.exe
 
 ## データの場所
 
-`%APPDATA%\FileDock`（settings.json / layout.xml / session.json / tags.db / logs）。
+`%APPDATA%\FileDock`（settings.json / workspace.json / tags.db / logs）。
 
 ## テスト
 
 ```powershell
 dotnet test tests/FileDock.Core.Tests
+dotnet test tests/FileDock.Cli.Tests
+dotnet test tests/FileDock.App.Tests
 dotnet run --project tests/FileDock.Shell.Smoke
 ```
 

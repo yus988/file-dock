@@ -57,6 +57,15 @@ public sealed class TagCatalogChangedEventArgs(bool definitionsChanged, IReadOnl
 
     /// <summary>付与が変わったパス（正規化済みフルパス）。</summary>
     public IReadOnlyList<string> AffectedPaths { get; } = affectedPaths;
+
+    /// <summary>他のプロセスが DB を書き換えた。購読側はタグの付与もすべて読み直す（DefinitionsChanged も true、AffectedPaths は空）。</summary>
+    public bool ReloadAll { get; }
+
+    public TagCatalogChangedEventArgs(bool definitionsChanged, IReadOnlyList<string> affectedPaths, bool reloadAll)
+        : this(definitionsChanged || reloadAll, reloadAll ? [] : affectedPaths)
+    {
+        ReloadAll = reloadAll;
+    }
 }
 
 /// <summary>
@@ -101,21 +110,32 @@ public sealed class TagCatalog : IDisposable
     {
         var defs = e.DefinitionsChanged;
         var paths = e.AffectedPaths;
-        _dispatcher.InvokeAsync(() =>
+        var reloadAll = e.ReloadAll;
+        // ReloadAll は監視タイマーのスレッドから届く。ここで例外を出すとプロセスが落ちるので握って記録する
+        try
         {
-            if (defs)
+            _dispatcher.InvokeAsync(() => Raise(defs, paths, reloadAll));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("タグ変更の通知に失敗", ex);
+        }
+    }
+
+    private void Raise(bool defs, IReadOnlyList<string> paths, bool reloadAll)
+    {
+        if (defs)
+        {
+            try
             {
-                try
-                {
-                    Reload();
-                }
-                catch (Exception ex)
-                {
-                    AppLog.Error("タグ定義の再読み込みに失敗", ex);
-                }
+                Reload();
             }
-            Changed?.Invoke(this, new TagCatalogChangedEventArgs(defs, paths));
-        });
+            catch (Exception ex)
+            {
+                AppLog.Error("タグ定義の再読み込みに失敗", ex);
+            }
+        }
+        Changed?.Invoke(this, new TagCatalogChangedEventArgs(defs, paths, reloadAll));
     }
 
     public void Dispose() => _store.TagsChanged -= OnStoreTagsChanged;

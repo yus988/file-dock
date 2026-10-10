@@ -1,6 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
-using AvalonDock.Layout;
+using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.Views;
 using FileDock.App.Workspace;
@@ -8,28 +9,52 @@ using FileDock.App.Workspace;
 namespace FileDock.App;
 
 /// <summary>
-/// メインウィンドウ = メニューバー + AvalonDock の DockingManager。
-/// タブの操作は Tabs（ITabManager）を通す。パネル（クイックアクセス・タグ）は DefaultLayout の固定 ContentId で置く。
+/// メインウィンドウ = 自前のタイトルバー（メニュー入り）+ 自前のドッキング（DESIGN 4.1）。
+/// タブの操作は Tabs（ITabManager）を通す。パネル（クイックアクセス・タグ）は固定 Id のアイテムで置く。
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly AppServices _services;
+    private readonly DockManager _dock;
     private readonly TabManager _tabs;
     private readonly QuickAccessPanel _quickAccess;
     private readonly TagsPanel _tagsPanel;
+    private readonly DockItem _quickAccessItem;
+    private readonly DockItem _tagsItem;
+
+    // 非表示にしたパネルの元の場所（グループと位置。グループが消えていれば左端の列へ）
+    private readonly Dictionary<DockItem, (DockGroup Group, int Index)> _panelHomes = new();
+
+    // メインウィンドウが表示される前に復元したフローティングウィンドウ（所有者を付けるため表示後に開く）
+    private readonly List<(DockLayout Layout, Rect Bounds)> _pendingFloating = [];
 
     public MainWindow(AppServices services)
     {
         _services = services;
         InitializeComponent();
-        _tabs = new TabManager(Dock, services);
+        TitleBar.Attach(this, RootBorder);
+
+        _dock = new DockManager(this);
+        DockArea.Child = _dock.MainHost;
+        _tabs = new TabManager(_dock, services);
         _quickAccess = new QuickAccessPanel(services, _tabs);
         _tagsPanel = new TagsPanel(services, _tabs);
+        _quickAccessItem = DefaultLayout.CreatePanelItem(DefaultLayout.QuickAccessId, _quickAccess);
+        _tagsItem = DefaultLayout.CreatePanelItem(DefaultLayout.TagsId, _tagsPanel);
+
+        _dock.ContextMenuProvider = BuildTabMenu;
+        _dock.CloseRequested += OnCloseRequested;
+        _dock.ItemActivated += (_, _) => UpdateTitle();
+        _tabs.TitlesRefreshed += (_, _) => UpdateTitle();
+        _tabs.ActiveFolderViewChanged += (_, _) => UpdateTitle();
         ApplyDefaultLayout();
 
         PreviewKeyDown += OnWindowPreviewKeyDown;
         KeyDown += OnWindowKeyDown;
         Activated += OnWindowActivated;
+        Loaded += (_, _) => OpenPendingFloating();
+        // タブ・フローティングウィンドウの破棄より前に、終了中であることを知らせる（フローティングを閉じてもタブを閉じない）
+        Closing += (_, _) => _dock.IsShuttingDown = true;
         Closed += (_, _) => _tabs.DisposeAll();
     }
 
@@ -37,10 +62,9 @@ public partial class MainWindow : Window
 
     internal TabManager TabManager => _tabs;
 
-    public AppServices Services => _services;
+    internal DockManager DockManager => _dock;
 
-    /// <summary>AvalonDock 本体（パネル追加・レイアウト保存の拡張点）。</summary>
-    public AvalonDock.DockingManager DockingManager => Dock;
+    public AppServices Services => _services;
 
     private string DefaultFolder =>
         _tabs.ActiveFolderView?.ViewModel.CurrentPath
@@ -48,80 +72,84 @@ public partial class MainWindow : Window
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : _services.Settings.StartupFolder!);
 
+    private void UpdateTitle()
+    {
+        var active = _dock.ActiveItem is { IsDocument: true } item && item.Content is FolderView v ? v : _tabs.ActiveFolderView;
+        var text = active is null ? string.Empty : _tabs.GetItem(active)?.ToolTip ?? active.ViewModel.CurrentPath ?? string.Empty;
+        TitleBar.Title = text;
+        var name = active is null ? null : _tabs.GetItem(active)?.Title;
+        Title = string.IsNullOrEmpty(name) ? "FileDock" : $"{name} - FileDock";
+    }
+
     // ---- レイアウト ----
 
-    /// <summary>既定レイアウトにする。開いているタブは新しい文書領域へ移す（閉じない）。</summary>
+    /// <summary>既定レイアウトにする。開いているタブ（フローティングを含む）はフォルダのグループへ移す（閉じない）。</summary>
     public void ApplyDefaultLayout()
     {
-        DetachPanels();
-        var (root, documents) = DefaultLayout.Build(_quickAccess, _tagsPanel);
-        _tabs.MoveAllInto(documents);
-        Dock.Layout = root;
-        _tabs.AdoptFromLayout([]);
-    }
+        var active = _tabs.ActiveFolderView;
+        var documents = _tabs.DocumentItems;
+        _dock.CloseAllFloating();
+        foreach (var item in _dock.MainLayout.Items.ToList()) DockOperations.Remove(_dock.MainLayout, item);
+        _panelHomes.Clear();
 
-    /// <summary>今のレイアウトのパネルから中身を外す（同じ要素を新しいレイアウトにも置くため）。</summary>
-    private void DetachPanels()
-    {
-        foreach (var a in AllAnchorables())
+        var (layout, group) = DefaultLayout.Build(_quickAccessItem, _tagsItem);
+        foreach (var item in documents)
         {
-            if (ReferenceEquals(a.Content, _quickAccess) || ReferenceEquals(a.Content, _tagsPanel)) a.Content = null;
+            if (item.Group is not null) continue;
+            DockOperations.AddTab(group, item, activate: item.Content is FolderView v && ReferenceEquals(v, active));
         }
+        _dock.ReplaceMainLayout(layout);
+        if (active is not null) _tabs.ActivateTab(active);
     }
-
-    private IEnumerable<LayoutAnchorable> AllAnchorables()
-    {
-        var layout = Dock.Layout;
-        if (layout is null) return [];
-        return layout.Descendents().OfType<LayoutAnchorable>()
-            .Concat(layout.Hidden)
-            .Concat(layout.FloatingWindows.SelectMany(f => f.Descendents().OfType<LayoutAnchorable>()))
-            .Distinct()
-            .ToList();
-    }
-
-    private LayoutAnchorable? FindPanel(string id) => AllAnchorables().FirstOrDefault(a => a.ContentId == id);
-
-    private object? PanelContent(string id) => id switch
-    {
-        DefaultLayout.QuickAccessId => _quickAccess,
-        DefaultLayout.TagsId => _tagsPanel,
-        _ => null,
-    };
 
     /// <summary>
-    /// 前回のセッション（layout.xml + session.json）を復元する。タブを 1 つも開けなければ false
-    /// （呼び出し側が既定のフォルダを開く）。どこで失敗しても起動は続ける。
+    /// 前回のワークスペース（workspace.json）を復元する。タブを 1 つも開けなければ false
+    /// （呼び出し側が既定のフォルダを開く）。どこで失敗しても起動は続ける（既定レイアウト）。
     /// </summary>
     public bool RestoreSession()
     {
         try
         {
-            var dir = _services.SettingsStore.DataDirectory;
-            var session = SessionStore.LoadSession(dir);
-            if (session is null) return false;
+            var data = WorkspaceStore.Load(_services.SettingsStore.DataDirectory);
+            if (data is null) return false;
+            var states = new Dictionary<string, DockItemData>(StringComparer.Ordinal);
+            foreach (var s in data.Items) states.TryAdd(s.Id, s);
 
-            if (SessionStore.TryRestoreLayout(dir, Dock, _tabs, session, PanelContent))
+            // 今の木（既定レイアウト）からパネルを外す（新しい木に入れ直す）
+            foreach (var item in _dock.MainLayout.Items.ToList()) DockOperations.Remove(_dock.MainLayout, item);
+
+            DockItem? Resolve(string id)
             {
-                EnsurePanels();
-                // 保存時にあったのにレイアウトから欠けたタブは、既定の文書領域に開く
-                var present = _tabs.AllFolderViews.Select(v => v.TabId).ToHashSet();
-                SessionStore.NavigateRestoredTabs(_tabs, session, _services);
-                foreach (var t in session.Tabs.Where(t => !present.Contains(t.Id))) _tabs.OpenState(t.ToState(), activate: false, t.Id);
-            }
-            else
-            {
-                ApplyDefaultLayout();
-                foreach (var t in session.Tabs) _tabs.OpenState(t.ToState(), activate: false, t.Id);
+                if (!states.TryGetValue(id, out var state)) return null;
+                if (state.Kind == DockItemData.PanelKind)
+                {
+                    var panel = id == DefaultLayout.QuickAccessId ? _quickAccessItem : id == DefaultLayout.TagsId ? _tagsItem : null;
+                    return panel is { Group: null } ? panel : null;
+                }
+                return _tabs.CreateRestoredItem(state);
             }
 
-            var active = _tabs.AllFolderViews.FirstOrDefault(v => v.TabId == session.ActiveTabId) ?? _tabs.AllFolderViews.FirstOrDefault();
-            if (active is not null) _tabs.ActivateTab(active);
+            var main = DockLayoutSerializer.FromData(data.Main, Resolve) ?? new DockGroup();
+            var floating = new List<(DockLayout, Rect)>();
+            foreach (var f in data.Floating)
+            {
+                if (DockLayoutSerializer.FromData(f.Root, Resolve) is not { } root) continue;
+                floating.Add((new DockLayout(root), new Rect(f.Left, f.Top, Math.Max(240, f.Width), Math.Max(160, f.Height))));
+            }
+            _tabs.DiscardUnplaced();
+            _dock.ReplaceMainLayout(new DockLayout(main));
+            _pendingFloating.AddRange(floating);
+            if (IsLoaded) OpenPendingFloating();
+
+            var active = _dock.AllItems.FirstOrDefault(i => i.Id == data.ActiveItemId)
+                         ?? _tabs.DocumentItems.FirstOrDefault(i => i.Group is not null);
+            if (active?.Content is FolderView view) _tabs.ActivateTab(view);
+            else if (active is not null) _dock.Activate(active, focus: false);
             return _tabs.AllFolderViews.Count > 0;
         }
         catch (Exception ex)
         {
-            AppLog.Error("セッションの復元に失敗（既定レイアウトで起動します）", ex);
+            AppLog.Error("ワークスペースの復元に失敗（既定レイアウトで起動します）", ex);
             try
             {
                 foreach (var v in _tabs.AllFolderViews.ToList()) _tabs.CloseTab(v);
@@ -135,42 +163,110 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>復元したレイアウトにパネルが無ければ（古い layout.xml など）、左側へ足す。</summary>
-    private void EnsurePanels()
+    private void OpenPendingFloating()
     {
-        foreach (var id in new[] { DefaultLayout.QuickAccessId, DefaultLayout.TagsId })
+        foreach (var (layout, bounds) in _pendingFloating.ToList())
         {
-            if (FindPanel(id) is not null) continue;
-            var anchorable = DefaultLayout.CreateAnchorable(id, DefaultLayout.TitleOf(id), PanelContent(id)!);
-            anchorable.AddToLayout(Dock, AnchorableShowStrategy.Left);
+            _pendingFloating.Remove((layout, bounds));
+            try
+            {
+                // キャプチャモードではメインと同じく画面外に出す
+                var rect = _services.IsCaptureMode ? new Rect(Left + 40, Top + 40, bounds.Width, bounds.Height) : KeepOnScreen(bounds);
+                _dock.OpenFloating(layout, rect);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("フローティングウィンドウの復元に失敗", ex);
+            }
         }
+        _dock.NotifyChanged();
+    }
+
+    /// <summary>画面の構成が変わって見えなくなる位置なら、メインウィンドウの近くへ寄せる。</summary>
+    private Rect KeepOnScreen(Rect r)
+    {
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var visible = Rect.Intersect(screen, r);
+        if (!visible.IsEmpty && visible.Width >= 120 && visible.Height >= 60) return r;
+        return new Rect(Left + 80, Top + 80, r.Width, r.Height);
     }
 
     public void SaveSession()
     {
         try
         {
-            SessionStore.Save(_services.SettingsStore.DataDirectory, Dock, _tabs);
+            WorkspaceStore.Save(_services.SettingsStore.DataDirectory, _dock, _tabs);
         }
         catch (Exception ex)
         {
-            AppLog.Error("セッションの保存に失敗", ex);
+            AppLog.Error("ワークスペースの保存に失敗", ex);
         }
     }
+
+    // ---- パネル ----
+
+    private DockItem PanelItem(string id) => id == DefaultLayout.TagsId ? _tagsItem : _quickAccessItem;
+
+    private bool IsPanelVisible(string id) => PanelItem(id).Group is { } g && _dock.LayoutOf(g) is not null;
 
     private void TogglePanel(string id)
     {
-        var panel = FindPanel(id);
-        if (panel is null)
-        {
-            EnsurePanels();
-            return;
-        }
-        if (panel.IsHidden || !panel.IsVisible) panel.Show();
-        else panel.Hide();
+        var item = PanelItem(id);
+        if (IsPanelVisible(id)) HidePanel(item);
+        else ShowPanel(item);
     }
 
-    private bool IsPanelVisible(string id) => FindPanel(id) is { IsHidden: false, IsVisible: true };
+    private void HidePanel(DockItem item)
+    {
+        // 木から外れていれば（閉じたフローティングウィンドウにあった）何もしない。次は左端の列に出る
+        if (item.Group is not { } group || _dock.LayoutOf(group) is null) return;
+        _panelHomes[item] = (group, group.Items.ToList().IndexOf(item));
+        _dock.RemoveItem(item);
+    }
+
+    /// <summary>最後にあった場所、無ければ左端の列（もう一方のパネルの上下）、それも無ければルートの左端に出す。</summary>
+    private void ShowPanel(DockItem item)
+    {
+        if (_panelHomes.Remove(item, out var home) && _dock.LayoutOf(home.Group) is not null && home.Group.Items.Count > 0)
+        {
+            _dock.AddItem(home.Group, item, Math.Min(home.Index, home.Group.Items.Count));
+            return;
+        }
+        var other = ReferenceEquals(item, _tagsItem) ? _quickAccessItem : _tagsItem;
+        if (other.Group is { } g && _dock.LayoutOf(g) is { } layout)
+        {
+            DockOperations.SplitGroup(layout, g, item, ReferenceEquals(item, _tagsItem) ? DockSide.Bottom : DockSide.Top);
+            _dock.NotifyChanged();
+            _dock.Activate(item, focus: false);
+            return;
+        }
+        _dock.AddItemAtRoot(_dock.MainLayout, item, DockSide.Left, DefaultLayout.SideColumnRatio);
+    }
+
+    private void OnCloseRequested(object? sender, DockItem item)
+    {
+        if (item.Content is FolderView view) _tabs.CloseTab(view);
+        else if (item.Kind == DockItemKind.Panel) HidePanel(item);
+    }
+
+    private ContextMenu? BuildTabMenu(DockItem item)
+    {
+        if (item.IsDocument) return _tabs.BuildContextMenu(item);
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Action action, bool enabled = true)
+        {
+            var mi = new MenuItem { Header = header, IsEnabled = enabled };
+            mi.Click += (_, _) => action();
+            return mi;
+        }
+        var canSplit = item.Group is { Items.Count: > 1 };
+        menu.Items.Add(Item("閉じる", () => HidePanel(item)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("右に分割", () => _dock.SplitItem(item, DockSide.Right), canSplit));
+        menu.Items.Add(Item("下に分割", () => _dock.SplitItem(item, DockSide.Bottom), canSplit));
+        menu.Items.Add(Item("新しいウィンドウに切り離す", () => _dock.Float(item)));
+        return menu;
+    }
 
     // ---- 外部（単一インスタンス）からの要求 ----
 
@@ -198,7 +294,6 @@ public partial class MainWindow : Window
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // AvalonDock の Ctrl+Tab（ナビゲーター）より先に、同じグループ内のタブ切替として扱う
         if (e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
         {
             if (_tabs.ActiveFolderView is { } v)
@@ -214,7 +309,7 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        // FolderView 外（パネル・空の文書領域）にフォーカスがあるときのタブ操作
+        // FolderView 外（パネル・空のグループ）にフォーカスがあるときのタブ操作
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.T)
         {
@@ -232,16 +327,6 @@ public partial class MainWindow : Window
     {
         // 監視エラー中・開けなかったタブは、戻ってきたときに読み直す
         foreach (var v in _tabs.AllFolderViews) v.ViewModel.RefreshIfUnhealthy();
-    }
-
-    private void OnTabHeaderMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Middle) return;
-        if (sender is FrameworkElement { DataContext: LayoutDocument { Content: FolderView view } })
-        {
-            _tabs.CloseTab(view);
-            e.Handled = true;
-        }
     }
 
     // ---- メニュー ----

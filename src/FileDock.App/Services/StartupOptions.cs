@@ -6,6 +6,7 @@ namespace FileDock.App.Services;
 /// コマンドライン。通常: FileDock.exe [パス…]。
 /// キャプチャモード（DESIGN 6）: --capture out.png [--data-dir dir] [--open path]... [--open-tag 名前] [--split]
 /// [--select 名前] [--capture-size 1400x900] [--capture-delay-ms 1500] [--capture-tag "パス|タグ名"]...
+/// [--capture-drag タブ:グループ:行き先]... [--capture-drop]
 /// </summary>
 public sealed class StartupOptions
 {
@@ -32,10 +33,20 @@ public sealed class StartupOptions
     public List<string> CaptureUi { get; } = [];
 
     /// <summary>
-    /// キャプチャ専用: 隔離データフォルダのセッション（layout.xml / session.json）を起動時に復元し、
+    /// キャプチャ専用: 隔離データフォルダのワークスペース（workspace.json）を起動時に復元し、
     /// 保存の直前に書き出す（保存・復元の確認用。--data-dir と併用する）。
     /// </summary>
     public bool CaptureSession { get; private set; }
+
+    /// <summary>
+    /// キャプチャ専用: タブのドラッグ（"タブ:グループ:行き先"。複数可）。--capture-drop が無ければ最後の 1 つのドラッグ中のプレビューを、
+    /// あれば順にドロップした後の配置を撮る。タブ = フォルダ・タグのタブの番号（開いた順、1 始まり）か qa / tags、
+    /// グループ = メインウィンドウのグループの番号（左→右・上→下、1 始まり）、
+    /// 行き先 = left right top bottom center tab:N（N は挿入位置、0 始まり）root-left root-right root-top root-bottom。
+    /// </summary>
+    public List<string> CaptureDrags { get; } = [];
+
+    public bool CaptureDrop { get; private set; }
 
     public List<string> Errors { get; } = [];
 
@@ -105,6 +116,12 @@ public sealed class StartupOptions
                     break;
                 case "--capture-ui":
                     if (Next() is { } ui) o.CaptureUi.Add(ui);
+                    break;
+                case "--capture-drag":
+                    if (Next() is { } drag) o.CaptureDrags.Add(drag);
+                    break;
+                case "--capture-drop":
+                    o.CaptureDrop = true;
                     break;
                 case "--capture-tag":
                     if (Next() is { } spec)

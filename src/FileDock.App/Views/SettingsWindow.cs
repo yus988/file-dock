@@ -85,6 +85,14 @@ public sealed class SettingsWindow : Window
             Number(S.TabTitleMaxUnits, 8, 120, v => Update(s => s.TabTitleMaxUnits = v))));
         root.Children.Add(Row("一覧のフォントサイズ",
             Number((int)Math.Round(S.ListFontSize), 9, 24, v => Update(s => s.ListFontSize = v))));
+        root.Children.Add(Check("GPU で描画する（表示が乱れる場合はオフ）", S.UseHardwareRendering, v => Update(s => s.UseHardwareRendering = v)));
+        root.Children.Add(new TextBlock
+        {
+            Text = "描画方式の変更は FileDock の再起動後に反映されます。",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B)),
+            Margin = new Thickness(22, 0, 0, 4),
+            TextWrapping = TextWrapping.Wrap,
+        });
 
         root.Children.Add(Section("パスのコピー"));
         var format = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };

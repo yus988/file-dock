@@ -41,7 +41,7 @@ public partial class FolderView : UserControl, IDisposable
     private string _typeAhead = string.Empty;
     private DateTime _typeAheadAt;
 
-    /// <param name="tabId">レイアウト復元時は保存した ContentId。null なら新しく作る。</param>
+    /// <param name="tabId">ワークスペース復元時は保存した Id。null なら新しく作る。</param>
     public FolderView(AppServices services, ITabManager tabs, string? tabId = null)
     {
         _services = services;
@@ -98,7 +98,7 @@ public partial class FolderView : UserControl, IDisposable
         UpdateWatchIndicator();
     }
 
-    /// <summary>AvalonDock の ContentId。レイアウト保存でタブと結びつける。</summary>
+    /// <summary>タブの Id（DockItem.Id）。workspace.json でタブと結びつける。</summary>
     public string TabId { get; }
 
     public FolderViewModel ViewModel { get; }

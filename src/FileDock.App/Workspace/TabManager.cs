@@ -1,13 +1,10 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
-using AvalonDock;
-using AvalonDock.Controls;
-using AvalonDock.Layout;
+using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.App.Views;
@@ -17,8 +14,8 @@ using FileDock.Shell;
 namespace FileDock.App.Workspace;
 
 /// <summary>
-/// タブ（AvalonDock の LayoutDocument 1 つ = FolderView 1 つ）の開閉・切替の窓口。
-/// FolderView・パネル・メニューはこれを通してタブを操作する（DockingManager を直接触らない）。
+/// フォルダ・タグのタブ（DockItem 1 つ = FolderView 1 つ）の開閉・切替の窓口。
+/// FolderView・パネル・メニューはこれを通してタブを操作する（ドッキングの木を直接触らない）。
 /// UI スレッドから呼ぶ。
 /// </summary>
 public interface ITabManager
@@ -30,7 +27,7 @@ public interface ITabManager
     IReadOnlyList<FolderView> AllFolderViews { get; }
 
     /// <summary>
-    /// フォルダのタブを開く。アクティブなタブと同じペインの、その右隣に入れる。
+    /// フォルダのタブを開く（置き場所は DESIGN 4.1: アクティブなフォルダのグループの、アクティブなタブの右隣）。
     /// selectItem はそのフォルダ内の項目のフルパス（開いた後に選択）。
     /// </summary>
     FolderView OpenFolderTab(string path, bool activate = true, string? selectItem = null);
@@ -45,18 +42,22 @@ public interface ITabManager
 
     void ActivateTab(FolderView view);
 
-    LayoutDocument? GetDocument(FolderView view);
+    /// <summary>タブのドッキング上のアイテム（閉じていれば null）。</summary>
+    DockItem? GetItem(FolderView view);
 
     /// <summary>
-    /// タブを新しいグループへ移して分割する。sideBySide=true は左右（新しい縦グループ）、false は上下（新しい横グループ）。
-    /// 同じペインにタブが 1 つしか無いときは何もしない（false）。
+    /// タブを新しいグループへ移して分割する。sideBySide=true は右に分割、false は下に分割。
+    /// 同じグループにタブが 1 つしか無いときは何もしない（false）。
     /// </summary>
     bool MoveToNewGroup(FolderView view, bool sideBySide);
+
+    /// <summary>タブを新しいフローティングウィンドウへ切り離す。</summary>
+    bool FloatTab(FolderView view);
 
     /// <summary>タブ名・ツールチップを計算し直す（TabTitleBuilder で全タブを一括）。</summary>
     void RefreshTitles();
 
-    /// <summary>Ctrl+Tab / Ctrl+Shift+Tab: 同じペイン内の次 / 前のタブ。</summary>
+    /// <summary>Ctrl+Tab / Ctrl+Shift+Tab: 同じグループ内の次 / 前のタブ。</summary>
     void SelectAdjacentTab(FolderView from, bool forward);
 
     /// <summary>Ctrl+Shift+T: 直近に閉じたタブを開き直す（最大 20 件）。開けたら true。</summary>
@@ -70,65 +71,47 @@ public interface ITabManager
 /// <summary>閉じたタブ・セッションの 1 件（フォルダならパス、タグなら ID）。</summary>
 public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn SortColumn = SortColumn.Name, bool SortDescending = false)
 {
-    public const string FolderKind = "folder";
-    public const string TagKind = "tag";
+    public const string FolderKind = DockItemData.FolderKind;
+    public const string TagKind = DockItemData.TagKind;
 }
 
 public sealed partial class TabManager : ITabManager
 {
     private const int ClosedStackLimit = 20;
 
-    private readonly DockingManager _dock;
+    /// <summary>フォルダのグループが無いときにルートの右へ作るグループの幅（パネルの列の残り）。</summary>
+    private const double NewDocumentGroupRatio = 0.78;
+
+    private readonly DockManager _dock;
     private readonly AppServices _services;
     private readonly List<FolderView> _views = [];
-    private readonly Dictionary<FolderView, LayoutDocument> _documents = new();
+    private readonly Dictionary<FolderView, DockItem> _items = new();
     private readonly LinkedList<TabState> _closed = new();
     private FolderView? _active;
+    private DockGroup? _lastDocumentGroup;
     private bool _titlesQueued;
 
     // 背面で続けて開いたタブを、開いた順に並べるための目印（アクティブが変わったら捨てる）
-    private LayoutDocument? _lastBackgroundInsert;
+    private DockItem? _lastBackgroundInsert;
 
-    static TabManager()
-    {
-        // タブ見出しのクリックでは AvalonDock がフォーカスを文書の枠（LayoutDocumentControl）に置き、中の FolderView に入らない。
-        // FolderView のショートカット（F5・Delete・Ctrl+Shift+C など）は中にフォーカスが無いと効かないので、一覧へ移す。
-        // クラスハンドラーなのでフローティングウィンドウ（別のビジュアルツリー）も対象になる
-        EventManager.RegisterClassHandler(typeof(LayoutDocumentControl), UIElement.GotKeyboardFocusEvent,
-            new KeyboardFocusChangedEventHandler((s, e) =>
-            {
-                if (ReferenceEquals(e.NewFocus, s) && s is LayoutDocumentControl { Model.Content: FolderView view })
-                    FocusListLater(view);
-            }));
-    }
-
-    /// <summary>レイアウトの更新（選択・表示）が済んでから、一覧にフォーカスが無ければ移す。</summary>
-    private static void FocusListLater(FolderView view)
-    {
-        view.Dispatcher.InvokeAsync(() =>
-        {
-            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusList();
-        }, DispatcherPriority.Loaded);
-    }
-
-    public TabManager(DockingManager dock, AppServices services)
+    internal TabManager(DockManager dock, AppServices services)
     {
         _dock = dock;
         _services = services;
-        _dock.ActiveContentChanged += OnActiveContentChanged;
+        _dock.ItemActivated += OnItemActivated;
+        _dock.LayoutChanged += (_, _) => QueueRefreshTitles();
         _services.SettingsChanged += (_, _) => RefreshTitles();
         _services.Tags.Changed += OnTagsChanged;
-        InitializeDocumentContextMenu();
     }
 
     public FolderView? ActiveFolderView
     {
         get
         {
-            if (_active is not null && _documents.ContainsKey(_active)) return _active;
-            // アクティブだったタブが閉じられた: 選択中のタブで代用
-            var doc = _dock.Layout?.Descendents().OfType<LayoutDocument>().FirstOrDefault(d => d.IsSelected && d.Content is FolderView);
-            return doc?.Content as FolderView ?? _views.LastOrDefault();
+            if (_active is not null && _items.ContainsKey(_active)) return _active;
+            // アクティブだったタブが閉じられた: 最後のフォルダのグループのアクティブなタブで代用
+            if (_lastDocumentGroup?.ActiveItem?.Content is FolderView v && _items.ContainsKey(v)) return v;
+            return _views.LastOrDefault();
         }
     }
 
@@ -138,16 +121,19 @@ public sealed partial class TabManager : ITabManager
     public event EventHandler<FolderView>? TabClosed;
     public event EventHandler? ActiveFolderViewChanged;
 
+    /// <summary>タブ名の再計算が済んだ（タイトルバーの更新用）。</summary>
+    public event EventHandler? TitlesRefreshed;
+
     public FolderView OpenFolderTab(string path, bool activate = true, string? selectItem = null)
     {
-        var view = CreateTab(activate, null);
+        var view = CreateTab(activate, null, DockItemKind.Folder);
         _ = view.ViewModel.NavigateTo(path, selectItem);
         return view;
     }
 
     public FolderView OpenSourceTab(IItemSource source, bool activate = true)
     {
-        var view = CreateTab(activate, null);
+        var view = CreateTab(activate, null, source is TagItemSource ? DockItemKind.Tag : DockItemKind.Folder);
         _ = view.ViewModel.ShowSource(source);
         // アクティブ化の通知は Source が決まる前に出ているので、パネルの表示（開いているタグ）のために出し直す
         if (activate) ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
@@ -167,38 +153,62 @@ public sealed partial class TabManager : ITabManager
 
     public TagItemSource CreateTagSource(long tagId) => new(tagId, _services.TagStore, _services.DirectoryLister);
 
-    private FolderView CreateTab(bool activate, string? tabId)
+    private FolderView CreateTab(bool activate, string? tabId, DockItemKind kind)
     {
         var view = CreateDetachedView(tabId);
-        var doc = new LayoutDocument { ContentId = view.TabId, Content = view, Title = "…" };
-        var (pane, index) = FindInsertPosition();
-        pane.Children.Insert(index, doc);
-        Register(view, doc);
-        if (activate || pane.ChildrenCount == 1)
+        var item = new DockItem(view.TabId, kind, view);
+        Register(view, item);
+        Place(item, activate);
+        if (activate)
         {
-            doc.IsSelected = true;
-            doc.IsActive = activate;
-            if (activate) SetActive(view);
+            SetActive(view);
+            FocusListLater(view);
         }
-        if (!activate) _lastBackgroundInsert = doc;
+        else
+        {
+            _lastBackgroundInsert = item;
+        }
         return view;
     }
 
-    /// <summary>レイアウトに入れる前の FolderView を作る（復元時は保存した ContentId を引き継ぐ）。</summary>
+    /// <summary>レイアウトに入れる前の FolderView を作る（復元時は保存した Id を引き継ぐ）。</summary>
     internal FolderView CreateDetachedView(string? tabId) => new(_services, this, tabId);
 
-    /// <summary>レイアウトの LayoutDocument と FolderView を結びつけ、イベントを配線する。</summary>
-    private void Register(FolderView view, LayoutDocument doc)
+    /// <summary>新しいタブの置き場所（DESIGN 4.1）。</summary>
+    private void Place(DockItem item, bool activate)
+    {
+        var group = TargetGroup();
+        if (group is null)
+        {
+            _dock.AddItemAtRoot(_dock.MainLayout, item, DockSide.Right, NewDocumentGroupRatio, activate);
+            return;
+        }
+        var anchor = _lastBackgroundInsert is { } last && ReferenceEquals(last.Group, group) ? last : group.ActiveItem;
+        var index = anchor is not null && ReferenceEquals(anchor.Group, group) ? group.Items.ToList().IndexOf(anchor) + 1 : -1;
+        _dock.AddItem(group, item, index, activate);
+    }
+
+    /// <summary>
+    /// アクティブなグループがフォルダ・タグのタブを含んでいればそこ、無ければ最後にアクティブだったフォルダ・タグのグループ。
+    /// それも無ければメインのフォルダのグループ（既定レイアウトの空のグループを含む）。どれも無ければ null（ルートの右に作る）。
+    /// </summary>
+    private DockGroup? TargetGroup()
+    {
+        static bool HasDocuments(DockGroup g) => g.Items.Any(i => i.IsDocument);
+        if (_dock.ActiveGroup is { } active && HasDocuments(active)) return active;
+        if (_lastDocumentGroup is { } last && _dock.LayoutOf(last) is not null && (HasDocuments(last) || last.Items.Count == 0)) return last;
+        var main = _dock.MainLayout;
+        return main.Groups.FirstOrDefault(HasDocuments) ?? main.Groups.FirstOrDefault(g => g.Items.Count == 0);
+    }
+
+    /// <summary>FolderView とアイテムを結びつけ、イベントを配線する。</summary>
+    private void Register(FolderView view, DockItem item)
     {
         _views.Add(view);
-        _documents[view] = doc;
-        doc.Closed += OnDocumentClosed;
-        if (!_hookedViews.Contains(view))
-        {
-            _hookedViews.Add(view);
-            view.ViewModel.PropertyChanged += (_, e) => OnViewModelPropertyChanged(view, e);
-        }
+        _items[view] = item;
+        if (_hookedViews.Add(view)) view.ViewModel.PropertyChanged += (_, e) => OnViewModelPropertyChanged(view, e);
         TabOpened?.Invoke(this, view);
+        UpdateIcon(view);
         QueueRefreshTitles();
     }
 
@@ -209,96 +219,56 @@ public sealed partial class TabManager : ITabManager
         if (e.PropertyName is nameof(FolderViewModel.Title) or nameof(FolderViewModel.Description) or nameof(FolderViewModel.CurrentPath))
         {
             QueueRefreshTitles();
-            if (e.PropertyName == nameof(FolderViewModel.CurrentPath) || e.PropertyName == nameof(FolderViewModel.Title)) UpdateIcon(view);
+            if (e.PropertyName is nameof(FolderViewModel.CurrentPath) or nameof(FolderViewModel.Title)) UpdateIcon(view);
         }
-    }
-
-    private (LayoutDocumentPane Pane, int Index) FindInsertPosition()
-    {
-        var activeDoc = _active is not null ? _documents.GetValueOrDefault(_active) : null;
-        if (activeDoc?.Parent is LayoutDocumentPane activePane)
-        {
-            var after = _lastBackgroundInsert?.Parent == activePane ? _lastBackgroundInsert : activeDoc;
-            return (activePane, activePane.IndexOfChild(after!) + 1);
-        }
-
-        var pane = _dock.Layout.Descendents().OfType<LayoutDocumentPane>().FirstOrDefault(p => p.FindParent<LayoutFloatingWindow>() is null)
-                   ?? _dock.Layout.Descendents().OfType<LayoutDocumentPane>().FirstOrDefault();
-        if (pane is null)
-        {
-            // 文書領域が消えている（全部閉じた後など）: 作り直す
-            pane = new LayoutDocumentPane();
-            var group = _dock.Layout.Descendents().OfType<LayoutDocumentPaneGroup>().FirstOrDefault();
-            if (group is not null) group.Children.Add(pane);
-            else _dock.Layout.RootPanel.Children.Add(new LayoutDocumentPaneGroup(pane));
-        }
-        return (pane, pane.ChildrenCount);
     }
 
     public void CloseTab(FolderView view)
     {
-        if (!_documents.TryGetValue(view, out var doc)) return;
-        doc.Close();
-        // Close で Closed が来なかった場合（すでに切り離されていた等）も後始末する
+        if (!_items.TryGetValue(view, out var item)) return;
+        var group = item.Group;
+        var wasActive = ReferenceEquals(_active, view);
+        var hadFocus = view.IsKeyboardFocusWithin;
+        _dock.RemoveItem(item);
         Cleanup(view);
+        // 同じグループの次のタブを表示・アクティブにする
+        if (group is not null && _dock.LayoutOf(group) is not null && group.ActiveItem is { } next && (wasActive || hadFocus))
+            _dock.Activate(next, focus: hadFocus);
     }
 
     public void ActivateTab(FolderView view)
     {
-        if (!_documents.TryGetValue(view, out var doc)) return;
-        doc.IsSelected = true;
-        doc.IsActive = true;
+        if (!_items.TryGetValue(view, out var item)) return;
+        _dock.Activate(item, focus: true);
         SetActive(view);
-        FocusListLater(view);
+        if (_dock.WindowOf(item) is FloatingDockWindow w && !w.IsActive) w.Activate();
     }
 
-    public LayoutDocument? GetDocument(FolderView view) => _documents.GetValueOrDefault(view);
+    public DockItem? GetItem(FolderView view) => _items.GetValueOrDefault(view);
 
     public bool MoveToNewGroup(FolderView view, bool sideBySide)
     {
-        if (!_documents.TryGetValue(view, out var doc)) return false;
-        if (doc.Parent is not LayoutDocumentPane pane || pane.ChildrenCount < 2) return false;
-        var orientation = sideBySide ? Orientation.Horizontal : Orientation.Vertical;
-
-        var newPane = new LayoutDocumentPane();
-        if (pane.Parent is LayoutDocumentPaneGroup group
-            && (group.Orientation == orientation || group.ChildrenCount == 1))
-        {
-            group.Orientation = orientation;
-            group.InsertChildAt(group.IndexOfChild(pane) + 1, newPane);
-        }
-        else if (pane.Parent is ILayoutContainer container && pane.Parent is ILayoutGroup parentGroup)
-        {
-            // 向きの違うグループの中: ペインを新しいグループで包む
-            var index = parentGroup.IndexOfChild(pane);
-            var wrapper = new LayoutDocumentPaneGroup { Orientation = orientation };
-            container.RemoveChild(pane);
-            parentGroup.InsertChildAt(index, wrapper);
-            wrapper.Children.Add(pane);
-            wrapper.Children.Add(newPane);
-        }
-        else
-        {
-            return false;
-        }
-
-        pane.Children.Remove(doc);
-        newPane.Children.Add(doc);
-        doc.IsSelected = true;
-        doc.IsActive = true;
+        if (!_items.TryGetValue(view, out var item)) return false;
+        if (!_dock.SplitItem(item, sideBySide ? DockSide.Right : DockSide.Bottom)) return false;
         SetActive(view);
         return true;
     }
 
+    public bool FloatTab(FolderView view)
+    {
+        if (!_items.TryGetValue(view, out var item)) return false;
+        return _dock.Float(item) is not null;
+    }
+
     public void SelectAdjacentTab(FolderView from, bool forward)
     {
-        if (!_documents.TryGetValue(from, out var doc) || doc.Parent is not LayoutDocumentPane pane) return;
-        var docs = pane.Children.OfType<LayoutDocument>().Where(d => d.Content is FolderView).ToList();
-        if (docs.Count < 2) return;
-        var index = docs.IndexOf(doc);
-        var next = docs[(index + (forward ? 1 : -1) + docs.Count) % docs.Count];
-        ActivateTab((FolderView)next.Content);
-        ((FolderView)next.Content).FocusList();
+        if (!_items.TryGetValue(from, out var item) || item.Group is not { } group) return;
+        var items = group.Items;
+        if (items.Count < 2) return;
+        var index = items.ToList().IndexOf(item);
+        var next = items[(index + (forward ? 1 : -1) + items.Count) % items.Count];
+        _dock.Activate(next, focus: true);
+        if (next.Content is FolderView v) v.FocusList();
     }
 
     public bool ReopenClosedTab()
@@ -312,27 +282,59 @@ public sealed partial class TabManager : ITabManager
         return false;
     }
 
-    /// <summary>保存した状態からタブを開く（タグが削除済みなら null）。tabId はセッション復元で元の ContentId を引き継ぐとき。</summary>
-    internal FolderView? OpenState(TabState state, bool activate, string? tabId = null)
+    /// <summary>保存した状態からタブを開く（タグが削除済みなら null）。</summary>
+    internal FolderView? OpenState(TabState state, bool activate)
     {
         if (state.Kind == TabState.TagKind)
         {
             if (state.TagId is not { } id || _services.TagStore.FindTag(id) is null) return null;
-            if (tabId is null && _views.FirstOrDefault(v => v.ViewModel.Source is TagItemSource t && t.TagId == id) is { } existing)
+            if (_views.FirstOrDefault(v => v.ViewModel.Source is TagItemSource t && t.TagId == id) is { } existing)
             {
                 if (activate) ActivateTab(existing);
                 return existing;
             }
-            var tagView = CreateTab(activate, tabId);
+            var tagView = CreateTab(activate, null, DockItemKind.Tag);
             tagView.ViewModel.SetSort(state.SortColumn, state.SortDescending);
             _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
             return tagView;
         }
         if (string.IsNullOrEmpty(state.Path)) return null;
-        var view = CreateTab(activate, tabId);
+        var view = CreateTab(activate, null, DockItemKind.Folder);
         view.ViewModel.SetSort(state.SortColumn, state.SortDescending);
-        _ = view.ViewModel.NavigateTo(SessionStore.NearestExistingFolder(state.Path));
+        _ = view.ViewModel.NavigateTo(SessionPaths.NearestExistingFolder(state.Path));
         return view;
+    }
+
+    /// <summary>
+    /// workspace.json の 1 件からタブを作る（木にはまだ入れない。呼び出し側が組み立てた木に置く）。
+    /// 消えたタグ・解釈できない状態なら null。フォルダは存在する最も近い祖先を開く。
+    /// </summary>
+    internal DockItem? CreateRestoredItem(DockItemData data)
+    {
+        if (data.Kind == DockItemData.TagKind)
+        {
+            if (data.TagId is not { } id || _services.TagStore.FindTag(id) is null) return null;
+            if (_views.Any(v => v.ViewModel.Source is TagItemSource t && t.TagId == id)) return null;
+            var tagView = CreateDetachedView(data.Id);
+            var tagItem = new DockItem(tagView.TabId, DockItemKind.Tag, tagView);
+            Register(tagView, tagItem);
+            tagView.ViewModel.SetSort(data.SortColumn, data.SortDescending);
+            _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
+            return tagItem;
+        }
+        if (data.Kind != DockItemData.FolderKind || string.IsNullOrEmpty(data.Path)) return null;
+        var view = CreateDetachedView(data.Id);
+        var item = new DockItem(view.TabId, DockItemKind.Folder, view);
+        Register(view, item);
+        view.ViewModel.SetSort(data.SortColumn, data.SortDescending);
+        _ = view.ViewModel.NavigateTo(SessionPaths.NearestExistingFolder(data.Path));
+        return item;
+    }
+
+    /// <summary>木に置かれなかったタブ（復元の失敗など）を破棄する。閉じたタブの記録には残さない。</summary>
+    internal void DiscardUnplaced()
+    {
+        foreach (var view in _views.Where(v => _items[v].Group is null).ToList()) Cleanup(view, remember: false);
     }
 
     /// <summary>タブの現在の状態（セッション保存・閉じたタブの記録用）。</summary>
@@ -344,17 +346,69 @@ public sealed partial class TabManager : ITabManager
         return path is null ? null : new TabState(TabState.FolderKind, path, null, vm.SortColumn, vm.SortDescending);
     }
 
+    /// <summary>workspace.json に書くタブの状態。</summary>
+    internal DockItemData? CaptureData(DockItem item)
+    {
+        if (item.Content is not FolderView view || CaptureState(view) is not { } s) return null;
+        return new DockItemData
+        {
+            Id = item.Id,
+            Kind = s.Kind,
+            Path = s.Path,
+            TagId = s.TagId,
+            SortColumn = s.SortColumn,
+            SortDescending = s.SortDescending,
+        };
+    }
+
+    // ---- フォーカス・アクティブ ----
+
+    /// <summary>レイアウトの更新（表示）が済んでから、一覧にフォーカスが無ければ移す。</summary>
+    private static void FocusListLater(FolderView view)
+    {
+        view.Dispatcher.InvokeAsync(() =>
+        {
+            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusList();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnItemActivated(object? sender, DockItemActivatedEventArgs e)
+    {
+        if (e.Item.IsDocument) _lastDocumentGroup = e.Item.Group;
+        if (e.Item.Content is FolderView view && _items.ContainsKey(view))
+        {
+            SetActive(view);
+            if (e.Focus) FocusListLater(view);
+        }
+        else if (e.Focus && e.Item.Content is UIElement panel)
+        {
+            panel.Dispatcher.InvokeAsync(() =>
+            {
+                if (panel.IsVisible && !panel.IsKeyboardFocusWithin) panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            }, DispatcherPriority.Loaded);
+        }
+    }
+
+    private void SetActive(FolderView view)
+    {
+        if (_items.TryGetValue(view, out var item) && item.Group is { } g) _lastDocumentGroup = g;
+        if (ReferenceEquals(_active, view)) return;
+        _active = view;
+        _lastBackgroundInsert = null;
+        ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     // ---- タブ名 ----
 
     private void QueueRefreshTitles()
     {
         if (_titlesQueued) return;
         _titlesQueued = true;
-        _dock.Dispatcher.InvokeAsync(() =>
+        _services.Dispatcher.InvokeAsync(() =>
         {
             _titlesQueued = false;
             RefreshTitles();
-        }, System.Windows.Threading.DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     public void RefreshTitles()
@@ -377,7 +431,7 @@ public sealed partial class TabManager : ITabManager
 
         foreach (var view in _views)
         {
-            if (!_documents.TryGetValue(view, out var doc)) continue;
+            if (!_items.TryGetValue(view, out var item)) continue;
             var vm = view.ViewModel;
             string title;
             string tooltip;
@@ -397,40 +451,42 @@ public sealed partial class TabManager : ITabManager
                 title = string.IsNullOrEmpty(vm.Title) ? "…" : TitleAbbreviator.Abbreviate(vm.Title, maxUnits);
                 tooltip = vm.Description;
             }
-            if (doc.Title != title) doc.Title = title;
-            if (!Equals(doc.ToolTip, tooltip)) doc.ToolTip = tooltip;
+            item.Title = title;
+            item.ToolTip = tooltip;
         }
+        _dock.UpdateFloatingTitles();
+        TitlesRefreshed?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateIcon(FolderView view)
     {
-        if (!_documents.TryGetValue(view, out var doc)) return;
+        if (!_items.TryGetValue(view, out var item)) return;
         var vm = view.ViewModel;
         if (vm.Source is TagItemSource tag)
         {
             var color = _services.Tags.Find(tag.TagId)?.Color ?? Core.Tags.TagColor.None;
-            doc.IconSource = TagIcon(color);
+            item.Icon = TagIcon(color);
             return;
         }
         if (vm.CurrentPath is not { } path) return;
         var cached = _services.Icons.TryGetCached(path, true, IconSize.Small);
         if (cached is not null)
         {
-            doc.IconSource = cached;
+            item.Icon = cached;
             return;
         }
-        doc.IconSource ??= _services.Icons.TryGetCached(Environment.GetFolderPath(Environment.SpecialFolder.Windows), true, IconSize.Small);
-        _ = LoadIconAsync(view, doc, path);
+        item.Icon ??= _services.Icons.TryGetCached(Environment.GetFolderPath(Environment.SpecialFolder.Windows), true, IconSize.Small);
+        _ = LoadIconAsync(view, item, path);
     }
 
-    private async Task LoadIconAsync(FolderView view, LayoutDocument doc, string path)
+    private async Task LoadIconAsync(FolderView view, DockItem item, string path)
     {
         try
         {
             var icon = await _services.Icons.GetIconAsync(path, true, IconSize.Small);
-            if (_documents.TryGetValue(view, out var current) && ReferenceEquals(current, doc)
+            if (_items.TryGetValue(view, out var current) && ReferenceEquals(current, item)
                 && string.Equals(view.ViewModel.CurrentPath, path, StringComparison.OrdinalIgnoreCase))
-                doc.IconSource = icon;
+                item.Icon = icon;
         }
         catch (Exception ex)
         {
@@ -472,22 +528,18 @@ public sealed partial class TabManager : ITabManager
 
     // ---- 後始末 ----
 
-    private void OnDocumentClosed(object? sender, EventArgs e)
+    private void Cleanup(FolderView view, bool remember = true)
     {
-        if (sender is LayoutDocument { Content: FolderView view }) Cleanup(view);
-    }
-
-    private void Cleanup(FolderView view)
-    {
-        if (!_documents.Remove(view, out var doc)) return;
-        doc.Closed -= OnDocumentClosed;
+        if (!_items.Remove(view, out var item)) return;
+        if (item.Group is not null) _dock.RemoveItem(item);
         _views.Remove(view);
-        if (CaptureState(view) is { } state)
+        if (remember && CaptureState(view) is { } state)
         {
             _closed.AddFirst(state);
             while (_closed.Count > ClosedStackLimit) _closed.RemoveLast();
         }
         _hookedViews.Remove(view);
+        if (ReferenceEquals(_lastBackgroundInsert, item)) _lastBackgroundInsert = null;
         view.Dispose();
         if (ReferenceEquals(_active, view))
         {
@@ -504,84 +556,11 @@ public sealed partial class TabManager : ITabManager
         foreach (var v in _views.ToList()) v.Dispose();
     }
 
-    // ---- レイアウトの差し替え（復元・リセット） ----
-
-    /// <summary>
-    /// レイアウトを丸ごと差し替えた後に呼ぶ。新しいレイアウトにある FolderView を登録し直し、
-    /// レイアウトから消えたタブは破棄する。
-    /// </summary>
-    internal void AdoptFromLayout(IEnumerable<FolderView> createdViews)
-    {
-        foreach (var (view, oldDoc) in _documents.ToList()) oldDoc.Closed -= OnDocumentClosed;
-        var previous = _views.ToList();
-        _views.Clear();
-        _documents.Clear();
-
-        var docs = AllDocuments().Where(d => d.Content is FolderView).ToList();
-        var adopted = new HashSet<FolderView>();
-        foreach (var doc in docs)
-        {
-            var view = (FolderView)doc.Content;
-            if (!adopted.Add(view)) continue;
-            Register(view, doc);
-            UpdateIcon(view);
-        }
-        foreach (var v in previous.Concat(createdViews).Distinct())
-        {
-            if (adopted.Contains(v)) continue;
-            _hookedViews.Remove(v);
-            v.Dispose();
-        }
-        _active = null;
-        var selected = docs.FirstOrDefault(d => d.IsActive) ?? docs.FirstOrDefault(d => d.IsSelected);
-        if (selected?.Content is FolderView sv) SetActive(sv);
-        ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
-        RefreshTitles();
-    }
-
-    /// <summary>
-    /// 既定レイアウトへ戻すときに、今のタブを新しい LayoutDocument へ載せ替える（FolderView は破棄しない）。
-    /// 古い LayoutDocument からは中身を外しておく（同じ要素を 2 か所に置かないため）。
-    /// 載せ替えたレイアウトを DockingManager に設定した後で AdoptFromLayout を呼ぶこと。
-    /// </summary>
-    internal void MoveAllInto(LayoutDocumentPane target)
-    {
-        var active = ActiveFolderView;
-        foreach (var view in _views.ToList())
-        {
-            if (!_documents.TryGetValue(view, out var old)) continue;
-            var doc = new LayoutDocument { ContentId = view.TabId, Title = old.Title, ToolTip = old.ToolTip, IconSource = old.IconSource };
-            old.Content = null;
-            doc.Content = view;
-            target.Children.Add(doc);
-            if (ReferenceEquals(view, active)) doc.IsSelected = true;
-        }
-    }
-
-    internal IEnumerable<LayoutDocument> AllDocuments()
-    {
-        var layout = _dock.Layout;
-        if (layout is null) return [];
-        return layout.Descendents().OfType<LayoutDocument>()
-            .Concat(layout.FloatingWindows.SelectMany(f => f.Descendents().OfType<LayoutDocument>()))
-            .Distinct();
-    }
-
-    private void OnActiveContentChanged(object? sender, EventArgs e)
-    {
-        if (_dock.ActiveContent is not FolderView view) return;
-        SetActive(view);
-        // AvalonDock は選択（表示）より前にフォーカスを戻そうとして失敗するので、表示後に一覧へ入れる
-        FocusListLater(view);
-    }
-
-    private void SetActive(FolderView view)
-    {
-        if (ReferenceEquals(_active, view)) return;
-        _active = view;
-        _lastBackgroundInsert = null;
-        ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
-    }
+    /// <summary>フォルダ・タグのタブのアイテム（木の中の順。木から外れたものは最後）。</summary>
+    internal IReadOnlyList<DockItem> DocumentItems =>
+        _dock.AllItems.Where(i => i.IsDocument && i.Content is FolderView v && _items.ContainsKey(v))
+            .Concat(_items.Values.Where(i => i.Group is null))
+            .ToList();
 
     /// <summary>フォルダの表示用（タブのメニュー・お気に入り）。</summary>
     internal static string? FolderOf(FolderView view) => view.ViewModel.Mode == ItemSourceKind.Folder ? view.ViewModel.CurrentPath : null;

@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FileDock.App.Capture;
 using FileDock.App.Services;
@@ -59,6 +61,7 @@ public partial class App : Application
         try
         {
             _services = AppServices.Create(Dispatcher, _options.DataDirectory, isCaptureMode: false);
+            ApplyRenderMode(_services);
         }
         catch (Exception ex)
         {
@@ -87,6 +90,17 @@ public partial class App : Application
             window.Tabs.OpenFolderTab(start);
         }
         window.Show();
+    }
+
+    /// <summary>
+    /// 描画モード（DESIGN 2 / 4.12）。既定はソフトウェア描画（環境によってハードウェア描画で描画の欠け・ちらつきが出たため）。
+    /// ウィンドウを作る前に呼ぶ。
+    /// </summary>
+    internal static void ApplyRenderMode(AppServices services)
+    {
+        var software = !services.Settings.UseHardwareRendering;
+        if (software) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        AppLog.Info($"描画モード: {(software ? "ソフトウェア" : "ハードウェア（GPU）")}、RenderCapability.Tier = {RenderCapability.Tier >> 16}");
     }
 
     /// <summary>コマンドラインのパスを PathInput で解釈する（解釈できないものは捨てる）。</summary>

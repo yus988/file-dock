@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.Core.Paths;
 using FileDock.Core.Tags;
@@ -28,6 +29,7 @@ public static class CaptureRunner
 
             var services = AppServices.Create(app.Dispatcher, o.DataDirectory, isCaptureMode: true);
             App.SetServices(services);
+            App.ApplyRenderMode(services);
             ApplyCaptureTags(services, o);
 
             var window = new MainWindow(services)
@@ -72,7 +74,7 @@ public static class CaptureRunner
 
             window.Show();
 
-            // HOOK(--split): 2 つ目のタブを新しい縦グループへ移して左右に分割する
+            // --split: 2 つ目のタブを右に分割して左右に並べる
             if (o.Split && window.Tabs.AllFolderViews.Count >= 2)
             {
                 window.Dispatcher.InvokeAsync(() =>
@@ -91,7 +93,7 @@ public static class CaptureRunner
             {
                 try
                 {
-                    if (o.CaptureNavigate is not null || o.CaptureUi.Count > 0)
+                    if (o.CaptureNavigate is not null || o.CaptureUi.Count > 0 || o.CaptureDrags.Count > 0)
                     {
                         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                         await Task.Delay(500);
@@ -107,6 +109,8 @@ public static class CaptureRunner
                         Console.Out.WriteLine(message);
                     }
                     foreach (var state in o.CaptureUi) await ApplyUiState(window, state);
+                    await ApplyDrags(window, o);
+                    ReportSnapHitTest(window);
                 }
                 catch (Exception ex)
                 {
@@ -145,7 +149,8 @@ public static class CaptureRunner
     /// <summary>
     /// --capture-ui: 操作でしか出ない状態を画面に出す（見た目の確認用）。
     /// rename = 選択項目の名前変更、address = アドレスバーの編集、toast = トースト、filter:文字列 = 絞り込み、
-    /// resetlayout = 既定レイアウトへ戻す、settings = 設定画面を別の PNG（&lt;出力名&gt;-settings.png）に保存。
+    /// resetlayout = 既定レイアウトへ戻す、settings = 設定画面を別の PNG（&lt;出力名&gt;-settings.png）に保存、
+    /// menu = 「表示」メニューを &lt;出力名&gt;-menu.png に、float = アクティブなタブを切り離したウィンドウを &lt;出力名&gt;-float.png に保存。
     /// </summary>
     private static async Task ApplyUiState(MainWindow window, string state)
     {
@@ -184,6 +189,28 @@ public static class CaptureRunner
                     Console.Out.WriteLine($"保存しました: {path}");
                     settings.Close();
                     break;
+                case "menu":
+                    // タイトルバーの「表示」メニューを開き、<出力名>-menu.png に保存する（Popup は別ウィンドウなので中身を描く）
+                    window.ViewMenu.IsSubmenuOpen = true;
+                    await Task.Delay(600);
+                    if (window.ViewMenu.Template.FindName("PART_Popup", window.ViewMenu) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement popupChild })
+                    {
+                        var menuPath = Path.Combine(Path.GetDirectoryName(_output!)!, Path.GetFileNameWithoutExtension(_output) + "-menu.png");
+                        SaveElement(popupChild, menuPath, Brushes.White);
+                        Console.Out.WriteLine($"保存しました: {menuPath}");
+                    }
+                    window.ViewMenu.IsSubmenuOpen = false;
+                    break;
+                case "float":
+                    // アクティブなタブを新しいウィンドウに切り離し、そのウィンドウを <出力名>-float.png に保存する
+                    if (window.Tabs.FloatTab(view) && window.DockManager.FloatingWindows.LastOrDefault() is { } floating)
+                    {
+                        await Task.Delay(800);
+                        var floatPath = Path.Combine(Path.GetDirectoryName(_output!)!, Path.GetFileNameWithoutExtension(_output) + "-float.png");
+                        Save(floating, floatPath);
+                        Console.Out.WriteLine($"保存しました: {floatPath}");
+                    }
+                    break;
                 case "toast":
                     view.ShowToast(@"パスをコピーしました: C:\Users\example\Documents\とても長いフォルダー名_プロジェクト資料\報告書.docx");
                     break;
@@ -193,6 +220,98 @@ public static class CaptureRunner
             }
         }
         await Task.Delay(400);
+    }
+
+    /// <summary>--capture-drag / --capture-drop（StartupOptions.CaptureDrags を参照）。行き先は実際のヒットテストで求める。</summary>
+    private static async Task ApplyDrags(MainWindow window, StartupOptions o)
+    {
+        var dock = window.DockManager;
+        for (var n = 0; n < o.CaptureDrags.Count; n++)
+        {
+            var spec = o.CaptureDrags[n];
+            var parts = spec.Split(':');
+            if (parts.Length < 3) throw new ArgumentException($"--capture-drag は タブ:グループ:行き先 の形式で指定します: {spec}");
+            window.UpdateLayout();
+            var item = ResolveTab(window, parts[0]) ?? throw new ArgumentException($"--capture-drag のタブがありません: {spec}");
+            var groups = dock.MainLayout.Groups.ToList();
+            if (!int.TryParse(parts[1], out var g) || g < 1 || g > groups.Count)
+                throw new ArgumentException($"--capture-drag のグループ番号が範囲外です（1〜{groups.Count}）: {spec}");
+            var group = groups[g - 1];
+            var (zone, tabIndex) = ParseZone(string.Join(':', parts.Skip(2)), spec);
+
+            var host = dock.MainHost;
+            var point = host.PointFor(zone, group, tabIndex) ?? throw new ArgumentException($"--capture-drag の行き先を求められません: {spec}");
+            var resolved = host.Resolve(point, item);
+            if (resolved is not { } r)
+            {
+                Console.Error.WriteLine($"--capture-drag {spec}: 行き先なし（何も変わらない組み合わせ）");
+                continue;
+            }
+            var target = r.Target;
+            if (target.Zone != zone || (target.Group is not null && !ReferenceEquals(target.Group, group)) || (zone == DockZone.Tab && target.TabIndex != tabIndex))
+                Console.Error.WriteLine($"--capture-drag {spec}: 判定が指定と違います（{target.Zone} / タブ位置 {target.TabIndex}）");
+            if (o.CaptureDrop)
+            {
+                var moved = dock.Drop(item, target, host.Layout, default);
+                Console.Out.WriteLine($"--capture-drop {spec}: {(moved ? "移動しました" : "変化なし")}");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+            else if (n == o.CaptureDrags.Count - 1)
+            {
+                host.ShowPreview(r.Preview);
+                Console.Out.WriteLine($"--capture-drag {spec}: {target.Zone}{(target.Zone == DockZone.Tab ? $" {target.TabIndex}" : string.Empty)}");
+            }
+        }
+    }
+
+    private static DockItem? ResolveTab(MainWindow window, string text)
+    {
+        var dock = window.DockManager;
+        switch (text.ToLowerInvariant())
+        {
+            case "qa":
+                return dock.AllItems.FirstOrDefault(i => i.Id == Workspace.DefaultLayout.QuickAccessId);
+            case "tags":
+                return dock.AllItems.FirstOrDefault(i => i.Id == Workspace.DefaultLayout.TagsId);
+        }
+        if (!int.TryParse(text, out var n) || n < 1 || n > window.Tabs.AllFolderViews.Count) return null;
+        return window.Tabs.GetItem(window.Tabs.AllFolderViews[n - 1]);
+    }
+
+    private static (DockZone Zone, int TabIndex) ParseZone(string text, string spec)
+    {
+        var t = text.ToLowerInvariant();
+        if (t.StartsWith("tab:", StringComparison.Ordinal) && int.TryParse(t[4..], out var index) && index >= 0) return (DockZone.Tab, index);
+        return t switch
+        {
+            "left" => (DockZone.Left, -1),
+            "right" => (DockZone.Right, -1),
+            "top" => (DockZone.Top, -1),
+            "bottom" => (DockZone.Bottom, -1),
+            "center" => (DockZone.Center, -1),
+            "root-left" => (DockZone.RootLeft, -1),
+            "root-right" => (DockZone.RootRight, -1),
+            "root-top" => (DockZone.RootTop, -1),
+            "root-bottom" => (DockZone.RootBottom, -1),
+            _ => throw new ArgumentException($"--capture-drag の行き先が不明です: {spec}"),
+        };
+    }
+
+    /// <summary>スナップレイアウトの確認: 最大化ボタンの中央で WM_NCHITTEST が HTMAXBUTTON(9) を返すか。</summary>
+    private static void ReportSnapHitTest(MainWindow window)
+    {
+        try
+        {
+            var button = window.TitleBar.MaximizeButton;
+            var center = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            var titleArea = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth / 2, 16));
+            var menu = window.ViewMenu.PointToScreen(new Point(window.ViewMenu.ActualWidth / 2, window.ViewMenu.ActualHeight / 2));
+            Console.Out.WriteLine($"WM_NCHITTEST: 最大化ボタン = {WindowTitleBar.HitTest(window, center)}（9 = HTMAXBUTTON）、タイトルの空き領域 = {WindowTitleBar.HitTest(window, titleArea)}（2 = HTCAPTION）、メニュー = {WindowTitleBar.HitTest(window, menu)}（1 = HTCLIENT）");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"WM_NCHITTEST の確認に失敗: {ex.Message}");
+        }
     }
 
     /// <summary>--capture-tag "パス|タグ名": 隔離データフォルダのタグ DB に付与する（タグが無ければ作る）。</summary>
@@ -209,15 +328,20 @@ public static class CaptureRunner
     private static void Save(Window window, string output)
     {
         if (window.Content is not FrameworkElement root) throw new InvalidOperationException("ウィンドウの中身がありません。");
+        SaveElement(root, output, window.Background ?? Brushes.White);
+    }
+
+    private static void SaveElement(FrameworkElement root, string output, Brush backgroundBrush)
+    {
         root.UpdateLayout();
-        var dpi = VisualTreeHelper.GetDpi(window);
+        var dpi = VisualTreeHelper.GetDpi(root);
         var width = Math.Max(1, (int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX));
         var height = Math.Max(1, (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY));
 
         var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         var background = new DrawingVisual();
         using (var dc = background.RenderOpen())
-            dc.DrawRectangle(window.Background ?? Brushes.White, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+            dc.DrawRectangle(backgroundBrush, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         bitmap.Render(background);
         bitmap.Render(root);
 

@@ -27,8 +27,11 @@ public sealed class AppServices : IDisposable
         var dbPath = string.IsNullOrWhiteSpace(Settings.TagDatabasePath)
             ? Path.Combine(SettingsStore.DataDirectory, "tags.db")
             : Settings.TagDatabasePath!;
-        TagStore = Track(new SqliteTagStore(dbPath));
+        var tagStore = Track(new SqliteTagStore(dbPath));
+        TagStore = tagStore;
         Tags = Track(new TagCatalog(TagStore, dispatcher));
+        // filedock-tag.exe など他プロセスの書き込みを拾う（DESIGN 4.13）。停止は Dispose（終了時）
+        tagStore.StartExternalChangeMonitoring(TimeSpan.FromSeconds(1));
 
         DirectoryLister = new DirectoryLister();
         WatcherFactory = new FolderWatcherFactory(() => TimeSpan.FromSeconds(Math.Max(1, Settings.PollingIntervalSeconds)));

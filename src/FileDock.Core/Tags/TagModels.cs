@@ -15,4 +15,16 @@ public sealed class TagsChangedEventArgs(bool definitionsChanged, IReadOnlyList<
 
     /// <summary>付与状態が変わったパス（正規化済みフルパス）。定義だけの変更なら空。</summary>
     public IReadOnlyList<string> AffectedPaths { get; } = affectedPaths;
+
+    /// <summary>
+    /// 他のプロセス（filedock-tag.exe 等）が DB を書き換えた。何が変わったかは分からないので、購読側はタグ定義・付与をすべて読み直す。
+    /// true のとき DefinitionsChanged も true、AffectedPaths は空。
+    /// </summary>
+    public bool ReloadAll { get; }
+
+    public TagsChangedEventArgs(bool definitionsChanged, IReadOnlyList<string> affectedPaths, bool reloadAll)
+        : this(definitionsChanged || reloadAll, reloadAll ? [] : affectedPaths)
+    {
+        ReloadAll = reloadAll;
+    }
 }

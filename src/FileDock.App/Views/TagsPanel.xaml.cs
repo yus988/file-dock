@@ -86,6 +86,12 @@ public partial class TagsPanel : UserControl
 
     private void RebuildRows()
     {
+        // 他プロセスの書き込み（ReloadAll）では定義が変わっていないことが多い。同じなら行を作り直さず件数だけ読み直す
+        if (_rows.Select(r => r.Tag).SequenceEqual(_services.Tags.Tags))
+        {
+            QueueCounts();
+            return;
+        }
         var counts = _rows.ToDictionary(r => r.Id, r => r.Count);
         _rows.Clear();
         foreach (var t in _services.Tags.Tags)

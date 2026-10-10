@@ -1,12 +1,13 @@
+using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
-using AvalonDock.Layout;
+using System.Windows.Media;
+using FileDock.App.Docking;
 
 namespace FileDock.App.Workspace;
 
 /// <summary>
-/// 既定レイアウト（DESIGN 4.1）: 左に「クイックアクセス」（上）と「タグ」（下）、右に文書領域。
-/// パネルの ContentId は固定（layout.xml の復元で中身を結びつける）。
+/// 既定レイアウト（DESIGN 4.1）: 横並びの分割で、左列（幅 20%）= 縦並びの分割（クイックアクセス 60% / タグ 40%）、右 = フォルダタブのグループ。
+/// パネルの Id は固定（workspace.json の復元で中身を結びつける）。
 /// </summary>
 internal static class DefaultLayout
 {
@@ -16,46 +17,46 @@ internal static class DefaultLayout
     public const string QuickAccessTitle = "クイックアクセス";
     public const string TagsTitle = "タグ";
 
-    public static (LayoutRoot Root, LayoutDocumentPane DocumentPane) Build(object quickAccess, object tags)
+    public const double SideColumnRatio = 0.2;
+
+    /// <summary>既定の木と、フォルダタブを入れるグループ（空）。</summary>
+    public static (DockLayout Layout, DockGroup DocumentGroup) Build(DockItem quickAccess, DockItem tags)
     {
-        var documentPane = new LayoutDocumentPane();
-        var root = new LayoutRoot();
-        var panel = new LayoutPanel { Orientation = Orientation.Horizontal };
+        var quickGroup = new DockGroup();
+        DockOperations.AddTab(quickGroup, quickAccess);
+        var tagsGroup = new DockGroup();
+        DockOperations.AddTab(tagsGroup, tags);
+        var side = new DockSplit(DockOrientation.Vertical);
+        side.Add(quickGroup, 0.6);
+        side.Add(tagsGroup, 0.4);
 
-        var side = new LayoutAnchorablePaneGroup
-        {
-            Orientation = Orientation.Vertical,
-            DockWidth = new GridLength(230),
-            DockMinWidth = 140,
-        };
-        var quickPane = new LayoutAnchorablePane(CreateAnchorable(QuickAccessId, QuickAccessTitle, quickAccess))
-        {
-            DockHeight = new GridLength(1.5, GridUnitType.Star),
-        };
-        var tagsPane = new LayoutAnchorablePane(CreateAnchorable(TagsId, TagsTitle, tags))
-        {
-            DockHeight = new GridLength(1, GridUnitType.Star),
-        };
-        side.Children.Add(quickPane);
-        side.Children.Add(tagsPane);
-
-        panel.Children.Add(side);
-        panel.Children.Add(new LayoutDocumentPaneGroup(documentPane));
-        root.RootPanel = panel;
-        return (root, documentPane);
+        var documents = new DockGroup();
+        var root = new DockSplit(DockOrientation.Horizontal);
+        root.Add(side, SideColumnRatio);
+        root.Add(documents, 1 - SideColumnRatio);
+        return (new DockLayout(root), documents);
     }
 
-    public static LayoutAnchorable CreateAnchorable(string id, string title, object content) => new()
+    /// <summary>パネルのタブ（中身は同じインスタンスをずっと使う）。</summary>
+    public static DockItem CreatePanelItem(string id, object content) => new(id, DockItemKind.Panel, content)
     {
-        ContentId = id,
-        Title = title,
-        Content = content,
-        CanClose = false,
-        CanHide = true,
-        AutoHideWidth = 230,
-        FloatingWidth = 260,
-        FloatingHeight = 420,
+        Title = id == TagsId ? TagsTitle : QuickAccessTitle,
+        ToolTip = id == TagsId ? TagsTitle : QuickAccessTitle,
+        Icon = GlyphIcon(id == TagsId ? "" : ""),
     };
 
-    public static string TitleOf(string id) => id == TagsId ? TagsTitle : QuickAccessTitle;
+    /// <summary>Segoe Fluent Icons の字形を 16px のアイコンにする（パネルのタブ用）。</summary>
+    private static ImageSource GlyphIcon(string glyph)
+    {
+        var text = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+            12, Brushes.Black, 1.0);
+        var geometry = text.BuildGeometry(new Point((16 - text.Width) / 2, (16 - text.Height) / 2));
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
+        group.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0x5C, 0x5C, 0x62)), null, geometry));
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
+    }
 }

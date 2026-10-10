@@ -980,6 +980,18 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         if (e.DefinitionsChanged)
         {
             foreach (var item in _byPath.Values) item.RefreshTagDisplay();
+            // タグのタブはタグ名が見出し・場所の欄に出るので、名前の変更を反映する
+            if (_source is TagItemSource tagSource && _services.Tags.Find(tagSource.TagId) is not null)
+            {
+                Title = tagSource.Title;
+                Description = tagSource.Description;
+            }
+        }
+
+        if (e.ReloadAll)
+        {
+            ReloadAllTags();
+            return;
         }
 
         var affected = e.AffectedPaths.Select(p => _byPath.GetValueOrDefault(p)).OfType<FileItemViewModel>().Distinct().ToList();
@@ -1015,6 +1027,49 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         {
             RebuildVisible();
         }
+    }
+
+    /// <summary>
+    /// 他のプロセスがタグを書き換えた（DESIGN 4.13）。どのパスが変わったか分からないので、表示中の全項目のタグを読み直す。
+    /// 項目はその場で書き換えるので、選択とスクロールは保たれる。
+    /// </summary>
+    private void ReloadAllTags()
+    {
+        // タグのタブは TagItemSource が ITagStore.TagsChanged で自分で読み直す（ここで二重に読まない）
+        if (_source is not FolderItemSource folder) return;
+        if (IsLoading)
+        {
+            // 読み込み中の一覧は変更前のタグを持っているかもしれない。読み込み後に読み直す
+            _rescanAfterLoad = true;
+            return;
+        }
+        var seq = ++_tagChangeSeq;
+        foreach (var path in _byPath.Keys) _tagChangedAt[path] = seq;
+        var gen = _generation;
+        var store = _services.TagStore;
+        var folderPath = folder.FolderPath;
+        _ = Task.Run(() => store.GetTagIdsInFolder(folderPath)).ContinueWith(t =>
+        {
+            if (gen != _generation || _disposed) return;
+            if (t.IsFaulted)
+            {
+                AppLog.Error($"タグの再読み込みに失敗: {folderPath}", t.Exception!.GetBaseException());
+                return;
+            }
+            var map = t.Result;
+            var reposition = _comparer.Column == SortColumn.Tags || _tagFilter.Count > 0;
+            var anyChanged = false;
+            foreach (var item in _byPath.Values.ToList())
+            {
+                var tags = map.GetValueOrDefault(item.FullPath) ?? [];
+                if (tags.SequenceEqual(item.TagIds)) continue;
+                item.SetTagIds(tags);
+                anyChanged = true;
+                if (reposition) Reposition(item);
+            }
+            if (!anyChanged && reposition) RebuildVisible();
+            UpdateCounts();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     private void OnSettingsChanged(object? sender, EventArgs e)

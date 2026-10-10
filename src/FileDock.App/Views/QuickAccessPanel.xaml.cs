@@ -85,9 +85,19 @@ public partial class QuickAccessPanel : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _driveTimer.Stop();
-        _hwndSource?.RemoveHook(WndProc);
-        _hwndSource = null;
+        // ドッキングの組み替え（グループの移動・別ウィンドウへの移動）では一度外れてすぐ戻るので、
+        // 外れたままのときだけ止める（Loaded と Unloaded の順序に頼らない）
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (PresentationSource.FromVisual(this) is HwndSource current)
+            {
+                if (!ReferenceEquals(current, _hwndSource)) OnLoaded(this, e);
+                return;
+            }
+            _driveTimer.Stop();
+            _hwndSource?.RemoveHook(WndProc);
+            _hwndSource = null;
+        }, DispatcherPriority.Background);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

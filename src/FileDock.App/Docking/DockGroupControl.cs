@@ -1,0 +1,274 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace FileDock.App.Docking;
+
+/// <summary>
+/// タブ見出し 1 つ: アイコン + 表示名 + 閉じるボタン（アクティブ・ホバー時に表示。幅は常に確保）。
+/// アクティブなタブは上端に線（アクティブなグループならアクセント色、それ以外は灰色）。
+/// </summary>
+internal sealed class DockTabHeader : Border
+{
+    private readonly Rectangle _topLine;
+    private readonly TextBlock _text;
+    private readonly Button _close;
+    private bool _isActive;
+    private bool _isGroupActive;
+
+    public DockTabHeader(DockItem item, DockGroupControl owner)
+    {
+        Item = item;
+        Owner = owner;
+        Height = 30;
+        Padding = new Thickness(10, 0, 4, 0);
+        BorderThickness = new Thickness(0, 0, 1, 0);
+        SetResourceReference(BorderBrushProperty, "DockBorderBrush");
+        Background = Brushes.Transparent;
+        SnapsToDevicePixels = true;
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+        icon.SetBinding(Image.SourceProperty, new Binding(nameof(DockItem.Icon)) { Source = item });
+        grid.Children.Add(icon);
+
+        _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        _text.SetBinding(TextBlock.TextProperty, new Binding(nameof(DockItem.Title)) { Source = item });
+        Grid.SetColumn(_text, 1);
+        grid.Children.Add(_text);
+
+        _close = new Button { Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden };
+        _close.SetResourceReference(StyleProperty, "DockTabCloseButton");
+        _close.Click += (_, _) => owner.Manager.RequestClose(item);
+        Grid.SetColumn(_close, 2);
+        grid.Children.Add(_close);
+
+        _topLine = new Rectangle { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-10, 0, -4, 0), IsHitTestVisible = false };
+        Grid.SetColumnSpan(_topLine, 3);
+        grid.Children.Add(_topLine);
+
+        Child = grid;
+        SetBinding(ToolTipProperty, new Binding(nameof(DockItem.ToolTip)) { Source = item });
+
+        MouseEnter += (_, _) => UpdateVisual();
+        MouseLeave += (_, _) => UpdateVisual();
+        UpdateVisual();
+    }
+
+    public DockItem Item { get; }
+
+    public DockGroupControl Owner { get; }
+
+    public void SetState(bool isActive, bool isGroupActive)
+    {
+        if (_isActive == isActive && _isGroupActive == isGroupActive) return;
+        _isActive = isActive;
+        _isGroupActive = isGroupActive;
+        UpdateVisual();
+    }
+
+    private void UpdateVisual()
+    {
+        var hover = IsMouseOver;
+        if (_isActive) SetResourceReference(BackgroundProperty, "DockTabActiveBrush");
+        else if (hover) SetResourceReference(BackgroundProperty, "DockTabHoverBrush");
+        else Background = Brushes.Transparent;
+
+        if (_isActive) _topLine.SetResourceReference(Shape.FillProperty, _isGroupActive ? "DockAccentBrush" : "DockInactiveLineBrush");
+        else _topLine.Fill = Brushes.Transparent;
+
+        _text.SetResourceReference(TextBlock.ForegroundProperty, _isActive ? "DockTabActiveTextBrush" : "DockTabTextBrush");
+        _close.Visibility = _isActive || hover ? Visibility.Visible : Visibility.Hidden;
+    }
+}
+
+/// <summary>
+/// グループ 1 つ（DESIGN 4.1）: タブ帯（30px、あふれたらホイールで横スクロール + 右端の「▾」）+ 中身。
+/// 中身は全タブの View を子に持ち、アクティブ以外は Collapsed にする（作り直さない）。
+/// </summary>
+internal sealed class DockGroupControl : Grid
+{
+    public const double StripHeight = 30;
+
+    private readonly Grid _strip;
+    private readonly ScrollViewer _scroller;
+    private readonly StackPanel _tabs;
+    private readonly Button _overflow;
+    private readonly Grid _content;
+    private readonly Dictionary<DockItem, DockTabHeader> _headers = new();
+
+    public DockGroupControl(DockManager manager, DockGroup group)
+    {
+        Manager = manager;
+        Group = group;
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(StripHeight) });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        _strip = new Grid();
+        _strip.SetResourceReference(BackgroundProperty, "DockBackgroundBrush");
+        _strip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _strip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        // タブ帯の下端の線（アクティブなタブの白い背景で隠れ、中身とつながって見える）
+        var baseLine = new Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        baseLine.SetResourceReference(Shape.FillProperty, "DockBorderBrush");
+        SetColumnSpan(baseLine, 2);
+        _strip.Children.Add(baseLine);
+
+        _tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        _scroller = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            CanContentScroll = false,
+            Focusable = false,
+            Content = _tabs,
+        };
+        _scroller.PreviewMouseWheel += OnStripWheel;
+        _scroller.ScrollChanged += (_, _) => UpdateOverflow();
+        _strip.Children.Add(_scroller);
+
+        _overflow = new Button { Visibility = Visibility.Hidden };
+        _overflow.SetResourceReference(StyleProperty, "DockOverflowButton");
+        _overflow.Click += OnOverflowClick;
+        SetColumn(_overflow, 1);
+        _strip.Children.Add(_overflow);
+        Children.Add(_strip);
+
+        _content = new Grid { ClipToBounds = true };
+        var contentBorder = new Border { BorderThickness = new Thickness(1, 0, 1, 1), Child = _content, Background = Brushes.White };
+        contentBorder.SetResourceReference(Border.BorderBrushProperty, "DockBorderBrush");
+        SetRow(contentBorder, 1);
+        Children.Add(contentBorder);
+        ContentBorder = contentBorder;
+
+        IsKeyboardFocusWithinChanged += (_, e) =>
+        {
+            if ((bool)e.NewValue) Manager.SetActiveGroup(Group, fromFocus: true);
+        };
+        contentBorder.PreviewMouseDown += (_, _) => Manager.SetActiveGroup(Group, fromFocus: true);
+    }
+
+    public DockManager Manager { get; }
+
+    public DockGroup Group { get; }
+
+    public FrameworkElement Strip => _strip;
+
+    public FrameworkElement ContentBorder { get; }
+
+    public IEnumerable<DockTabHeader> Headers => Group.Items.Select(i => _headers.GetValueOrDefault(i)).OfType<DockTabHeader>();
+
+    /// <summary>モデル（タブの並び・アクティブ）に合わせて見出しと中身をそろえる。</summary>
+    public void Sync()
+    {
+        foreach (var gone in _headers.Keys.Where(i => !ReferenceEquals(i.Group, Group)).ToList()) _headers.Remove(gone);
+        _tabs.Children.Clear();
+        foreach (var item in Group.Items)
+        {
+            if (!_headers.TryGetValue(item, out var header))
+            {
+                header = new DockTabHeader(item, this);
+                Manager.Drag.Attach(header);
+                _headers[item] = header;
+            }
+            _tabs.Children.Add(header);
+        }
+
+        // 中身: 他のグループ（別ウィンドウを含む）から来た View はそこから外して入れる
+        var wanted = Group.Items.Select(i => i.Content).OfType<UIElement>().ToList();
+        foreach (var child in _content.Children.OfType<UIElement>().ToList())
+        {
+            if (!wanted.Contains(child)) _content.Children.Remove(child);
+        }
+        foreach (var element in wanted)
+        {
+            if (_content.Children.Contains(element)) continue;
+            Detach(element);
+            _content.Children.Add(element);
+        }
+        UpdateState();
+        Dispatcher.InvokeAsync(UpdateOverflow, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>中身をこのコントロールから外す（グループが消えたとき）。</summary>
+    public void DetachAll()
+    {
+        _content.Children.Clear();
+        _tabs.Children.Clear();
+        _headers.Clear();
+    }
+
+    internal static void Detach(UIElement element)
+    {
+        if (element is FrameworkElement { Parent: Panel p }) p.Children.Remove(element);
+        else if (element is FrameworkElement { Parent: Decorator d } && ReferenceEquals(d.Child, element)) d.Child = null;
+        else if (element is FrameworkElement { Parent: ContentControl c } && ReferenceEquals(c.Content, element)) c.Content = null;
+    }
+
+    /// <summary>アクティブなタブ・グループの表示を更新する（構造は変えない）。</summary>
+    public void UpdateState()
+    {
+        var groupActive = ReferenceEquals(Manager.ActiveGroup, Group);
+        foreach (var item in Group.Items)
+        {
+            var active = ReferenceEquals(item, Group.ActiveItem);
+            if (_headers.TryGetValue(item, out var header)) header.SetState(active, groupActive);
+            if (item.Content is UIElement element && ReferenceEquals(VisualTreeHelper.GetParent(element), _content))
+                element.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (Group.ActiveItem is { } a && _headers.TryGetValue(a, out var h) && h.IsLoaded) h.BringIntoView();
+    }
+
+    private void UpdateOverflow()
+    {
+        _overflow.Visibility = _tabs.ActualWidth > _scroller.ViewportWidth + 0.5 ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private void OnStripWheel(object sender, MouseWheelEventArgs e)
+    {
+        _scroller.ScrollToHorizontalOffset(_scroller.HorizontalOffset - e.Delta / 2.0);
+        e.Handled = true;
+    }
+
+    private void OnOverflowClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = _overflow, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var item in Group.Items)
+        {
+            var mi = new MenuItem
+            {
+                Header = item.Title,
+                ToolTip = item.ToolTip,
+                IsChecked = ReferenceEquals(item, Group.ActiveItem),
+                Icon = item.Icon is { } icon ? new Image { Source = icon, Width = 16, Height = 16 } : null,
+            };
+            mi.Click += (_, _) => Manager.Activate(item, focus: true);
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
+    // ---- ヒットテスト（ドラッグ）用の矩形 ----
+
+    public Rect BoundsIn(Visual ancestor) => RectIn(this, ancestor);
+
+    public Rect StripBoundsIn(Visual ancestor) => RectIn(_strip, ancestor);
+
+    public Rect ContentBoundsIn(Visual ancestor) => RectIn(ContentBorder, ancestor);
+
+    public IReadOnlyList<Rect> TabBoundsIn(Visual ancestor) => Headers.Where(h => h.IsVisible).Select(h => RectIn(h, ancestor)).ToList();
+
+    private static Rect RectIn(FrameworkElement element, Visual ancestor)
+    {
+        if (!element.IsVisible || !ancestor.IsAncestorOf(element)) return Rect.Empty;
+        return element.TransformToAncestor(ancestor).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    }
+}

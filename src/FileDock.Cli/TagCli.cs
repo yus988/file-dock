@@ -1,0 +1,702 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using FileDock.Core.Paths;
+using FileDock.Core.Settings;
+using FileDock.Core.Tags;
+using Microsoft.Data.Sqlite;
+
+namespace FileDock.Cli;
+
+/// <summary>
+/// filedock-tag の本体。エージェント（Claude Code / Codex）がシェルからタグを操作するためのコマンド（DESIGN 4.13）。
+/// Console を直接触らないので、テストからプロセス内で呼べる。
+/// </summary>
+public static class TagCli
+{
+    public const int ExitOk = 0;
+    public const int ExitUsage = 1;
+    public const int ExitNotFound = 2;
+    public const int ExitDatabase = 3;
+
+    private sealed class CliException(int exitCode, string message) : Exception(message)
+    {
+        public int ExitCode { get; } = exitCode;
+    }
+
+    private sealed class Options
+    {
+        public string? Command;
+        public readonly List<string> Positionals = [];
+        public readonly HashSet<string> Given = new(StringComparer.Ordinal);
+        public bool Json, Create, AllowMissing, Stdin, Yes, Help;
+        public string? Color, Under, DataDir;
+    }
+
+    private static readonly string[] ValueOptions = ["color", "under", "data-dir"];
+    private static readonly string[] FlagOptions = ["json", "create", "allow-missing", "stdin", "yes", "help"];
+
+    // コマンドごとに使えるオプション（--json --data-dir --help は全コマンド共通）
+    private static readonly Dictionary<string, string[]> CommandOptions = new(StringComparer.Ordinal)
+    {
+        ["list"] = [],
+        ["add"] = ["create", "color", "allow-missing", "stdin"],
+        ["remove"] = ["stdin"],
+        ["clear"] = ["stdin"],
+        ["show"] = ["stdin"],
+        ["find"] = ["under"],
+        ["create"] = ["color"],
+        ["rename"] = [],
+        ["color"] = [],
+        ["delete"] = ["yes"],
+    };
+
+    private static readonly JsonWriterOptions JsonOptions = new()
+    {
+        Indented = true,
+        // 日本語をエスケープせずに出す（読みやすさのため。JSON としては同値）
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static readonly (string[] Names, TagColor Color)[] ColorNames =
+    [
+        (["red", "レッド", "赤"], TagColor.Red),
+        (["orange", "オレンジ", "橙"], TagColor.Orange),
+        (["yellow", "イエロー", "黄"], TagColor.Yellow),
+        (["green", "グリーン", "緑"], TagColor.Green),
+        (["blue", "ブルー", "青"], TagColor.Blue),
+        (["purple", "パープル", "紫"], TagColor.Purple),
+        (["gray", "grey", "グレイ", "グレー", "灰"], TagColor.Gray),
+        (["none", "なし", "無し"], TagColor.None),
+    ];
+
+    /// <summary>エントリポイント。戻り値は終了コード（0 成功 / 1 使い方の誤り / 2 タグ・パスが見つからない / 3 DB エラー）。</summary>
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr, TextReader stdin, string currentDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        ArgumentNullException.ThrowIfNull(stdin);
+        ArgumentException.ThrowIfNullOrEmpty(currentDirectory);
+
+        var json = args.Contains("--json");
+        try
+        {
+            var options = Parse(args);
+            json = options.Json;
+            if (options.Help || options.Command is null || options.Command == "help")
+            {
+                if (options.Command is null && !options.Help)
+                {
+                    stderr.Write(Usage);
+                    return ExitUsage;
+                }
+                stdout.Write(Usage);
+                return ExitOk;
+            }
+            ValidateOptions(options);
+            return Execute(options, stdout, stderr, stdin, currentDirectory);
+        }
+        catch (CliException ex)
+        {
+            return Fail(ex.ExitCode, ex.Message, json, stdout, stderr);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            return Fail(ExitDatabase, $"タグ DB のエラー: {ex.Message}", json, stdout, stderr);
+        }
+    }
+
+    // ---- 引数 ----
+
+    private static Options Parse(string[] args)
+    {
+        var o = new Options();
+        var onlyPositionals = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (onlyPositionals || a.Length < 2 || a[0] != '-')
+            {
+                if (o.Command is null && !onlyPositionals) o.Command = a;
+                else o.Positionals.Add(a);
+                continue;
+            }
+            if (a == "--")
+            {
+                onlyPositionals = true;
+                continue;
+            }
+            if (a is "-h" or "-?" or "/?")
+            {
+                o.Help = true;
+                continue;
+            }
+            if (!a.StartsWith("--", StringComparison.Ordinal))
+                throw new CliException(ExitUsage, $"不明なオプション: {a}（--help で使い方を表示）");
+
+            var body = a[2..];
+            string? inline = null;
+            var eq = body.IndexOf('=');
+            if (eq >= 0)
+            {
+                inline = body[(eq + 1)..];
+                body = body[..eq];
+            }
+            var name = body.ToLowerInvariant();
+            if (ValueOptions.Contains(name))
+            {
+                var value = inline;
+                if (value is null)
+                {
+                    if (i + 1 >= args.Length) throw new CliException(ExitUsage, $"--{name} に値がありません。");
+                    value = args[++i];
+                }
+                switch (name)
+                {
+                    case "color": o.Color = value; break;
+                    case "under": o.Under = value; break;
+                    case "data-dir": o.DataDir = value; break;
+                }
+            }
+            else if (FlagOptions.Contains(name))
+            {
+                if (inline is not null) throw new CliException(ExitUsage, $"--{name} は値を取りません。");
+                switch (name)
+                {
+                    case "json": o.Json = true; break;
+                    case "create": o.Create = true; break;
+                    case "allow-missing": o.AllowMissing = true; break;
+                    case "stdin": o.Stdin = true; break;
+                    case "yes": o.Yes = true; break;
+                    case "help": o.Help = true; break;
+                }
+            }
+            else
+            {
+                throw new CliException(ExitUsage, $"不明なオプション: {a}（--help で使い方を表示）");
+            }
+            o.Given.Add(name);
+        }
+        return o;
+    }
+
+    private static void ValidateOptions(Options o)
+    {
+        if (!CommandOptions.TryGetValue(o.Command!, out var allowed))
+            throw new CliException(ExitUsage, $"不明なコマンド: {o.Command}（--help で使い方を表示）");
+        foreach (var name in o.Given)
+        {
+            if (name is "json" or "data-dir" or "help") continue;
+            if (!allowed.Contains(name))
+                throw new CliException(ExitUsage, $"{o.Command} では --{name} を使えません。");
+        }
+        if (o.Command == "add" && o.Color is not null && !o.Create)
+            throw new CliException(ExitUsage, "add の --color は --create と一緒に指定します（作成するタグの色）。");
+    }
+
+    private static void ExpectPositionals(Options o, int count, string usage)
+    {
+        if (o.Positionals.Count != count)
+            throw new CliException(ExitUsage, $"引数の数が違います。使い方: filedock-tag {usage}");
+    }
+
+    // ---- 実行 ----
+
+    private static int Execute(Options o, TextWriter stdout, TextWriter stderr, TextReader stdin, string cwd)
+    {
+        // 引数の検査（DB を開く前に済ませる）
+        switch (o.Command)
+        {
+            case "list": ExpectPositionals(o, 0, "list"); break;
+            case "find": ExpectPositionals(o, 1, "find <タグ> [--under <フォルダ>]"); break;
+            case "create": ExpectPositionals(o, 1, "create <名前> [--color <色>]"); break;
+            case "rename": ExpectPositionals(o, 2, "rename <タグ> <新しい名前>"); break;
+            case "color": ExpectPositionals(o, 2, "color <タグ> <色>"); break;
+            case "delete": ExpectPositionals(o, 1, "delete <タグ> --yes"); break;
+        }
+        if (o.Command == "delete" && !o.Yes)
+            throw new CliException(ExitUsage, "削除には --yes が必要です（タグとその付与がすべて消えます）。");
+        var color = o.Color is null ? (TagColor?)null : ParseColor(o.Color);
+        TagColor? colorArg = o.Command == "color" ? ParseColor(o.Positionals[1]) : null;
+
+        IReadOnlyList<string> paths = [];
+        if (o.Command is "add" or "remove" or "clear" or "show")
+        {
+            var raw = o.Command is "clear" or "show" ? o.Positionals : o.Positionals.Skip(1).ToList();
+            if (o.Command is "add" or "remove" && o.Positionals.Count == 0)
+                throw new CliException(ExitUsage, $"タグを指定してください。使い方: filedock-tag {o.Command} <タグ> <パス…>");
+            paths = ResolvePaths(raw, o.Stdin ? stdin : null, cwd);
+            if (paths.Count == 0)
+                throw new CliException(ExitUsage, "パスを指定してください（引数か --stdin）。");
+        }
+        var under = o.Under is null ? null : ResolvePath(o.Under, cwd);
+
+        using var store = OpenStore(o, cwd);
+        var output = new Output(o.Json, o.Command!, stdout, stderr);
+        switch (o.Command)
+        {
+            case "list": List(store, output); break;
+            case "add": Add(store, output, o, paths, color); break;
+            case "remove": Remove(store, output, o.Positionals[0], paths); break;
+            case "clear": Clear(store, output, paths); break;
+            case "show": Show(store, output, paths); break;
+            case "find": Find(store, output, o.Positionals[0], under); break;
+            case "create": Create(store, output, o.Positionals[0], color ?? TagColor.None); break;
+            case "rename": Rename(store, output, o.Positionals[0], o.Positionals[1]); break;
+            case "color": Recolor(store, output, o.Positionals[0], colorArg!.Value); break;
+            case "delete": Delete(store, output, o.Positionals[0]); break;
+        }
+        output.Flush();
+        return ExitOk;
+    }
+
+    private static SqliteTagStore OpenStore(Options o, string cwd)
+    {
+        // アプリ（AppServices）と同じ解決: settings.json の TagDatabasePath、無ければ DataDirectory\tags.db
+        var settings = new JsonSettingsStore(o.DataDir is null ? null : Path.GetFullPath(o.DataDir, cwd));
+        var configured = settings.Load().TagDatabasePath;
+        var dbPath = string.IsNullOrWhiteSpace(configured) ? Path.Combine(settings.DataDirectory, "tags.db") : configured;
+        return new SqliteTagStore(dbPath);
+    }
+
+    private static void List(SqliteTagStore store, Output output)
+    {
+        var counts = store.GetTagCounts();
+        var tags = store.GetTags();
+        output.Json(w =>
+        {
+            w.WriteStartArray("tags");
+            foreach (var t in tags) WriteTag(w, t, counts.GetValueOrDefault(t.Id));
+            w.WriteEndArray();
+        });
+        if (tags.Count == 0) output.Note("タグがありません。");
+        foreach (var t in tags)
+            output.Line($"#{t.Id}\t{t.Name}\t{ColorName(t.Color)}\t{counts.GetValueOrDefault(t.Id)} 件");
+    }
+
+    private static void Add(SqliteTagStore store, Output output, Options o, IReadOnlyList<string> paths, TagColor? color)
+    {
+        if (!o.AllowMissing)
+        {
+            var missing = paths.Where(p => !Exists(p)).ToList();
+            if (missing.Count > 0)
+            {
+                throw new CliException(ExitNotFound,
+                    "見つからないパスがあります（--allow-missing で付与できます）:" + Environment.NewLine
+                    + string.Join(Environment.NewLine, missing.Select(p => "  " + p)));
+            }
+        }
+
+        var reference = o.Positionals[0];
+        var tag = FindTag(store, reference);
+        var created = false;
+        if (tag is null)
+        {
+            if (!o.Create) throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}（--create で作成できます）");
+            if (reference.StartsWith('#') && long.TryParse(reference.AsSpan(1), out _))
+                throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}（#ID のタグは作成できません）");
+            tag = CreateTagOrThrow(store, reference, color ?? TagColor.None);
+            created = true;
+        }
+
+        var added = paths.Where(p => !store.GetTagIds(p).Contains(tag.Id)).ToList();
+        store.AddTag(paths.ToList(), tag.Id);
+
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, tag);
+            w.WriteBoolean("created", created);
+            WritePaths(w, "paths", paths);
+            WritePaths(w, "added", added);
+        });
+        if (created) output.Line($"タグ「{tag.Name}」(#{tag.Id}, {ColorLabel(tag.Color)}) を作成しました。");
+        output.Line($"タグ「{tag.Name}」を {paths.Count} 件に付けました（新たに付けたもの {added.Count} 件）。");
+        foreach (var p in paths) output.Line((added.Contains(p) ? "  + " : "  = ") + p);
+    }
+
+    private static void Remove(SqliteTagStore store, Output output, string reference, IReadOnlyList<string> paths)
+    {
+        var tag = RequireTag(store, reference);
+        var removed = paths.Where(p => store.GetTagIds(p).Contains(tag.Id)).ToList();
+        store.RemoveTag(paths.ToList(), tag.Id);
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, tag);
+            WritePaths(w, "paths", paths);
+            WritePaths(w, "removed", removed);
+        });
+        output.Line($"タグ「{tag.Name}」を {removed.Count} 件から外しました（指定 {paths.Count} 件）。");
+        foreach (var p in removed) output.Line("  - " + p);
+    }
+
+    private static void Clear(SqliteTagStore store, Output output, IReadOnlyList<string> paths)
+    {
+        var cleared = paths.Where(p => store.GetTagIds(p).Count > 0).ToList();
+        store.ClearTags(paths.ToList());
+        output.Json(w =>
+        {
+            WritePaths(w, "paths", paths);
+            WritePaths(w, "cleared", cleared);
+        });
+        output.Line($"{cleared.Count} 件のタグをすべて外しました（指定 {paths.Count} 件）。");
+        foreach (var p in cleared) output.Line("  - " + p);
+    }
+
+    private static void Show(SqliteTagStore store, Output output, IReadOnlyList<string> paths)
+    {
+        var byId = store.GetTags().ToDictionary(t => t.Id);
+        var items = paths
+            .Select(p => (Path: p, Exists: Exists(p),
+                Tags: store.GetTagIds(p).Select(id => byId.GetValueOrDefault(id)).OfType<TagDefinition>().ToList()))
+            .ToList();
+        output.Json(w =>
+        {
+            w.WriteStartArray("items");
+            foreach (var (path, exists, tags) in items)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", path);
+                w.WriteBoolean("exists", exists);
+                w.WriteStartArray("tags");
+                foreach (var t in tags) WriteTag(w, t);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        });
+        foreach (var (path, exists, tags) in items)
+        {
+            var names = tags.Count == 0 ? "（タグなし）" : string.Join(", ", tags.Select(t => t.Name));
+            output.Line($"{path}{(exists ? "" : "  [見つかりません]")}\t{names}");
+        }
+    }
+
+    private static void Find(SqliteTagStore store, Output output, string reference, string? under)
+    {
+        var tag = RequireTag(store, reference);
+        var items = store.GetPathsWithTag(tag.Id)
+            .Where(p => under is null || PathUtil.IsSameOrDescendant(under, p.Path))
+            .ToList();
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, tag);
+            if (under is null) w.WriteNull("under");
+            else w.WriteString("under", under);
+            w.WriteStartArray("items");
+            foreach (var p in items)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", p.Path);
+                w.WriteBoolean("exists", p.Exists);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        });
+        if (items.Count == 0) output.Note($"タグ「{tag.Name}」の付いた項目はありません。");
+        foreach (var p in items) output.Line(p.Exists ? p.Path : p.Path + "\t[見つかりません]");
+    }
+
+    private static void Create(SqliteTagStore store, Output output, string name, TagColor color)
+    {
+        var tag = CreateTagOrThrow(store, name, color);
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, tag);
+        });
+        output.Line($"タグ「{tag.Name}」(#{tag.Id}, {ColorLabel(tag.Color)}) を作成しました。");
+    }
+
+    private static void Rename(SqliteTagStore store, Output output, string reference, string newName)
+    {
+        var tag = RequireTag(store, reference);
+        UpdateOrThrow(store, tag.Id, newName, tag.Color);
+        var updated = store.FindTag(tag.Id)!;
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, updated);
+        });
+        output.Line($"タグ「{tag.Name}」の名前を「{updated.Name}」に変えました。");
+    }
+
+    private static void Recolor(SqliteTagStore store, Output output, string reference, TagColor color)
+    {
+        var tag = RequireTag(store, reference);
+        UpdateOrThrow(store, tag.Id, tag.Name, color);
+        var updated = store.FindTag(tag.Id)!;
+        output.Json(w =>
+        {
+            w.WritePropertyName("tag");
+            WriteTag(w, updated);
+        });
+        output.Line($"タグ「{updated.Name}」の色を {ColorLabel(updated.Color)} にしました。");
+    }
+
+    private static void Delete(SqliteTagStore store, Output output, string reference)
+    {
+        var tag = RequireTag(store, reference);
+        var count = store.GetTagCounts().GetValueOrDefault(tag.Id);
+        store.DeleteTag(tag.Id);
+        output.Json(w =>
+        {
+            w.WritePropertyName("deleted");
+            WriteTag(w, tag);
+            w.WriteNumber("removedAssignments", count);
+        });
+        output.Line($"タグ「{tag.Name}」(#{tag.Id}) を削除しました（外れた付与 {count} 件）。");
+    }
+
+    // ---- タグ・色・パス ----
+
+    private static TagDefinition? FindTag(SqliteTagStore store, string reference)
+    {
+        var r = reference.Trim();
+        if (r.StartsWith('#') && long.TryParse(r.AsSpan(1), out var id))
+            return store.FindTag(id) ?? store.FindTagByName(r);
+        return r.Length == 0 ? null : store.FindTagByName(r);
+    }
+
+    private static TagDefinition RequireTag(SqliteTagStore store, string reference)
+        => FindTag(store, reference) ?? throw new CliException(ExitNotFound, $"タグが見つかりません: {reference}");
+
+    private static TagDefinition CreateTagOrThrow(SqliteTagStore store, string name, TagColor color)
+    {
+        try
+        {
+            return store.CreateTag(name, color);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new CliException(ExitUsage, StripParamName(ex));
+        }
+    }
+
+    private static void UpdateOrThrow(SqliteTagStore store, long id, string name, TagColor color)
+    {
+        try
+        {
+            store.UpdateTag(id, name, color);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new CliException(ExitUsage, StripParamName(ex));
+        }
+    }
+
+    // ArgumentException.Message には " (Parameter 'name')" が付くので、日本語の本文だけ返す
+    private static string StripParamName(ArgumentException ex)
+    {
+        var m = ex.Message;
+        var i = ex.ParamName is null ? -1 : m.LastIndexOf(" (Parameter", StringComparison.Ordinal);
+        return i > 0 ? m[..i] : m;
+    }
+
+    private static TagColor ParseColor(string raw)
+    {
+        var s = raw.Trim();
+        foreach (var (names, color) in ColorNames)
+        {
+            if (names.Any(n => string.Equals(n, s, StringComparison.OrdinalIgnoreCase))) return color;
+        }
+        throw new CliException(ExitUsage,
+            $"不明な色: {raw}（red orange yellow green blue purple gray none、またはレッド オレンジ イエロー グリーン ブルー パープル グレイ なし）");
+    }
+
+    private static string ColorName(TagColor color) => color.ToString().ToLowerInvariant();
+
+    private static string ColorLabel(TagColor color) => color switch
+    {
+        TagColor.Red => "レッド",
+        TagColor.Orange => "オレンジ",
+        TagColor.Yellow => "イエロー",
+        TagColor.Green => "グリーン",
+        TagColor.Blue => "ブルー",
+        TagColor.Purple => "パープル",
+        TagColor.Gray => "グレイ",
+        _ => "色なし",
+    };
+
+    private static List<string> ResolvePaths(IEnumerable<string> args, TextReader? stdin, string cwd)
+    {
+        var raw = new List<string>(args);
+        if (stdin is not null)
+        {
+            var text = stdin.ReadToEnd();
+            raw.AddRange(text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        return raw.Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => ResolvePath(r, cwd))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>絶対パス・file:// URI・%ENV%・~ は PathInput で、相対パスはカレントフォルダ基準で解釈し、正規化したフルパスを返す。</summary>
+    private static string ResolvePath(string raw, string cwd)
+    {
+        var s = raw.Trim();
+        var absolute = PathInput.Normalize(s);
+        if (absolute is not null) return absolute;
+
+        var relative = StripQuotes(s).Replace('/', '\\');
+        if (relative.Length == 0) throw new CliException(ExitUsage, $"パスを解釈できません: {raw}");
+        try
+        {
+            return PathUtil.NormalizeFullPath(Path.GetFullPath(relative, cwd));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new CliException(ExitUsage, $"パスを解釈できません: {raw}");
+        }
+    }
+
+    private static string StripQuotes(string s)
+    {
+        while (s.Length >= 2 && ((s[0] == '"' && s[^1] == '"') || (s[0] == '\'' && s[^1] == '\'')))
+            s = s[1..^1].Trim();
+        return s.Trim('"');
+    }
+
+    private static bool Exists(string path)
+    {
+        try
+        {
+            return File.Exists(path) || Directory.Exists(path);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // ---- 出力 ----
+
+    private static void WriteTag(Utf8JsonWriter w, TagDefinition t, int? count = null)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("id", t.Id);
+        w.WriteString("name", t.Name);
+        w.WriteString("color", ColorName(t.Color));
+        w.WriteNumber("sortOrder", t.SortOrder);
+        if (count is { } c) w.WriteNumber("count", c);
+        w.WriteEndObject();
+    }
+
+    private static void WritePaths(Utf8JsonWriter w, string name, IEnumerable<string> paths)
+    {
+        w.WriteStartArray(name);
+        foreach (var p in paths) w.WriteStringValue(p);
+        w.WriteEndArray();
+    }
+
+    private static int Fail(int exitCode, string message, bool json, TextWriter stdout, TextWriter stderr)
+    {
+        stderr.WriteLine($"エラー: {message}");
+        if (json)
+        {
+            stdout.WriteLine(BuildJson(w =>
+            {
+                w.WriteBoolean("ok", false);
+                w.WriteNumber("exitCode", exitCode);
+                w.WriteString("error", message);
+            }));
+        }
+        return exitCode;
+    }
+
+    private static string BuildJson(Action<Utf8JsonWriter> body)
+    {
+        using var buffer = new MemoryStream();
+        using (var w = new Utf8JsonWriter(buffer, JsonOptions))
+        {
+            w.WriteStartObject();
+            body(w);
+            w.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>--json なら JSON 1 個だけを stdout へ、そうでなければ人向けの行を stdout（補足は stderr）へ。</summary>
+    private sealed class Output(bool json, string command, TextWriter stdout, TextWriter stderr)
+    {
+        private Action<Utf8JsonWriter>? _json;
+
+        public void Json(Action<Utf8JsonWriter> body) => _json = body;
+
+        public void Line(string text)
+        {
+            if (!json) stdout.WriteLine(text);
+        }
+
+        public void Note(string text)
+        {
+            if (!json) stderr.WriteLine(text);
+        }
+
+        public void Flush()
+        {
+            if (!json) return;
+            stdout.WriteLine(BuildJson(w =>
+            {
+                w.WriteBoolean("ok", true);
+                w.WriteString("command", command);
+                _json?.Invoke(w);
+            }));
+        }
+    }
+
+    // ---- 使い方 ----
+
+    internal const string Usage = """
+        filedock-tag — FileDock のタグを操作する（エージェント・スクリプト向け）
+
+        使い方:
+          filedock-tag list                                  タグ一覧（ID・名前・色・件数）
+          filedock-tag add <タグ> <パス…> [--create [--color <色>]] [--allow-missing] [--stdin]
+                                                             付与（--create: タグが無ければ作る）
+          filedock-tag remove <タグ> <パス…> [--stdin]       外す
+          filedock-tag clear <パス…> [--stdin]               すべてのタグを外す
+          filedock-tag show <パス…> [--stdin]                各パスのタグ
+          filedock-tag find <タグ> [--under <フォルダ>]      タグの付いたパス（見つからないものに印）
+          filedock-tag create <名前> [--color <色>]          タグを作る
+          filedock-tag rename <タグ> <新しい名前>            名前を変える
+          filedock-tag color <タグ> <色>                     色を変える
+          filedock-tag delete <タグ> --yes                   タグとその付与をすべて消す
+
+        <タグ>  名前（大文字小文字無視）または #ID（例 #3）
+        <色>    red orange yellow green blue purple gray none
+                レッド オレンジ イエロー グリーン ブルー パープル グレイ なし
+        <パス>  絶対パス・相対パス（カレントフォルダ基準）。引用符は外す。
+                --stdin で改行区切りのパスを標準入力（UTF-8）から読む（引数のパスに追加）。
+                add は存在しないパスをエラーにする（--allow-missing で許可）。
+
+        共通オプション:
+          --json             機械可読な JSON を標準出力へ 1 個だけ出す
+          --data-dir <dir>   データフォルダ（既定 %APPDATA%\FileDock。環境変数 FILEDOCK_DATA_DIR と同じ）
+          --help, -h         この説明
+          --                 以降をすべてパスとして扱う
+
+        終了コード: 0 成功 / 1 使い方の誤り（不明な色・重複したタグ名・--yes なしの delete を含む）
+                    2 タグ・パスが見つからない / 3 DB エラー
+
+        JSON（--json）:
+          共通    {"ok": true, "command": "<コマンド>", ...}
+          失敗    {"ok": false, "exitCode": <1|2|3>, "error": "<メッセージ>"}
+          <tag>   {"id": 1, "name": "レッド", "color": "red", "sortOrder": 0}
+          list    "tags": [<tag> + "count": <件数>]
+          add     "tag": <tag>, "created": bool, "paths": [全パス], "added": [新たに付けたパス]
+          remove  "tag": <tag>, "paths": [...], "removed": [実際に外れたパス]
+          clear   "paths": [...], "cleared": [タグが付いていたパス]
+          show    "items": [{"path": "...", "exists": bool, "tags": [<tag>]}]
+          find    "tag": <tag>, "under": "<フォルダ>" | null, "items": [{"path": "...", "exists": bool}]
+          create / rename / color   "tag": <tag>
+          delete  "deleted": <tag>, "removedAssignments": <件数>
+          パスはすべて正規化したフルパス。
+
+        起動中の FileDock は約 1 秒で変更を反映する。
+
+        """;
+}
