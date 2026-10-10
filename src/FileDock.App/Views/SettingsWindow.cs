@@ -81,6 +81,8 @@ public sealed class SettingsWindow : Window
         root.Children.Add(Section("表示"));
         root.Children.Add(Check("隠しファイルを表示する（Ctrl+H）", S.ShowHiddenFiles, v => Update(s => s.ShowHiddenFiles = v)));
         root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
+        root.Children.Add(Check("一覧の空き部分のダブルクリックで上の階層へ", S.DoubleClickBackgroundGoesUp, v => Update(s => s.DoubleClickBackgroundGoesUp = v)));
+        root.Children.Add(Row("既定の表示モード（表示モードを記憶していないフォルダー）", ViewModeChoice()));
         root.Children.Add(Row("タブ名の最大幅（半角換算の文字数。全角は 2）",
             Number(S.TabTitleMaxUnits, 8, 120, v => Update(s => s.TabTitleMaxUnits = v))));
         root.Children.Add(Row("一覧のフォントサイズ",
@@ -148,6 +150,19 @@ public sealed class SettingsWindow : Window
 
         _loading = false;
         return new Border { Padding = new Thickness(20, 16, 20, 16), Child = root };
+    }
+
+    /// <summary>既定の表示モード（DESIGN 4.3.1）。</summary>
+    private ComboBox ViewModeChoice()
+    {
+        var combo = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var mode in ViewModes.MenuOrder)
+            combo.Items.Add(new ComboBoxItem { Content = ViewModes.Label(mode), Tag = mode, IsSelected = mode == S.DefaultViewMode });
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: ViewMode m }) Update(s => s.DefaultViewMode = m);
+        };
+        return combo;
     }
 
     private static TextBlock Section(string text) => new()

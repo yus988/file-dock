@@ -8,9 +8,9 @@ internal sealed class StaWorker : IDisposable
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _thread;
 
-    public StaWorker(string name)
+    public StaWorker(string name, ThreadPriority priority = ThreadPriority.Normal)
     {
-        _thread = new Thread(Run) { IsBackground = true, Name = name };
+        _thread = new Thread(Run) { IsBackground = true, Name = name, Priority = priority };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
     }

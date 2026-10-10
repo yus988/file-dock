@@ -65,6 +65,9 @@ public sealed class DockItemData
     public long? TagId { get; set; }
     public SortColumn SortColumn { get; set; } = SortColumn.Name;
     public bool SortDescending { get; set; }
+
+    /// <summary>タグのタブの表示モード（DESIGN 4.3.1）。無ければ詳細。フォルダのタブはフォルダごとの記憶（folderviews.json）を使う。</summary>
+    public FileDock.Core.Settings.ViewMode? ViewMode { get; set; }
 }
 
 /// <summary>DockLayout ⇔ DockNodeData / JSON の変換（UI に依存しない）。</summary>

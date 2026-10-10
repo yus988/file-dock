@@ -58,6 +58,7 @@ public partial class MainWindow : Window
             w.KeyDown += OnWindowKeyDown;
         };
         Activated += OnWindowActivated;
+        InstallViewModeMenu();
         Loaded += (_, _) => OpenPendingFloating();
         // タブ・フローティングウィンドウの破棄より前に、終了中であることを知らせる（フローティングを閉じてもタブを閉じない）
         Closing += (_, _) => _dock.IsShuttingDown = true;

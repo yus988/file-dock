@@ -215,6 +215,7 @@ public static class CaptureRunner
                     view.ShowToast(@"パスをコピーしました: C:\Users\example\Documents\とても長いフォルダー名_プロジェクト資料\報告書.docx");
                     break;
                 default:
+                    if (await ViewModeCapture.TryApply(window, view, state, _output!)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;
             }
@@ -337,7 +338,7 @@ public static class CaptureRunner
         SaveElement(root, output, window.Background ?? Brushes.White);
     }
 
-    private static void SaveElement(FrameworkElement root, string output, Brush backgroundBrush)
+    internal static void SaveElement(FrameworkElement root, string output, Brush backgroundBrush)
     {
         root.UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(root);

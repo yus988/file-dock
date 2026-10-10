@@ -351,6 +351,7 @@ public sealed partial class TabManager : ITabManager
             var tagItem = new DockItem(tagView.TabId, DockItemKind.Tag, tagView);
             Register(tagView, tagItem);
             tagView.ViewModel.SetSort(data.SortColumn, data.SortDescending);
+            tagView.RestoreTabViewMode(data.ViewMode);
             _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
             return tagItem;
         }
@@ -390,6 +391,7 @@ public sealed partial class TabManager : ITabManager
             TagId = s.TagId,
             SortColumn = s.SortColumn,
             SortDescending = s.SortDescending,
+            ViewMode = view.TabViewModeForSave,
         };
     }
 

@@ -8,7 +8,19 @@ public sealed class ThumbnailProvider : IThumbnailProvider, IDisposable
 {
     private const int SIIGBF_RESIZETOFIT = 0x0;
 
-    private readonly StaWorker _worker = new("FileDock.ThumbnailProvider");
+    private readonly StaWorker _worker;
+
+    public ThumbnailProvider()
+        : this(lowPriority: false)
+    {
+    }
+
+    /// <param name="lowPriority">ワーカースレッドを低い優先度で動かす（ネットワーク上のパス用の別ワーカー）。</param>
+    public ThumbnailProvider(bool lowPriority)
+    {
+        _worker = new StaWorker(lowPriority ? "FileDock.ThumbnailProvider.Network" : "FileDock.ThumbnailProvider",
+            lowPriority ? ThreadPriority.BelowNormal : ThreadPriority.Normal);
+    }
 
     public Task<ImageSource?> GetThumbnailAsync(string path, int sizePx, CancellationToken cancellationToken = default)
     {

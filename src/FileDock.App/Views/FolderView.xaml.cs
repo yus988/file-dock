@@ -91,6 +91,7 @@ public partial class FolderView : UserControl, IDisposable
         List.AddHandler(MouseDownEvent, new MouseButtonEventHandler(OnListMouseDown), handledEventsToo: true);
         InitializeDragDrop();
         InitializeTagChips();
+        InitializeViewModes();
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDownView;
@@ -173,6 +174,7 @@ public partial class FolderView : UserControl, IDisposable
 
     public void FocusFilter()
     {
+        ExpandFilterBox(focus: false);
         FilterBox.Focus();
         FilterBox.SelectAll();
     }
@@ -403,7 +405,8 @@ public partial class FolderView : UserControl, IDisposable
     {
         _savedSelection = SelectedItems.ToList();
         _savedAllSelected = _savedSelection.Count > 0 && _savedSelection.Count == List.Items.Count;
-        _savedTopItem = null;
+        _savedTopItem = IconModeTopItem();
+        if (IsIconMode) return;
         if (ListScrollViewer is { } sv && List.Items.Count > 0)
         {
             var index = (int)Math.Clamp(sv.VerticalOffset, 0, List.Items.Count - 1);
@@ -429,6 +432,7 @@ public partial class FolderView : UserControl, IDisposable
         _savedTopItem = null;
         Dispatcher.InvokeAsync(() =>
         {
+            if (RestoreIconModeTop(top)) return;
             if (ListScrollViewer is not { } sv) return;
             var index = top is null ? -1 : List.Items.IndexOf(top);
             if (index >= 0) sv.ScrollToVerticalOffset(index);
