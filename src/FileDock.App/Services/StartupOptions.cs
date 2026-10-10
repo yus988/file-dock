@@ -48,6 +48,14 @@ public sealed class StartupOptions
 
     public bool CaptureDrop { get; private set; }
 
+    /// <summary>
+    /// キャプチャ専用: パネル項目のドラッグ（"項目:グループ:行き先"。複数可。DESIGN 4.1「パネル項目のドラッグで開く」）。
+    /// 項目 = qa:N / fav:N / drive:N（クイックアクセス・お気に入り・ドライブの N 番目、1 始まり）か tag:タグ名、
+    /// グループ = --capture-drag と同じ番号か fK.N（K 番目のフローティングウィンドウの N 番目のグループ）。ルートの端・float では - でよい。
+    /// 行き先 = --capture-drag と同じ + float（どのウィンドウの上でもない）。--capture-drop があれば順に開いた後の配置を撮る。
+    /// </summary>
+    public List<string> CapturePanelDrags { get; } = [];
+
     public List<string> Errors { get; } = [];
 
     public static StartupOptions Parse(IReadOnlyList<string> args)
@@ -119,6 +127,9 @@ public sealed class StartupOptions
                     break;
                 case "--capture-drag":
                     if (Next() is { } drag) o.CaptureDrags.Add(drag);
+                    break;
+                case "--capture-panel-drag":
+                    if (Next() is { } panelDrag) o.CapturePanelDrags.Add(panelDrag);
                     break;
                 case "--capture-drop":
                     o.CaptureDrop = true;

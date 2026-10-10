@@ -93,7 +93,7 @@ public static partial class CaptureRunner
             {
                 try
                 {
-                    if (o.CaptureNavigate is not null || o.CaptureUi.Count > 0 || o.CaptureDrags.Count > 0)
+                    if (o.CaptureNavigate is not null || o.CaptureUi.Count > 0 || o.CaptureDrags.Count > 0 || o.CapturePanelDrags.Count > 0)
                     {
                         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                         await Task.Delay(500);
@@ -110,6 +110,7 @@ public static partial class CaptureRunner
                     }
                     foreach (var state in o.CaptureUi) await ApplyUiState(window, state);
                     await ApplyDrags(window, o);
+                    await ApplyPanelDrags(window, o);
                     ReportSnapHitTest(window);
                 }
                 catch (Exception ex)
