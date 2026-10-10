@@ -32,4 +32,24 @@ public sealed class AppSettings
 
     /// <summary>GPU で描画する。既定はソフトウェア描画（環境によってハードウェア描画で表示が乱れたため）。再起動で反映。</summary>
     public bool UseHardwareRendering { get; set; }
+
+    /// <summary>表示モードを記憶していないフォルダの表示モード（DESIGN 4.3.1）。</summary>
+    public ViewMode DefaultViewMode { get; set; } = ViewMode.Details;
+
+    /// <summary>一覧の空き部分のダブルクリックで上の階層へ。</summary>
+    public bool DoubleClickBackgroundGoesUp { get; set; } = true;
+
+    /// <summary>プレビューで動画・音声を選んだら自動再生する（DESIGN 4.14）。</summary>
+    public bool PreviewAutoPlay { get; set; } = true;
+
+    /// <summary>プレビューの音量（0〜1）。</summary>
+    public double PreviewVolume { get; set; } = 0.5;
+
+    public bool PreviewMuted { get; set; }
+
+    /// <summary>クイックアクセス パネルで折りたたんだ区分のキー。</summary>
+    public List<string> CollapsedQuickAccessSections { get; set; } = [];
 }
+
+/// <summary>一覧の表示モード（DESIGN 4.3.1）。</summary>
+public enum ViewMode { Details, Tiles, MediumIcons, LargeIcons, ExtraLargeIcons }
