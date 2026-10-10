@@ -32,7 +32,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip="{Binding DisplayName}" ToolTipOpening="OnNameToolTipOpening" />
                 </DockPanel>
                 <TextBox x:Name="RenameBox" Grid.Column="1" Visibility="Collapsed" Margin="-3,0,0,0" Padding="1,0"
                          VerticalContentAlignment="Center" BorderBrush="{DynamicResource AccentBrush}"
@@ -70,8 +71,9 @@
         <DataTemplate x:Key="TypeCellTemplate">
             <TextBlock Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
+        <!-- 幅に収まる表記を選んで右寄せ（狭めても桁がずれない・数字を途中で切らない） -->
         <DataTemplate x:Key="SizeCellTemplate">
-            <TextBlock Text="{Binding SizeText}" TextAlignment="Right" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <local:SizeCell Bytes="{Binding SizeBytes}" Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
         <DataTemplate x:Key="TagsCellTemplate">
             <TextBlock Text="{Binding TagText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" />

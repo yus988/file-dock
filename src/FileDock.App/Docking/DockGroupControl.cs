@@ -290,7 +290,12 @@ internal sealed class DockGroupControl : Grid
         e.Handled = true;
     }
 
-    private void OnOverflowClick(object sender, RoutedEventArgs e)
+    private void OnOverflowClick(object sender, RoutedEventArgs e) => OpenOverflowMenu();
+
+    /// <summary>確認用（キャプチャモード）: 「▾」と同じ全タブの一覧を開く。</summary>
+    internal ContextMenu OpenOverflowMenuForCapture() => OpenOverflowMenu();
+
+    private ContextMenu OpenOverflowMenu()
     {
         var menu = new ContextMenu { PlacementTarget = _overflow, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var item in Group.Items)
@@ -306,6 +311,7 @@ internal sealed class DockGroupControl : Grid
             menu.Items.Add(mi);
         }
         menu.IsOpen = true;
+        return menu;
     }
 
     // ---- ヒットテスト（ドラッグ）用の矩形 ----

@@ -154,6 +154,7 @@ public static partial class CaptureRunner
     /// resetlayout = 既定レイアウトへ戻す、settings = 設定画面を別の PNG（&lt;出力名&gt;-settings.png）に保存、
     /// menu = 「表示」メニューを &lt;出力名&gt;-menu.png に、float = アクティブなタブを切り離したウィンドウを &lt;出力名&gt;-float.png に保存。
     /// lock = アクティブなタブをロック、goto:パス = アクティブなタブでそのフォルダへ移動（ロック中なら新しいタブで開く）。
+    /// perf / perf:手順+手順… = 並べ替え・「▾ すべてのタブ」の性能を測って標準出力へ（PerfCapture）。
     /// </summary>
     private static async Task ApplyUiState(MainWindow window, string state)
     {
@@ -229,6 +230,7 @@ public static partial class CaptureRunner
                 default:
                     if (await ViewModeCapture.TryApply(window, view, state, _output!)) break;
                     if (await ColumnsCapture.TryApply(window, view, state, _output!)) break;
+                    if (await PerfCapture.TryApply(window, view, state)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;
             }

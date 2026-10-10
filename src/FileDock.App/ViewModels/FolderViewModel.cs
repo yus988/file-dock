@@ -63,7 +63,15 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     private readonly Dictionary<string, long> _tagChangedAt = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
+    /// <summary>求められた並び（見出しの表示・保存・次の読み込みに使う）。</summary>
     private ItemComparer _comparer = new(SortColumn.Name, false);
+    /// <summary>Items の今の並び（差分の挿入位置に使う）。バックグラウンドの並べ替えを反映するまでは _comparer と違う。</summary>
+    private ItemComparer _itemsOrder = new(SortColumn.Name, false);
+    /// <summary>Items の中身・並び・行の並べ替えキーが変わるたびに増やす（バックグラウンドで並べた結果が古くないかの確認）。</summary>
+    private int _orderVersion;
+    /// <summary>並べ替えの要求の通番（後の要求が来たら前の結果は捨てる）。</summary>
+    private int _sortRequest;
+    private Task _pendingSort = Task.CompletedTask;
     private bool _showHidden;
     private string _filterText = string.Empty;
     private readonly HashSet<long> _tagFilter = [];
@@ -94,6 +102,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         _services.SettingsChanged += OnSettingsChanged;
         _services.Tags.Changed += OnTagsChanged;
         _services.TaggedPathsRemoved += OnTaggedPathsRemoved;
+        Items.CollectionChanged += (_, _) => _orderVersion++;
     }
 
     // ---- 公開状態 ----
@@ -378,7 +387,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                 ct.ThrowIfCancellationRequested();
                 var built = BuildItems(context, listing);
                 var vis = built.Where(i => filter.Passes(i)).ToList();
-                if (sortInBackground) vis.Sort(comparer);
+                if (sortInBackground) vis = comparer.SortCopy(vis);
                 return (built, vis);
             }, ct);
             if (gen != _generation) return;
@@ -392,8 +401,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                 visible = all.Where(current.Passes).ToList();
                 sortInBackground = false;
             }
-            if (!sortInBackground) visible.Sort(comparer);
+            if (!sortInBackground) visible = comparer.SortCopy(visible);
             Items.ReplaceAll(visible);
+            _itemsOrder = comparer;
             IsLoading = false;
             UpdateCounts();
             if (stopwatch.ElapsedMilliseconds > 300 || _services.IsCaptureMode)
@@ -505,21 +515,56 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         SetSort(column, desc);
     }
 
+    /// <summary>
+    /// 並びを変える。SortColumn・SortDescending はすぐ変わり、Items は並べ終えてから 1 回の Reset で入れ替える
+    /// （キーは UI スレッドで取り出し、比較はバックグラウンド。1 万件でも UI を止めない）。
+    /// </summary>
     public void SetSort(SortColumn column, bool descending)
     {
         _comparer = new ItemComparer(column, descending);
         OnPropertyChanged(nameof(SortColumn));
         OnPropertyChanged(nameof(SortDescending));
-        RebuildVisible();
+        _pendingSort = SortItemsAsync(++_sortRequest);
+    }
+
+    /// <summary>並べ替えの反映を待つ（確認用。反映済みならすぐ終わる）。</summary>
+    internal Task WhenSorted => _pendingSort;
+
+    private async Task SortItemsAsync(int request)
+    {
+        // 並べている間に一覧が変わったら（監視の差分など）、今の中身で並べ直す。変化が続くときは UI スレッドで並べて終える
+        for (var attempt = 0; ; attempt++)
+        {
+            var comparer = _comparer;
+            if (ReferenceEquals(comparer, _itemsOrder)) return;
+            if (attempt == 3)
+            {
+                RebuildVisible();
+                return;
+            }
+            var version = _orderVersion;
+            var keys = comparer.ExtractKeys(Items);
+            var sorted = await Task.Run(() => comparer.SortKeys(keys));
+            if (request != _sortRequest || _disposed) return;
+            if (version != _orderVersion) continue;
+            ApplyVisible(sorted, comparer);
+            return;
+        }
     }
 
     private void RebuildVisible()
     {
         var filter = CaptureFilter(Mode);
-        var visible = _byPath.Values.Where(filter.Passes).ToList();
-        visible.Sort(_comparer);
+        var visible = _comparer.SortCopy(_byPath.Values.Where(filter.Passes).ToList());
+        ApplyVisible(visible, _comparer);
+    }
+
+    /// <summary>並べ終えた表示項目を 1 回の Reset で入れ替える（ビューが選択とスクロール位置を退避・復元する）。</summary>
+    private void ApplyVisible(List<FileItemViewModel> visible, ItemComparer order)
+    {
         VisibleItemsResetting?.Invoke(this, EventArgs.Empty);
         Items.ReplaceAll(visible);
+        _itemsOrder = order;
         VisibleItemsReset?.Invoke(this, EventArgs.Empty);
         UpdateCounts();
     }
@@ -532,7 +577,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         {
             var mid = (lo + hi) >>> 1;
             var real = skipIndex >= 0 && mid >= skipIndex ? mid + 1 : mid;
-            if (_comparer.Compare(Items[real], item) <= 0) lo = mid + 1;
+            if (_itemsOrder.Compare(Items[real], item) <= 0) lo = mid + 1;
             else hi = mid;
         }
         return lo;
@@ -541,6 +586,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// <summary>表示条件・並び位置を合わせ直す（選択を保つため Move を使う）。</summary>
     private void Reposition(FileItemViewModel item)
     {
+        // 行のキーが変わったかもしれない（並べている途中の結果は使わない）
+        _orderVersion++;
         var visible = Passes(item);
         var idx = Items.IndexOf(item);
         if (visible && idx < 0)
@@ -943,10 +990,15 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             if (!changedDuringLoad && !tags.SequenceEqual(item.TagIds))
             {
                 item.SetTagIds(tags);
-                if (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(item);
+                AfterTagsChanged(item);
             }
             var missing = listing.MissingPaths?.Contains(item.FullPath) ?? false;
-            if (missing != item.IsMissing) item.IsMissing = missing;
+            if (missing != item.IsMissing)
+            {
+                // 種類名が「見つかりません」に変わる（並べ替えのキー）
+                item.IsMissing = missing;
+                _orderVersion++;
+            }
         }
         UpdateCounts();
         UpdateSelectionText();
@@ -1048,12 +1100,12 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                 for (var i = 0; i < affected.Count; i++)
                 {
                     affected[i].SetTagIds(t.Result[i]);
-                    if (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(affected[i]);
+                    AfterTagsChanged(affected[i]);
                 }
                 UpdateCounts();
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
-        else if (e.DefinitionsChanged && (_comparer.Column == SortColumn.Tags || _tagFilter.Count > 0))
+        else if (e.DefinitionsChanged && (_comparer.Column == SortColumn.Tags || _itemsOrder.Column == SortColumn.Tags || _tagFilter.Count > 0))
         {
             RebuildVisible();
         }
@@ -1087,18 +1139,25 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                 return;
             }
             var map = t.Result;
-            var reposition = _comparer.Column == SortColumn.Tags || _tagFilter.Count > 0;
+            var reposition = _itemsOrder.Column == SortColumn.Tags || _tagFilter.Count > 0;
             foreach (var item in _byPath.Values.ToList())
             {
                 var tags = map.GetValueOrDefault(item.FullPath) ?? [];
                 if (tags.SequenceEqual(item.TagIds)) continue;
                 item.SetTagIds(tags);
-                if (reposition) Reposition(item);
+                AfterTagsChanged(item);
             }
             // 定義（並び順・名前）が変わったときだけ全体を並べ直す。付与だけなら変わった項目の位置だけ直す（選択・フォーカスを崩さない）
             if (definitionsChanged && reposition) RebuildVisible();
             UpdateCounts();
         }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /// <summary>行のタグを変えた後。タグの列で並んでいる・タグで絞り込んでいれば位置を直す（並べている途中の結果も古くなる）。</summary>
+    private void AfterTagsChanged(FileItemViewModel item)
+    {
+        _orderVersion++;
+        if (_itemsOrder.Column == SortColumn.Tags || _tagFilter.Count > 0) Reposition(item);
     }
 
     private void OnSettingsChanged(object? sender, EventArgs e)

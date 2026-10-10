@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -95,6 +96,8 @@ public partial class FolderView : UserControl, IDisposable
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDownView;
+        // 非表示のタブの中身は UI オートメーションの木に出さない（FileListAutomation.cs）。表示が変わったら子を数え直させる
+        IsVisibleChanged += (_, _) => UIElementAutomationPeer.FromElement(this)?.ResetChildrenCache();
         UpdateNavigationButtons();
         UpdateWatchIndicator();
     }
@@ -366,6 +369,17 @@ public partial class FolderView : UserControl, IDisposable
 
     private void SelectOnly(IReadOnlyList<FileItemViewModel> items)
     {
+        if (items.Count > 1)
+        {
+            // 一覧にある項目だけを 1 回でまとめて選ぶ（1 件ずつ足すと、選択の変化の通知が件数ぶん出る）
+            var present = new HashSet<object>(List.Items.Cast<object>());
+            var wanted = items.Where(present.Contains).ToList();
+            // 並べ替えの Reset では選択が残る。同じなら触らない（選び直しは選択数の 2 乗の時間がかかる）
+            if (wanted.Count == List.SelectedItems.Count && List.SelectedItems.Cast<object>().ToHashSet().SetEquals(wanted)) return;
+            if (List.SelectedItems.Count > 0) List.UnselectAll();
+            List.SelectRange(wanted);
+            return;
+        }
         List.SelectedItems.Clear();
         foreach (var i in items)
         {
@@ -861,6 +875,8 @@ public partial class FolderView : UserControl, IDisposable
         }
         return null;
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new FolderViewAutomationPeer(this);
 
     public void Dispose()
     {

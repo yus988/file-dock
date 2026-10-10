@@ -14,4 +14,6 @@ public sealed class FileListView : ListView
 
     /// <summary>選択をまとめて置き換える（1 件ずつ足すより速い。Shift+矢印の範囲選択用）。</summary>
     public void SelectRange(System.Collections.IEnumerable items) => SetSelectedItems(items);
+
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new FileListViewAutomationPeer(this);
 }

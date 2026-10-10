@@ -58,6 +58,9 @@ public sealed class FileItemViewModel : ObservableBase
 
     public string SizeText => _entry.IsDirectory || _isMissing ? string.Empty : SizeFormatter.FormatKilobytes(_entry.Size);
 
+    /// <summary>サイズの列（SizeCell が幅に合わせて表記を選ぶ）。フォルダ・見つからない項目は null（空欄）。</summary>
+    public long? SizeBytes => _entry.IsDirectory || _isMissing ? null : _entry.Size;
+
     /// <summary>親フォルダ（タグ結果モードの「場所」列）。</summary>
     public string Location => Path.GetDirectoryName(_entry.FullPath) ?? string.Empty;
 
@@ -74,6 +77,7 @@ public sealed class FileItemViewModel : ObservableBase
                 OnPropertyChanged(nameof(DateText));
                 OnPropertyChanged(nameof(CreatedText));
                 OnPropertyChanged(nameof(SizeText));
+                OnPropertyChanged(nameof(SizeBytes));
             }
         }
     }
@@ -163,6 +167,7 @@ public sealed class FileItemViewModel : ObservableBase
         OnPropertyChanged(nameof(CreatedText));
         OnPropertyChanged(nameof(ExtensionText));
         OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(SizeBytes));
         OnPropertyChanged(nameof(Location));
     }
 
