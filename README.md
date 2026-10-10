@@ -11,9 +11,20 @@
 
 設計と仕様は [docs/DESIGN.md](docs/DESIGN.md)。
 
-## ビルドと起動
+## インストール（アプリとして使う）
 
 .NET 9 SDK が必要。
+
+```powershell
+pwsh -File tools\install.ps1
+```
+
+`%LOCALAPPDATA%\Programs\FileDock` に配置し、スタートメニューに「FileDock」を登録する（`-Desktop` でデスクトップにも作る）。
+スタートの検索で「FileDock」と打てば起動でき、右クリックからタスクバーにピン留めできる。
+更新するときも同じコマンド（起動中なら閉じてから置き換える）。
+アイコンは `tools/make_icon.py`（Pillow）で生成した `src/FileDock.App/Assets/FileDock.ico`。
+
+## 開発中の起動
 
 ```powershell
 dotnet build src/FileDock.App -c Release
