@@ -18,6 +18,14 @@ public sealed class ToastEventArgs(string message, bool isError) : EventArgs
     public bool IsError { get; } = isError;
 }
 
+/// <summary>別のフォルダへ移る前の問い合わせ（ロック中のタブ。DESIGN 4.1）。Cancel にすると移動しない（受け手が新しいタブで開く）。</summary>
+public sealed class NavigatingEventArgs(string path, string? selectItem) : EventArgs
+{
+    public string Path { get; } = path;
+    public string? SelectItem { get; } = selectItem;
+    public bool Cancel { get; set; }
+}
+
 /// <summary>VM からビューへの選択要求（行の選択・フォーカス・インライン名前変更の開始）。</summary>
 public sealed class SelectionRequestEventArgs(IReadOnlyList<FileItemViewModel> items, bool focus, bool beginRename) : EventArgs
 {
@@ -195,6 +203,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// <summary>新しい場所の読み込みを始めた（ビューは絞り込み・名前変更の状態を戻す）。</summary>
     public event EventHandler? Navigated;
 
+    /// <summary>今のフォルダから別のフォルダへ移ろうとしている（移動・戻る・進む・上へ）。再読み込み・同じフォルダでは出さない。</summary>
+    public event EventHandler<NavigatingEventArgs>? Navigating;
+
     /// <summary>ビューの選択が変わった（SetSelection の後。プレビュー パネルが追う）。</summary>
     public event EventHandler? SelectionChanged;
 
@@ -203,9 +214,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     // ---- ナビゲーション ----
 
     /// <summary>フォルダを開く。selectItem はそのフォルダ内のフルパス（選択してフォーカス）。</summary>
-    public Task NavigateTo(string path, string? selectItem = null) => NavigateCore(path, selectItem, addToHistory: true);
+    public Task NavigateTo(string path, string? selectItem = null) => NavigateCore(path, selectItem, addToHistory: true, redirectable: true);
 
-    private Task NavigateCore(string path, string? selectItem, bool addToHistory)
+    private Task NavigateCore(string path, string? selectItem, bool addToHistory, bool redirectable)
     {
         string normalized;
         try
@@ -217,6 +228,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             ShowToast($"パスを解釈できませんでした: {path}", isError: true);
             return Task.CompletedTask;
         }
+        if (redirectable && IsRedirected(normalized, selectItem)) return Task.CompletedTask;
         if (addToHistory) _history.Navigate(normalized);
         else _history.ReplaceCurrent(normalized);
         var src = new FolderItemSource(normalized, _services.DirectoryLister, _services.TagStore, _services.WatcherFactory);
@@ -230,6 +242,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     {
         if (!CanGoBack) return;
         var from = _currentPath;
+        var peek = _history.BackItems[0];
+        if (IsRedirected(peek, ChildToSelect(peek, from))) return;
         var target = _history.GoBack();
         _ = LoadSourceAsync(CreateFolderSource(target), ChildToSelect(target, from));
     }
@@ -238,6 +252,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     {
         if (!CanGoForward) return;
         var from = _currentPath;
+        var peek = _history.ForwardItems[0];
+        if (IsRedirected(peek, ChildToSelect(peek, from))) return;
         var target = _history.GoForward();
         _ = LoadSourceAsync(CreateFolderSource(target), ChildToSelect(target, from));
     }
@@ -273,6 +289,15 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     {
         if (_source is null || IsLoading) return;
         if (ErrorMessage is not null || _source.WatchMode == FolderWatchMode.Stopped || _source is TagItemSource) Refresh();
+    }
+
+    /// <summary>別のフォルダへ移る前に Navigating で問い合わせる。受け手が取り消したら true（このタブは移動しない）。</summary>
+    private bool IsRedirected(string target, string? selectItem)
+    {
+        if (Navigating is null || Mode != ItemSourceKind.Folder || _currentPath is null || PathUtil.PathEquals(target, _currentPath)) return false;
+        var args = new NavigatingEventArgs(target, selectItem);
+        Navigating(this, args);
+        return args.Cancel;
     }
 
     private FolderItemSource CreateFolderSource(string path)
@@ -947,7 +972,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             return;
         }
         ShowToast($"フォルダーが見つからないため、{PathUtil.GetDisplayName(ancestor)} に移動しました", isError: true);
-        _ = NavigateTo(ancestor);
+        // 開いていたフォルダが消えた後の退避なので、ロック中のタブでもこのタブで移る
+        _ = NavigateCore(ancestor, null, addToHistory: true, redirectable: false);
     }
 
     /// <summary>存在する最も近い祖先。ボリューム（共有）のルートに届かなければ (null, true)。</summary>

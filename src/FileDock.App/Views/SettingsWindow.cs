@@ -85,8 +85,8 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
         root.Children.Add(Check("一覧の空き部分のダブルクリックで上の階層へ", S.DoubleClickBackgroundGoesUp, v => Update(s => s.DoubleClickBackgroundGoesUp = v)));
         root.Children.Add(Row("既定の表示モード（表示モードを記憶していないフォルダー）", ViewModeChoice()));
-        root.Children.Add(Row("タブ名の最大幅（半角換算の文字数。全角は 2）",
-            Number(S.TabTitleMaxUnits, 8, 120, v => Update(s => s.TabTitleMaxUnits = v))));
+        root.Children.Add(Row("タブ名の最大幅（半角換算。全角 1 文字 = 2）",
+            Number(S.TabTitleMaxUnits, 4, 120, v => Update(s => s.TabTitleMaxUnits = v))));
         root.Children.Add(Row("一覧のフォントサイズ",
             Number((int)Math.Round(S.ListFontSize), 9, 24, v => Update(s => s.ListFontSize = v))));
         root.Children.Add(Check("GPU で描画する（表示が乱れる場合はオフ）", S.UseHardwareRendering, v => Update(s => s.UseHardwareRendering = v)));

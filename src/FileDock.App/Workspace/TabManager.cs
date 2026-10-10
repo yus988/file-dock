@@ -41,6 +41,14 @@ public interface ITabManager
 
     void CloseTab(FolderView view);
 
+    /// <summary>ユーザー操作で閉じる（Ctrl+W・メニュー）。ロック中のタブは閉じずにトーストで知らせ、false を返す。</summary>
+    bool RequestCloseTab(FolderView view);
+
+    /// <summary>タブのロック（DESIGN 4.1）。閉じられず、別のフォルダへ移るときは右隣の新しいタブで開く。</summary>
+    bool IsTabLocked(FolderView view);
+
+    void SetTabLocked(FolderView view, bool locked);
+
     void ActivateTab(FolderView view);
 
     /// <summary>タブのドッキング上のアイテム（閉じていれば null）。</summary>
@@ -70,7 +78,7 @@ public interface ITabManager
 }
 
 /// <summary>閉じたタブ・セッションの 1 件（フォルダならパス、タグなら ID）。</summary>
-public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn SortColumn = SortColumn.Name, bool SortDescending = false, ViewMode? ViewMode = null)
+public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn SortColumn = SortColumn.Name, bool SortDescending = false, ViewMode? ViewMode = null, bool Locked = false)
 {
     public const string FolderKind = DockItemData.FolderKind;
     public const string TagKind = DockItemData.TagKind;
@@ -79,6 +87,8 @@ public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn
 public sealed partial class TabManager : ITabManager
 {
     private const int ClosedStackLimit = 20;
+
+    internal const string LockedCloseMessage = "ロック中のタブは閉じられません";
 
     /// <summary>フォルダのグループが無いときにルートの右へ作るグループの幅（パネルの列の残り）。</summary>
     private const double NewDocumentGroupRatio = 0.78;
@@ -103,6 +113,10 @@ public sealed partial class TabManager : ITabManager
         _dock.LayoutChanged += (_, _) => QueueRefreshTitles();
         _services.SettingsChanged += (_, _) => RefreshTitles();
         _services.Tags.Changed += OnTagsChanged;
+        _dock.CloseBlocked += (_, item) =>
+        {
+            if (item.Content is FolderView view) view.ShowToast(LockedCloseMessage);
+        };
     }
 
     public FolderView? ActiveFolderView
@@ -213,7 +227,11 @@ public sealed partial class TabManager : ITabManager
     {
         _views.Add(view);
         _items[view] = item;
-        if (_hookedViews.Add(view)) view.ViewModel.PropertyChanged += (_, e) => OnViewModelPropertyChanged(view, e);
+        if (_hookedViews.Add(view))
+        {
+            view.ViewModel.PropertyChanged += (_, e) => OnViewModelPropertyChanged(view, e);
+            view.ViewModel.Navigating += (_, e) => OnViewNavigating(view, e);
+        }
         TabOpened?.Invoke(this, view);
         UpdateIcon(view);
         QueueRefreshTitles();
@@ -249,6 +267,40 @@ public sealed partial class TabManager : ITabManager
         if (next is null && layout is not null && _dock.Layouts.Contains(layout)) next = ShownItemIn(layout);
         next ??= ShownItemIn(_dock.MainLayout);
         if (next is not null) _dock.Activate(next, focus: hadFocus);
+    }
+
+    public bool RequestCloseTab(FolderView view)
+    {
+        if (!_items.TryGetValue(view, out var item)) return false;
+        if (item.IsLocked)
+        {
+            view.ShowToast(LockedCloseMessage);
+            return false;
+        }
+        CloseTab(view);
+        return true;
+    }
+
+    public bool IsTabLocked(FolderView view) => _items.TryGetValue(view, out var item) && item.IsLocked;
+
+    public void SetTabLocked(FolderView view, bool locked)
+    {
+        if (_items.TryGetValue(view, out var item)) item.IsLocked = locked;
+    }
+
+    /// <summary>ロック中のタブが別のフォルダへ移ろうとした: このタブは動かさず、右隣の新しいタブで開いてアクティブにする（Tablacus と同じ）。</summary>
+    private void OnViewNavigating(FolderView view, NavigatingEventArgs e)
+    {
+        if (!_items.TryGetValue(view, out var item) || !item.IsLocked) return;
+        e.Cancel = true;
+        var copy = CreateDetachedView(null);
+        var copyItem = new DockItem(copy.TabId, DockItemKind.Folder, copy);
+        Register(copy, copyItem);
+        if (item.Group is { } group) _dock.AddItem(group, copyItem, group.Items.ToList().IndexOf(item) + 1);
+        else Place(copyItem, activate: true);
+        SetActive(copy);
+        FocusListLater(copy);
+        _ = copy.ViewModel.NavigateTo(e.Path, e.SelectItem);
     }
 
     /// <summary>レイアウトの中で表示されているタブ（フォルダ・タグのグループを優先）。</summary>
@@ -330,12 +382,14 @@ public sealed partial class TabManager : ITabManager
             tagView.ViewModel.SetSort(state.SortColumn, state.SortDescending);
             tagView.RestoreTabViewMode(state.ViewMode);
             _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
+            SetTabLocked(tagView, state.Locked);
             return tagView;
         }
         if (string.IsNullOrEmpty(state.Path)) return null;
         var view = CreateTab(activate, null, DockItemKind.Folder);
         view.ViewModel.SetSort(state.SortColumn, state.SortDescending);
         _ = view.ViewModel.NavigateTo(SessionPaths.NearestExistingFolder(state.Path));
+        SetTabLocked(view, state.Locked);
         return view;
     }
 
@@ -355,6 +409,7 @@ public sealed partial class TabManager : ITabManager
             tagView.ViewModel.SetSort(data.SortColumn, data.SortDescending);
             tagView.RestoreTabViewMode(data.ViewMode);
             _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
+            tagItem.IsLocked = data.Locked == true;
             return tagItem;
         }
         if (data.Kind != DockItemData.FolderKind || string.IsNullOrEmpty(data.Path)) return null;
@@ -363,6 +418,7 @@ public sealed partial class TabManager : ITabManager
         Register(view, item);
         view.ViewModel.SetSort(data.SortColumn, data.SortDescending);
         _ = view.ViewModel.NavigateTo(SessionPaths.NearestExistingFolder(data.Path));
+        item.IsLocked = data.Locked == true;
         return item;
     }
 
@@ -394,6 +450,7 @@ public sealed partial class TabManager : ITabManager
             SortColumn = s.SortColumn,
             SortDescending = s.SortDescending,
             ViewMode = view.TabViewModeForSave,
+            Locked = item.IsLocked ? true : null,
         };
     }
 
@@ -452,7 +509,7 @@ public sealed partial class TabManager : ITabManager
 
     public void RefreshTitles()
     {
-        var maxUnits = Math.Clamp(_services.Settings.TabTitleMaxUnits, 6, 200);
+        var maxUnits = Math.Clamp(_services.Settings.TabTitleMaxUnits, 4, 200);
         // フォルダのタブだけで同名の区別をする（タグのタブはタグ名）
         var folderViews = _views.Where(v => v.ViewModel.Mode == ItemSourceKind.Folder && v.ViewModel.CurrentPath is not null).ToList();
         IReadOnlyList<string> folderTitles;
@@ -574,7 +631,7 @@ public sealed partial class TabManager : ITabManager
         _views.Remove(view);
         if (remember && CaptureState(view) is { } state)
         {
-            _closed.AddFirst(state);
+            _closed.AddFirst(state with { Locked = item.IsLocked });
             while (_closed.Count > ClosedStackLimit) _closed.RemoveLast();
         }
         _hookedViews.Remove(view);

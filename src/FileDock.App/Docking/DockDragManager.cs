@@ -22,6 +22,7 @@ internal sealed partial class DockDragManager
     private DockLayout? _targetLayout;
     private Point _screen;
     private Window? _sourceWindow;
+    private DockTabHeader? _lastClicked;
 
     public DockDragManager(DockManager manager)
     {
@@ -63,6 +64,15 @@ internal sealed partial class DockDragManager
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DockTabHeader header) return;
+        if (e.ClickCount == 2)
+        {
+            // ダブルクリックで閉じる（フォルダ・タグのタブだけ。パネルは誤って消さない。1 回目のクリックでタブ帯がスクロールして別のタブに当たったときは閉じない）
+            if (ReferenceEquals(header, _lastClicked) && header.Item.IsDocument) _manager.RequestClose(header.Item);
+            _lastClicked = null;
+            e.Handled = true;
+            return;
+        }
+        _lastClicked = header;
         _manager.Activate(header.Item, focus: true);
         _header = header;
         // スクリーン座標で覚える（アクティブ化でタブ帯がスクロールしてタブが動いても、ドラッグと誤認しない）

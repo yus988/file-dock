@@ -68,6 +68,9 @@ public sealed class DockItemData
 
     /// <summary>タグのタブの表示モード（DESIGN 4.3.1）。無ければ詳細。フォルダのタブはフォルダごとの記憶（folderviews.json）を使う。</summary>
     public FileDock.Core.Settings.ViewMode? ViewMode { get; set; }
+
+    /// <summary>タブのロック（DESIGN 4.1）。無ければロックしない。ロック中だけ true を書く。</summary>
+    public bool? Locked { get; set; }
 }
 
 /// <summary>DockLayout ⇔ DockNodeData / JSON の変換（UI に依存しない）。</summary>

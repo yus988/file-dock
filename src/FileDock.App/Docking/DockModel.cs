@@ -139,6 +139,7 @@ public sealed class DockItem : ObservableBase
     private string _title = "…";
     private string? _toolTip;
     private ImageSource? _icon;
+    private bool _isLocked;
 
     public DockItem(string id, DockItemKind kind, object? content = null)
     {
@@ -172,6 +173,16 @@ public sealed class DockItem : ObservableBase
     {
         get => _icon;
         set => Set(ref _icon, value);
+    }
+
+    /// <summary>
+    /// ロック中（DESIGN 4.1）。閉じる操作を受け付けず、フォルダのタブは別のフォルダへ移るとき新しいタブで開く。
+    /// フォルダ・タグのタブだけ（パネルには設定しない）。
+    /// </summary>
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set => Set(ref _isLocked, value && IsDocument);
     }
 
     /// <summary>フォルダ・タグのタブ（パネル以外）。</summary>

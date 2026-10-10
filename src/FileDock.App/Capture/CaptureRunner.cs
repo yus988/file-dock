@@ -152,6 +152,7 @@ public static partial class CaptureRunner
     /// rename = 選択項目の名前変更、address = アドレスバーの編集、toast = トースト、filter:文字列 = 絞り込み、
     /// resetlayout = 既定レイアウトへ戻す、settings = 設定画面を別の PNG（&lt;出力名&gt;-settings.png）に保存、
     /// menu = 「表示」メニューを &lt;出力名&gt;-menu.png に、float = アクティブなタブを切り離したウィンドウを &lt;出力名&gt;-float.png に保存。
+    /// lock = アクティブなタブをロック、goto:パス = アクティブなタブでそのフォルダへ移動（ロック中なら新しいタブで開く）。
     /// </summary>
     private static async Task ApplyUiState(MainWindow window, string state)
     {
@@ -160,6 +161,11 @@ public static partial class CaptureRunner
         if (state.StartsWith("filter:", StringComparison.OrdinalIgnoreCase))
         {
             view.SetFilterText(state["filter:".Length..]);
+        }
+        else if (state.StartsWith("goto:", StringComparison.OrdinalIgnoreCase))
+        {
+            // ロック中のタブなら右隣の新しいタブで開く（DESIGN 4.1）
+            await view.NavigateTo(state["goto:".Length..]);
         }
         else if (state.StartsWith("tagfilter:", StringComparison.OrdinalIgnoreCase))
         {
@@ -212,6 +218,9 @@ public static partial class CaptureRunner
                         Save(floating, floatPath);
                         Console.Out.WriteLine($"保存しました: {floatPath}");
                     }
+                    break;
+                case "lock":
+                    window.Tabs.SetTabLocked(view, true);
                     break;
                 case "toast":
                     view.ShowToast(@"パスをコピーしました: C:\Users\example\Documents\とても長いフォルダー名_プロジェクト資料\報告書.docx");

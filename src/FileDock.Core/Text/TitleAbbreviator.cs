@@ -8,6 +8,9 @@ public static class TitleAbbreviator
 {
     private const string Ellipsis = "…";
 
+    /// <summary>これ以下の maxUnits では中央でなく末尾を省略する（短い幅の中央省略は読めないため）。</summary>
+    public const int HeadOnlyMaxUnits = 10;
+
     /// <summary>表示幅の単位数。全角（East Asian Wide/Fullwidth）= 2、それ以外 = 1。サロゲートペアは 1 文字として扱う。</summary>
     public static int MeasureUnits(string text)
     {
@@ -18,7 +21,8 @@ public static class TitleAbbreviator
     }
 
     /// <summary>
-    /// maxUnits を超えるなら中央を "…"（1 単位）で省略。前を約 6 割、後ろを約 4 割残す（拡張子・連番が末尾に来やすいため後ろも残す）。
+    /// maxUnits を超えるなら "…"（1 単位）で省略する。maxUnits が <see cref="HeadOnlyMaxUnits"/> 以下なら先頭だけを残して末尾を省略し、
+    /// それより大きければ中央を省略して前を約 6 割、後ろを約 4 割残す（拡張子・連番が末尾に来やすいため後ろも残す）。
     /// 文字・サロゲートペアの途中で切らない。maxUnits &lt; 4 は 4 として扱う。
     /// </summary>
     /// <remarks>書記素クラスタ（絵文字の ZWJ 連結・結合文字を含む）単位で切る。</remarks>
@@ -32,7 +36,7 @@ public static class TitleAbbreviator
         if (widths.Sum() <= maxUnits) return text;
 
         var budget = maxUnits - 1;
-        var headBudget = (int)Math.Round(budget * 0.6, MidpointRounding.AwayFromZero);
+        var headBudget = maxUnits <= HeadOnlyMaxUnits ? budget : (int)Math.Round(budget * 0.6, MidpointRounding.AwayFromZero);
 
         var head = new StringBuilder();
         var used = 0;
@@ -44,8 +48,8 @@ public static class TitleAbbreviator
             headCount++;
         }
 
-        // 前で使い切れなかった分（全角が入らなかった等）は後ろへ回す
-        var tailBudget = budget - used;
+        // 前で使い切れなかった分（全角が入らなかった等）は後ろへ回す。先頭だけを残すときは回さない
+        var tailBudget = maxUnits <= HeadOnlyMaxUnits ? 0 : budget - used;
         var tailStart = elements.Count;
         var tailUsed = 0;
         while (tailStart - 1 >= headCount && tailUsed + widths[tailStart - 1] <= tailBudget)

@@ -50,6 +50,12 @@ internal sealed partial class DockManager
     /// <summary>終了処理中（フローティングウィンドウが閉じても中のタブを閉じない）。</summary>
     public bool IsShuttingDown { get; set; }
 
+    /// <summary>
+    /// 右ボタンを押している間にホイールでタブを切り替えた（DESIGN 4.9）。その右ボタンを離したときのメニューを出さないための印。
+    /// グループをまたいで押す・離すことがあるので、グループごとでなくここで持つ。
+    /// </summary>
+    public bool TabWheelSwitchedWhileRightDown { get; set; }
+
     /// <summary>タブの右クリックメニュー。</summary>
     public Func<DockItem, ContextMenu?>? ContextMenuProvider { get; set; }
 
@@ -67,8 +73,11 @@ internal sealed partial class DockManager
     /// <summary>フローティングウィンドウを開いた（キー操作の配線用）。</summary>
     public event EventHandler<FloatingDockWindow>? FloatingWindowOpened;
 
-    /// <summary>閉じるボタン・中クリック・フローティングウィンドウを閉じたとき。処理（破棄・非表示）は受け手が決める。</summary>
+    /// <summary>閉じるボタン・中クリック・ダブルクリック（フォルダ・タグのタブ）・フローティングウィンドウを閉じたとき。処理（破棄・非表示）は受け手が決める。</summary>
     public event EventHandler<DockItem>? CloseRequested;
+
+    /// <summary>ロック中のタブを閉じようとした（閉じるボタン・中クリック・ダブルクリック）。受け手が知らせる。</summary>
+    public event EventHandler<DockItem>? CloseBlocked;
 
     public DockLayout? LayoutOf(DockNode node) => Layouts.FirstOrDefault(l => l.Contains(node));
 
@@ -82,7 +91,11 @@ internal sealed partial class DockManager
         return layout is null ? null : Hosts.FirstOrDefault(h => ReferenceEquals(h.Host.Layout, layout)).Window;
     }
 
-    public void RequestClose(DockItem item) => CloseRequested?.Invoke(this, item);
+    public void RequestClose(DockItem item)
+    {
+        if (item.IsLocked) CloseBlocked?.Invoke(this, item);
+        else CloseRequested?.Invoke(this, item);
+    }
 
     // ---- 反映 ----
 

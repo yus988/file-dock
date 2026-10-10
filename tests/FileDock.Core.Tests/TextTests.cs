@@ -36,6 +36,16 @@ public class TitleAbbreviatorTests
     }
 
     [Fact]
+    public void SmallMaxKeepsHeadOnly()
+    {
+        Assert.Equal("abcdefg…", TitleAbbreviator.Abbreviate("abcdefghijklmnopqrstuvwxyz", 8));
+        // 全角 3 文字（6）+ "…"（1）。4 文字目の全角は 8 に収まらない
+        Assert.Equal("プロジ…", TitleAbbreviator.Abbreviate("プロジェクト資料", 8));
+        Assert.Equal("abcdefghi…", TitleAbbreviator.Abbreviate("abcdefghijklmnopqrstuvwxyz", TitleAbbreviator.HeadOnlyMaxUnits));
+        Assert.Equal("abc…", TitleAbbreviator.Abbreviate("abcdefghij", 4));
+    }
+
+    [Fact]
     public void FullWidthCountsTwo()
     {
         var result = TitleAbbreviator.Abbreviate("とても長いフォルダの名前_v2", 16);
@@ -104,6 +114,14 @@ public class TabTitleBuilderTests
     [Fact]
     public void SamePathTwiceKeepsSameName()
         => Assert.Equal(["src", "SRC"], TabTitleBuilder.Build([@"C:\a\src", @"C:\A\SRC\"], 24));
+
+    [Fact]
+    public void ShortLimitAppliesToDisambiguatedNames()
+    {
+        var result = TabTitleBuilder.Build([@"C:\proj1\src", @"C:\proj2\src"], 8);
+        Assert.Equal(["src - p…", "src - p…"], result);
+        Assert.All(result, r => Assert.True(TitleAbbreviator.MeasureUnits(r) <= 8));
+    }
 
     [Fact]
     public void AbbreviationApplied()

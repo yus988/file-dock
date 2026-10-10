@@ -382,7 +382,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.W && _tabs.ActiveFolderView is { } v)
         {
-            _tabs.CloseTab(v);
+            _tabs.RequestCloseTab(v);
             e.Handled = true;
         }
     }
@@ -399,7 +399,7 @@ public partial class MainWindow : Window
 
     private void OnCloseTabClick(object sender, RoutedEventArgs e)
     {
-        if (_tabs.ActiveFolderView is { } v) _tabs.CloseTab(v);
+        if (_tabs.ActiveFolderView is { } v) _tabs.RequestCloseTab(v);
     }
 
     private void OnReopenTabClick(object sender, RoutedEventArgs e) => _tabs.ReopenClosedTab();

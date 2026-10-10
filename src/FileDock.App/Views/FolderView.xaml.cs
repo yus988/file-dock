@@ -484,7 +484,7 @@ public partial class FolderView : UserControl, IDisposable
                 e.Handled = true;
                 return;
             case Key.W when ctrl:
-                _tabs.CloseTab(this);
+                _tabs.RequestCloseTab(this);
                 e.Handled = true;
                 return;
             case Key.Tab when ctrl || ctrlShift:

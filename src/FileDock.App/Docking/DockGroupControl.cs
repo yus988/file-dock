@@ -9,6 +9,7 @@ namespace FileDock.App.Docking;
 
 /// <summary>
 /// タブ見出し 1 つ: アイコン + 表示名 + 閉じるボタン（アクティブ・ホバー時に表示。幅は常に確保）。
+/// ロック中は閉じるボタンの場所に錠の字形を常に出す（同じ幅。DESIGN 4.1）。
 /// アクティブなタブは上端に線（アクティブなグループならアクセント色、それ以外は灰色）。
 /// </summary>
 internal sealed class DockTabHeader : Border
@@ -16,6 +17,7 @@ internal sealed class DockTabHeader : Border
     private readonly Rectangle _topLine;
     private readonly TextBlock _text;
     private readonly Button _close;
+    private readonly TextBlock _lock;
     private bool _isActive;
     private bool _isGroupActive;
 
@@ -51,6 +53,25 @@ internal sealed class DockTabHeader : Border
         Grid.SetColumn(_close, 2);
         grid.Children.Add(_close);
 
+        // 閉じるボタンと同じ大きさ・余白（切り替えてもタブの幅を変えない）
+        _lock = new TextBlock
+        {
+            Text = "\uE72E",
+            Width = 18,
+            Height = 18,
+            Margin = new Thickness(6, 0, 0, 0),
+            FontSize = 10,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(0, 4, 0, 0),
+            Foreground = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x56)),
+            ToolTip = "ロック中のタブ",
+            Visibility = Visibility.Hidden,
+        };
+        _lock.SetResourceReference(TextBlock.FontFamilyProperty, "GlyphFont");
+        Grid.SetColumn(_lock, 2);
+        grid.Children.Add(_lock);
+
         _topLine = new Rectangle { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-10, 0, -4, 0), IsHitTestVisible = false };
         Grid.SetColumnSpan(_topLine, 3);
         grid.Children.Add(_topLine);
@@ -60,6 +81,10 @@ internal sealed class DockTabHeader : Border
 
         MouseEnter += (_, _) => UpdateVisual();
         MouseLeave += (_, _) => UpdateVisual();
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DockItem.IsLocked)) UpdateVisual();
+        };
         UpdateVisual();
     }
 
@@ -86,7 +111,8 @@ internal sealed class DockTabHeader : Border
         else _topLine.Fill = Brushes.Transparent;
 
         _text.SetResourceReference(TextBlock.ForegroundProperty, _isActive ? "DockTabActiveTextBrush" : "DockTabTextBrush");
-        _close.Visibility = _isActive || hover ? Visibility.Visible : Visibility.Hidden;
+        _lock.Visibility = Item.IsLocked ? Visibility.Visible : Visibility.Hidden;
+        _close.Visibility = !Item.IsLocked && (_isActive || hover) ? Visibility.Visible : Visibility.Hidden;
     }
 }
 
@@ -154,6 +180,11 @@ internal sealed class DockGroupControl : Grid
             if ((bool)e.NewValue) Manager.SetActiveGroup(Group, fromFocus: true);
         };
         contentBorder.PreviewMouseDown += (_, _) => Manager.SetActiveGroup(Group, fromFocus: true);
+
+        // 右ボタンを押したままのホイールでタブを切り替える（DESIGN 4.9。タブ帯・中身のどちらの上でも）
+        PreviewMouseRightButtonDown += (_, _) => Manager.TabWheelSwitchedWhileRightDown = false;
+        PreviewMouseWheel += OnRightButtonWheel;
+        PreviewMouseRightButtonUp += OnRightButtonUpAfterWheel;
     }
 
     public DockManager Manager { get; }
@@ -235,6 +266,26 @@ internal sealed class DockGroupControl : Grid
     private void OnStripWheel(object sender, MouseWheelEventArgs e)
     {
         _scroller.ScrollToHorizontalOffset(_scroller.HorizontalOffset - e.Delta / 2.0);
+        e.Handled = true;
+    }
+
+    private void OnRightButtonWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.RightButton != MouseButtonState.Pressed || e.Delta == 0) return;
+        e.Handled = true;
+        var items = Group.Items;
+        if (items.Count < 2) return;
+        var index = Group.ActiveItem is { } active ? items.ToList().IndexOf(active) : 0;
+        var next = items[(index + (e.Delta > 0 ? -1 : 1) + items.Count) % items.Count];
+        Manager.Activate(next, focus: true);
+        Manager.TabWheelSwitchedWhileRightDown = true;
+    }
+
+    private void OnRightButtonUpAfterWheel(object sender, MouseButtonEventArgs e)
+    {
+        if (!Manager.TabWheelSwitchedWhileRightDown) return;
+        Manager.TabWheelSwitchedWhileRightDown = false;
+        // ホイールで切り替えた後の離しでは右クリックメニュー（タブ・一覧のシェルメニュー）を出さない
         e.Handled = true;
     }
 
