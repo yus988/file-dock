@@ -2,7 +2,7 @@ using FileDock.Core.Text;
 
 namespace FileDock.App.ViewModels;
 
-public enum SortColumn { Name, Date, Type, Size, Tags, Location }
+public enum SortColumn { Name, Date, Type, Size, Tags, Location, Created, Extension }
 
 /// <summary>フォルダを常に先頭にし、その中で列ごとに並べる。同値は名前 → パスで決める（全順序にして二分探索を使えるようにする）。</summary>
 public sealed class ItemComparer(SortColumn column, bool descending) : IComparer<FileItemViewModel>
@@ -26,6 +26,8 @@ public sealed class ItemComparer(SortColumn column, bool descending) : IComparer
             SortColumn.Size => x.Size.CompareTo(y.Size),
             SortColumn.Tags => CompareTags(x, y),
             SortColumn.Location => Natural.Compare(x.Location, y.Location),
+            SortColumn.Created => x.Entry.CreationTime.CompareTo(y.Entry.CreationTime),
+            SortColumn.Extension => string.Compare(x.Entry.Extension, y.Entry.Extension, StringComparison.OrdinalIgnoreCase),
             _ => 0,
         };
         if (c == 0) c = Natural.Compare(x.Name, y.Name);

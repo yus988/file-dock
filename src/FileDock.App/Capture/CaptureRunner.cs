@@ -217,6 +217,7 @@ public static partial class CaptureRunner
                     break;
                 default:
                     if (await ViewModeCapture.TryApply(window, view, state, _output!)) break;
+                    if (await ColumnsCapture.TryApply(window, view, state, _output!)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;
             }
