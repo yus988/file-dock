@@ -9,7 +9,28 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
     <UserControl.Resources>
-        <!-- 名前セル: アイコン + 名前 + タグの色点。名前変更の TextBox とホバーのコピーボタンは重ねて出す（行の幅を動かさない） -->
+        <!-- 名前セルに重ねる部品。必要になったときだけ作る（行を作り直す並べ替え・移動を速くするため。DESIGN 4.3） -->
+        <DataTemplate x:Key="NameRenameBoxTemplate">
+            <TextBox x:Name="RenameBox" Margin="-3,0,0,0" Padding="1,0"
+                     VerticalContentAlignment="Center" BorderBrush="{DynamicResource AccentBrush}"
+                     Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                     IsVisibleChanged="OnRenameBoxVisibleChanged"
+                     PreviewKeyDown="OnRenameBoxPreviewKeyDown"
+                     LostKeyboardFocus="OnRenameBoxLostFocus" />
+        </DataTemplate>
+        <DataTemplate x:Key="NameHoverCopyTemplate">
+            <Button x:Name="HoverCopy" Style="{StaticResource HoverCopyButton}"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,1,0"
+                    Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
+        </DataTemplate>
+        <!-- 音声・動画の ▶ / ■（DESIGN 4.14。表示条件は MediaPlayButton が自分で決める） -->
+        <DataTemplate x:Key="NameMediaButtonTemplate">
+            <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,25,0"
+                                   IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+        </DataTemplate>
+
+        <!-- 名前セル: アイコン + 名前 + タグの色点。名前変更の TextBox・ホバーのコピーボタン・▶ は重ねて出す（行の幅を動かさない） -->
         <DataTemplate x:Key="NameCellTemplate">
             <Grid x:Name="Root" MinHeight="20">
                 <Grid.ColumnDefinitions>
@@ -19,8 +40,8 @@
                 <Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality" />
                 <DockPanel Grid.Column="1" HorizontalAlignment="Left" LastChildFill="True">
-                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Tags}" Focusable="False" Margin="5,0,3,0"
-                                  VerticalAlignment="Center" IsHitTestVisible="False">
+                    <ItemsControl x:Name="TagDots" DockPanel.Dock="Right" ItemsSource="{Binding Tags}" Focusable="False" Margin="5,0,3,0"
+                                  VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <StackPanel Orientation="Horizontal" />
@@ -35,31 +56,33 @@
                     <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTip="{Binding DisplayName}" ToolTipOpening="OnNameToolTipOpening" />
                 </DockPanel>
-                <TextBox x:Name="RenameBox" Grid.Column="1" Visibility="Collapsed" Margin="-3,0,0,0" Padding="1,0"
-                         VerticalContentAlignment="Center" BorderBrush="{DynamicResource AccentBrush}"
-                         Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
-                         IsVisibleChanged="OnRenameBoxVisibleChanged"
-                         PreviewKeyDown="OnRenameBoxPreviewKeyDown"
-                         LostKeyboardFocus="OnRenameBoxLostFocus" />
-                <Button x:Name="HoverCopy" Grid.Column="1" Style="{StaticResource HoverCopyButton}" Visibility="Hidden"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,1,0"
-                        Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
-                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。表示条件は MediaPlayButton が自分で決める） -->
-                <local:MediaPlayButton Grid.Column="1" Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,25,0"
-                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+                <ContentControl x:Name="RenameHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
+                <ContentControl x:Name="HoverHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
+                <ContentControl x:Name="MediaHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True">
-                    <Setter TargetName="HoverCopy" Property="Visibility" Value="Visible" />
+                <DataTrigger Binding="{Binding HasTags}" Value="True">
+                    <Setter TargetName="TagDots" Property="Visibility" Value="Visible" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding IsMedia}" Value="True">
+                    <Setter TargetName="MediaHost" Property="Content" Value="{Binding}" />
+                    <Setter TargetName="MediaHost" Property="ContentTemplate" Value="{StaticResource NameMediaButtonTemplate}" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True" />
+                        <Condition Binding="{Binding IsMissing}" Value="False" />
+                        <Condition Binding="{Binding IsRenaming}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="HoverHost" Property="Content" Value="{Binding}" />
+                    <Setter TargetName="HoverHost" Property="ContentTemplate" Value="{StaticResource NameHoverCopyTemplate}" />
+                </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                    <Setter TargetName="HoverCopy" Property="Visibility" Value="Hidden" />
                     <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsRenaming}" Value="True">
-                    <Setter TargetName="RenameBox" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="HoverCopy" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="RenameHost" Property="Content" Value="{Binding}" />
+                    <Setter TargetName="RenameHost" Property="ContentTemplate" Value="{StaticResource NameRenameBoxTemplate}" />
                     <Setter TargetName="NameText" Property="Visibility" Value="Hidden" />
                 </DataTrigger>
             </DataTemplate.Triggers>
@@ -196,54 +219,76 @@
             <Button x:Name="ViewModeButton" Grid.Column="5" Margin="4,0,0,0" Style="{StaticResource ToolButton}" />
         </Grid>
 
-        <!-- 一覧 -->
-        <Grid Grid.Row="1">
-            <local:FileListView x:Name="List"
-                      ItemsSource="{Binding Items}"
-                      SelectionMode="Extended"
-                      BorderThickness="0,1,0,0"
-                      BorderBrush="{DynamicResource ChromeBorderBrush}"
-                      Background="{DynamicResource ContentBackgroundBrush}"
-                      Foreground="{DynamicResource TextBrush}"
-                      AllowDrop="True"
-                      IsTextSearchEnabled="False"
-                      ItemContainerStyle="{StaticResource FileRowStyle}"
-                      VirtualizingPanel.IsVirtualizing="True"
-                      VirtualizingPanel.VirtualizationMode="Recycling"
-                      VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                      ScrollViewer.CanContentScroll="True"
-                      ScrollViewer.IsDeferredScrollingEnabled="False"
-                      KeyboardNavigation.DirectionalNavigation="Contained">
-                <ListView.View>
-                    <GridView x:Name="Columns" ColumnHeaderContainerStyle="{StaticResource ColumnHeaderStyle}" AllowsColumnReorder="True">
-                        <GridViewColumn x:Name="NameColumn" Width="340" CellTemplate="{StaticResource NameCellTemplate}" />
-                        <GridViewColumn x:Name="DateColumn" Width="128" CellTemplate="{StaticResource DateCellTemplate}" />
-                        <GridViewColumn x:Name="TypeColumn" Width="160" CellTemplate="{StaticResource TypeCellTemplate}" />
-                        <GridViewColumn x:Name="SizeColumn" Width="90" CellTemplate="{StaticResource SizeCellTemplate}" />
-                        <GridViewColumn x:Name="TagsColumn" Width="140" CellTemplate="{StaticResource TagsCellTemplate}" />
-                    </GridView>
-                </ListView.View>
-            </local:FileListView>
+        <!-- 一覧（自動スクロールの起点の印などの装飾は、このビューの中の層に描く） -->
+        <AdornerDecorator Grid.Row="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- アイコン・タイル表示の並べ替えの見出し（DESIGN 4.3.1）。詳細表示の列の見出しと同じ列・順・矢印。クリックで並べ替え、右クリックで列の一覧 -->
+                <Border x:Name="SortBar" Visibility="Collapsed" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ChromeBorderBrush}"
+                        Background="{DynamicResource ContentBackgroundBrush}" ClipToBounds="True">
+                    <ItemsControl x:Name="SortBarItems" Focusable="False" MouseRightButtonUp="OnSortBarRightButtonUp">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SortBarButton}" Content="{Binding}" Width="{Binding Width}" Click="OnSortBarClick" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+                <local:FileListView x:Name="List" Grid.Row="1"
+                          ItemsSource="{Binding Items}"
+                          SelectionMode="Extended"
+                          BorderThickness="0,1,0,0"
+                          BorderBrush="{DynamicResource ChromeBorderBrush}"
+                          Background="{DynamicResource ContentBackgroundBrush}"
+                          Foreground="{DynamicResource TextBrush}"
+                          AllowDrop="True"
+                          IsTextSearchEnabled="False"
+                          ItemContainerStyle="{StaticResource FileRowStyle}"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                          ScrollViewer.CanContentScroll="True"
+                          ScrollViewer.IsDeferredScrollingEnabled="False"
+                          KeyboardNavigation.DirectionalNavigation="Contained">
+                    <ListView.View>
+                        <GridView x:Name="Columns" ColumnHeaderContainerStyle="{StaticResource ColumnHeaderStyle}" AllowsColumnReorder="True">
+                            <GridViewColumn x:Name="NameColumn" Width="340" CellTemplate="{StaticResource NameCellTemplate}" />
+                            <GridViewColumn x:Name="DateColumn" Width="128" CellTemplate="{StaticResource DateCellTemplate}" />
+                            <GridViewColumn x:Name="TypeColumn" Width="160" CellTemplate="{StaticResource TypeCellTemplate}" />
+                            <GridViewColumn x:Name="SizeColumn" Width="90" CellTemplate="{StaticResource SizeCellTemplate}" />
+                            <GridViewColumn x:Name="TagsColumn" Width="140" CellTemplate="{StaticResource TagsCellTemplate}" />
+                        </GridView>
+                    </ListView.View>
+                </local:FileListView>
 
-            <!-- 一覧の場所に出すメッセージ（エラー・空・読み込み中） -->
-            <StackPanel x:Name="MessagePanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="24,64,24,0"
-                        Visibility="Collapsed" IsHitTestVisible="False">
-                <TextBlock x:Name="MessageGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="28" Foreground="{DynamicResource HintTextBrush}"
-                           HorizontalAlignment="Center" Margin="0,0,0,10" />
-                <TextBlock x:Name="MessageText" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
-            </StackPanel>
-
-            <!-- トースト（レイアウト外に重ねる） -->
-            <Border x:Name="Toast" Style="{StaticResource ToastBorder}" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-                    Margin="24,0,24,18" MaxWidth="640">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="ToastGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="13" Foreground="#7FD18B"
-                               VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE73E;" />
-                    <TextBlock x:Name="ToastText" Foreground="{DynamicResource ToastTextBrush}" FontSize="12.5" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" MaxWidth="590" />
+                <!-- 一覧の場所に出すメッセージ（エラー・空・読み込み中） -->
+                <StackPanel x:Name="MessagePanel" Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="24,64,24,0"
+                            Visibility="Collapsed" IsHitTestVisible="False">
+                    <TextBlock x:Name="MessageGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="28" Foreground="{DynamicResource HintTextBrush}"
+                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                    <TextBlock x:Name="MessageText" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
                 </StackPanel>
-            </Border>
-        </Grid>
+
+                <!-- トースト（レイアウト外に重ねる） -->
+                <Border x:Name="Toast" Grid.Row="1" Style="{StaticResource ToastBorder}" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                        Margin="24,0,24,18" MaxWidth="640">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ToastGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="13" Foreground="#7FD18B"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE73E;" />
+                        <TextBlock x:Name="ToastText" Foreground="{DynamicResource ToastTextBrush}" FontSize="12.5" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="590" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </AdornerDecorator>
 
         <!-- ステータスバー（高さ固定） -->
         <Border Grid.Row="2" Background="{DynamicResource StatusBackgroundBrush}" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0">

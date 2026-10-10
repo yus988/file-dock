@@ -298,7 +298,7 @@ internal sealed class DockPreviewAdorner : Adorner
             if (r.Width > 0 && r.Height > 0)
                 dc.DrawRoundedRectangle(ThemeBrush("DropHighlightBrush"), new Pen(ThemeBrush("DropHighlightBorderBrush"), 1.5), r, 3, 3);
         }
-        if (!p.Marker.IsEmpty) dc.DrawRectangle(ThemeBrush("DockAccentBrush"), null, p.Marker);
+        if (!p.Marker.IsEmpty) dc.DrawRectangle(ThemeBrush("DropIndicatorEdgeBrush"), null, p.Marker);
 
         // ゴースト: 半透明のタブ見出し
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media;
 using System.Xml.Linq;
 using FileDock.App.Services;
 using FileDock.Core.Settings;
@@ -60,6 +61,53 @@ public class ThemeTests
         var dark = Keys(Path.Combine(themes, "Dark.xaml"));
         Assert.NotEmpty(light);
         Assert.Equal(light, dark);
+    }
+
+    /// <summary>ドラッグの行き先・キーボードの位置の枠は、地の色に対して非テキストの AA（3:1）以上（DESIGN 4.12）。</summary>
+    [Theory]
+    [InlineData("Light.xaml")]
+    [InlineData("Dark.xaml")]
+    public void Indicators_HaveContrast(string file)
+    {
+        var colors = Colors(Path.Combine(RepoRoot(), "src", "FileDock.App", "Themes", file));
+        var background = colors["ContentBackgroundBrush"];
+        foreach (var key in new[] { "DropIndicatorEdgeBrush", "DropHighlightBorderBrush", "FocusBorderBrush" })
+            Assert.True(Contrast(Over(colors[key], background), background) >= 3.0, $"{file} {key}");
+        // 塗りは地と見分けられる程度（1.4:1 以上）
+        Assert.True(Contrast(Over(colors["DropIndicatorFillBrush"], background), background) >= 1.4, $"{file} DropIndicatorFillBrush");
+    }
+
+    private static Dictionary<string, Color> Colors(string path)
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var result = new Dictionary<string, Color>(StringComparer.Ordinal);
+        foreach (var e in XDocument.Load(path).Root!.Elements())
+        {
+            if ((string?)e.Attribute(x + "Key") is { } key && (string?)e.Attribute("Color") is { } color)
+                result[key] = (Color)ColorConverter.ConvertFromString(color);
+        }
+        return result;
+    }
+
+    /// <summary>半透明の色を地の上に重ねた色。</summary>
+    private static Color Over(Color top, Color bottom)
+    {
+        var a = top.A / 255.0;
+        byte Mix(byte t, byte b) => (byte)Math.Round(t * a + b * (1 - a));
+        return Color.FromRgb(Mix(top.R, bottom.R), Mix(top.G, bottom.G), Mix(top.B, bottom.B));
+    }
+
+    /// <summary>WCAG のコントラスト比。</summary>
+    private static double Contrast(Color a, Color b)
+    {
+        static double Channel(byte v)
+        {
+            var s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        var (la, lb) = (Luminance(a), Luminance(b));
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
     private static SortedSet<string> Keys(string path)

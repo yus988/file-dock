@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -15,8 +14,6 @@ namespace FileDock.App.Views;
 /// </summary>
 public partial class PreviewPanel
 {
-    private static readonly FolderSizeCache FolderSizes = new();
-
     private string? _folderCountingPath;
 
     /// <summary>数えている間にフォルダ自体が更新された（直下の追加・削除）。数え終わったら少し待って数え直す。</summary>
@@ -69,26 +66,7 @@ public partial class PreviewPanel
         FolderPanel.Visibility = Visibility.Visible;
         ShowFolderProgress(FolderSizeResult.Empty);
 
-        DateTime? stamp = null;
-        try
-        {
-            stamp = await Task.Run(() => Directory.GetLastWriteTimeUtc(path), ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 更新日時が読めなければキャッシュを使わずに数える
-        }
-        if (!IsCurrent(gen)) return;
-        if (stamp is { } s && FolderSizes.TryGet(path, s, out var cachedResult))
-        {
-            ShowFolderResult(cachedResult);
-            return;
-        }
-
+        // 数え上げとキャッシュはステータスバーの選択の合計と共有する（同じフォルダを二重に数えない）
         var progress = new Progress<FolderSizeResult>(p =>
         {
             // 数え終わった後に届いた途中経過で結果を上書きしない
@@ -98,7 +76,7 @@ public partial class PreviewPanel
         FolderSizeResult result;
         try
         {
-            result = await Task.Run(() => FolderSizeCalculator.Calculate(path, progress, TimeSpan.FromMilliseconds(150), ct), ct);
+            result = await _services.FolderSizes.GetAsync(path, progress, ct);
         }
         catch (OperationCanceledException)
         {
@@ -109,7 +87,6 @@ public partial class PreviewPanel
             if (IsCurrent(gen)) _folderCountingPath = null;
         }
         if (!IsCurrent(gen)) return;
-        if (stamp is { } stampUtc) FolderSizes.Set(path, stampUtc, result);
         if (FreezeFolderProgressForCapture) return;
         ShowFolderResult(result);
         if (_folderRecountPending)

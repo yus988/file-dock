@@ -93,6 +93,7 @@ public partial class FolderView : UserControl, IDisposable
         InitializeDragDrop();
         InitializeTagChips();
         InitializeViewModes();
+        InitializeAutoScroll();
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDownView;
@@ -219,6 +220,7 @@ public partial class FolderView : UserControl, IDisposable
     private void OnNavigated(object? sender, EventArgs e)
     {
         _typeAhead = string.Empty;
+        ResetListScroll();
         EndAddressEdit();
         AddressBorder.SetResourceReference(Border.BorderBrushProperty, "ChromeBorderBrush");
 
@@ -234,6 +236,19 @@ public partial class FolderView : UserControl, IDisposable
     }
 
     private object? _lastLocation;
+
+    /// <summary>
+    /// 読み込みを始めたら（一覧を空にした直後）、スクロール位置を先頭へ戻す。
+    /// 前の一覧の位置のまま新しい項目を入れて ScrollIntoView すると、VirtualizingStackPanel が行の生成と破棄を
+    /// 繰り返して UI スレッドを数十秒止める（スクロールした一覧から別のフォルダへ移ったとき。マウスを動かすまで一覧が出ない）。
+    /// ScrollViewer.ScrollToHome は次のレイアウトまで待たされるので、パネル（IScrollInfo）の位置をその場で変える。
+    /// </summary>
+    private void ResetListScroll()
+    {
+        if (FindDescendant<VirtualizingPanel>(List) is not IScrollInfo info) return;
+        info.SetVerticalOffset(0);
+        info.SetHorizontalOffset(0);
+    }
 
     private static bool SameLocation(object a, object? b) => (a, b) switch
     {
@@ -258,25 +273,14 @@ public partial class FolderView : UserControl, IDisposable
 
     private void UpdateColumnHeaders()
     {
+        // 見出しはデータ（ColumnHeaderContent）にしてテンプレートで描く（文字の上を押しても列のドラッグが始まるように）
         foreach (var (col, info) in _columnInfo)
         {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            panel.Children.Add(new TextBlock { Text = info.Text, VerticalAlignment = VerticalAlignment.Center });
-            if (ViewModel.SortColumn == info.Column)
-            {
-                var arrow = new TextBlock
-                {
-                    Text = ViewModel.SortDescending ? "" : "",
-                    FontFamily = (FontFamily)FindResource("GlyphFont"),
-                    FontSize = 9,
-                    Margin = new Thickness(6, 1, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                arrow.SetResourceReference(TextBlock.ForegroundProperty, "SubtleTextBrush");
-                panel.Children.Add(arrow);
-            }
-            col.Header = panel;
+            var glyph = ColumnHeaderContent.GlyphFor(info.Column, ViewModel.SortColumn, ViewModel.SortDescending);
+            if (col.Header is ColumnHeaderContent current && current.Text == info.Text && current.SortGlyph == glyph) continue;
+            col.Header = new ColumnHeaderContent(info.Text, glyph, info.Column, 0);
         }
+        UpdateSortBar();
     }
 
     private void UpdateMessage()
@@ -627,8 +631,9 @@ public partial class FolderView : UserControl, IDisposable
 
     private void OnListMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Middle) return;
-        if (ItemFromSource(e.OriginalSource) is { } item)
+        // 名前の上の中ボタンは新しいタブで開く。それ以外は自動スクロール（FolderView.AutoScroll.cs）
+        if (e.ChangedButton != MouseButton.Middle || e.OriginalSource is not DependencyObject d || !IsNameHit(d)) return;
+        if (ItemFromSource(d) is { } item)
         {
             var folder = ResolveFolderTarget(item);
             if (folder is not null) _tabs.OpenFolderTab(folder, activate: false);

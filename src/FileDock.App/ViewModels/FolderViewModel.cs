@@ -89,6 +89,10 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     private string _selectionText = string.Empty;
     private string _watchStatusText = string.Empty;
     private IReadOnlyList<FileItemViewModel> _selectedItems = [];
+    private CancellationTokenSource? _selectionSizeCts;
+    /// <summary>直近に合計を出した選択（件数・ファイルの合計・フォルダ）と、数え終えたか。</summary>
+    private string? _selectionSizeKey;
+    private bool _selectionSizeDone;
 
     public FolderViewModel(AppServices services)
     {
@@ -1194,21 +1198,105 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
 
     private void UpdateSelectionText()
     {
+        // 前の選択のフォルダの数え上げは取り消す
+        _selectionSizeCts?.Cancel();
+        _selectionSizeCts = null;
         var n = _selectedItems.Count;
         if (n == 0)
         {
+            _selectionSizeKey = null;
             SelectionText = string.Empty;
             return;
         }
         long size = 0;
         var anyFile = false;
+        var folders = new List<string>();
         foreach (var i in _selectedItems)
         {
-            if (i.IsDirectory || i.IsMissing) continue;
+            if (i.IsMissing) continue;
+            if (i.IsDirectory)
+            {
+                folders.Add(i.FullPath);
+                continue;
+            }
             anyFile = true;
             size += i.Size;
         }
-        SelectionText = anyFile ? $"{n:N0} 個を選択  {SizeFormatter.FormatShort(size)}" : $"{n:N0} 個を選択";
+        if (folders.Count == 0 || _disposed)
+        {
+            _selectionSizeKey = null;
+            SelectionText = FormatSelection(n, anyFile ? size : null, computing: false);
+            return;
+        }
+        // フォルダを含むときは中身まで数えた合計（プレビューと数え上げ・キャッシュを共有。DESIGN 4.3）。
+        // 同じ選択の数え直し（並べ替え・自動更新）では、終わるまで前の合計を出したままにする（「計算中…」でちらつかせない）
+        var key = $"{n}|{size}|{string.Join("|", folders)}";
+        var quiet = key == _selectionSizeKey && _selectionSizeDone;
+        _selectionSizeKey = key;
+        _selectionSizeDone = false;
+        if (!quiet) SelectionText = FormatSelection(n, size, computing: true);
+        var cts = new CancellationTokenSource();
+        _selectionSizeCts = cts;
+        _ = ComputeSelectionSizeAsync(n, size, folders, quiet, cts.Token);
+    }
+
+    /// <summary>キャプチャ用: 選択の合計を途中経過のまま止める（数え上げは進めるが、終わっても表示を確定しない）。</summary>
+    internal bool HoldSelectionSizeForCapture
+    {
+        get => _holdSelectionSize;
+        set
+        {
+            _holdSelectionSize = value;
+            _selectionSizeKey = null;
+        }
+    }
+
+    private bool _holdSelectionSize;
+
+    /// <summary>選択を素早く移している間は数え始めない（プレビューと同じくらい待つ）。</summary>
+    private static readonly TimeSpan SelectionSizeDelay = TimeSpan.FromMilliseconds(120);
+
+    private async Task ComputeSelectionSizeAsync(int count, long fileBytes, IReadOnlyList<string> folders, bool quiet, CancellationToken ct)
+    {
+        var finished = false;
+        try
+        {
+            await Task.Delay(SelectionSizeDelay, ct);
+            var total = fileBytes;
+            foreach (var folder in folders)
+            {
+                var before = total;
+                // 途中経過は届いた順に出す（数え終わった後に遅れて届いたものでは上書きしない）
+                var progress = new Progress<FolderSizeResult>(p =>
+                {
+                    if (!finished && !quiet && !ct.IsCancellationRequested) SelectionText = FormatSelection(count, before + p.Bytes, computing: true);
+                });
+                var result = await _services.FolderSizes.GetAsync(folder, progress, ct);
+                total += result.Bytes;
+                if (!quiet && !ct.IsCancellationRequested) SelectionText = FormatSelection(count, total, computing: true);
+            }
+            finished = true;
+            if (ct.IsCancellationRequested || HoldSelectionSizeForCapture) return;
+            SelectionText = FormatSelection(count, total, computing: false);
+            _selectionSizeDone = true;
+        }
+        catch (OperationCanceledException)
+        {
+            finished = true;
+            // ファイル操作のために数え上げを止めた（選択はそのまま）: 件数だけにする
+            if (!ct.IsCancellationRequested) SelectionText = FormatSelection(count, null, computing: false);
+        }
+    }
+
+    /// <summary>
+    /// ステータスバーの選択の表示（DESIGN 4.3）: "3 個を選択  1.2 GB"。bytes が null なら件数だけ（フォルダだけを選び、数えられなかったとき）。
+    /// computing はフォルダの中身を数えている途中（"計算中… 1.2 GB"。まだ 0 なら "計算中…"）。
+    /// </summary>
+    internal static string FormatSelection(int count, long? bytes, bool computing)
+    {
+        var head = $"{count:N0} 個を選択";
+        if (computing) return bytes is > 0 ? $"{head}  計算中… {SizeFormatter.FormatShort(bytes.Value)}" : $"{head}  計算中…";
+        return bytes is { } b ? $"{head}  {SizeFormatter.FormatShort(b)}" : head;
     }
 
     private void UpdateWatchStatus(bool forceStopped = false)
@@ -1229,6 +1317,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         _generation++;
+        _selectionSizeCts?.Cancel();
+        _selectionSizeCts = null;
         _services.SettingsChanged -= OnSettingsChanged;
         _services.Tags.Changed -= OnTagsChanged;
         _services.TaggedPathsRemoved -= OnTaggedPathsRemoved;

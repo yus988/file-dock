@@ -55,13 +55,6 @@ public sealed class WindowTitleBar : Grid
     private const int WmNcLButtonDblClk = 0x00A3;
     private const int WmNcMouseLeave = 0x02A2;
     private const int HtMaxButton = 9;
-    private const int HtRight = 11;
-    private const int HtTop = 12;
-    private const int HtTopLeft = 13;
-    private const int HtTopRight = 14;
-
-    /// <summary>角のリサイズとして扱う、枠の先の長さ（DIP）。</summary>
-    private const double CornerAllowance = 12;
 
     private readonly Image _icon;
     private readonly ContentControl _menuHost;
@@ -223,7 +216,7 @@ public sealed class WindowTitleBar : Grid
             GlassFrameThickness = new Thickness(0, 0, 0, 1), // 影と角丸（DWM）を残す
             UseAeroCaptionButtons = false,
             CornerRadius = new CornerRadius(0),
-            ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness,
+            ResizeBorderThickness = ResizeBorder,
             NonClientFrameEdges = NonClientFrameEdges.None,
         };
         WindowChrome.SetWindowChrome(window, _chrome);
@@ -267,7 +260,7 @@ public sealed class WindowTitleBar : Grid
         // 自動的に隠れるタスクバーがあるモニターでは、クライアント領域を作業領域に収める（WM_NCCALCSIZE）ので余白は要らない
         var frame = maximized && !HasAutoHideTaskbar(w) ? FrameThickness(w) : new Thickness(0);
         if (_root is not null) _root.Margin = frame;
-        _chrome.ResizeBorderThickness = maximized ? new Thickness(0) : SystemParameters.WindowResizeBorderThickness;
+        _chrome.ResizeBorderThickness = maximized ? new Thickness(0) : ResizeBorder;
         // キャプション（ドラッグできる帯）はリサイズ枠の下から数える。最大化時は枠が無く、中身が枠の分だけ下がる
         _chrome.CaptionHeight = maximized ? BarHeight + frame.Top : Math.Max(0, BarHeight - _chrome.ResizeBorderThickness.Top);
     }
@@ -355,10 +348,21 @@ public sealed class WindowTitleBar : Grid
         }
     }
 
+    /// <summary>リサイズ枠の太さ（辺）。システムの値が小さいとつかみにくいので、最低 WindowResizeZones.Edge にする。</summary>
+    private static Thickness ResizeBorder
+    {
+        get
+        {
+            var system = SystemParameters.WindowResizeBorderThickness;
+            var edge = WindowResizeZones.Edge;
+            return new Thickness(Math.Max(system.Left, edge), Math.Max(system.Top, edge), Math.Max(system.Right, edge), Math.Max(system.Bottom, edge));
+        }
+    }
+
     /// <summary>
-    /// タイトルバーの上端・右端のリサイズ枠（最大化していないとき）。WindowChrome はキャプションボタン
-    /// （IsHitTestVisibleInChrome）を枠より優先するので、ボタンの上の上端・右上の角・キャプションの右端を自前で返す。
-    /// 該当しなければ null（WindowChrome に任せる）。
+    /// リサイズ枠の当たり判定（最大化していないとき。WindowResizeZones）。四隅は大きめの正方形、上端・キャプションの右端は
+    /// キャプションボタン（WindowChrome は IsHitTestVisibleInChrome の要素を枠より優先する）の上でも枠にする。
+    /// 該当しなければ null（左・右・下の辺は WindowChrome に任せる）。
     /// </summary>
     private IntPtr? ResizeHitTest(IntPtr hwnd, IntPtr lParam)
     {
@@ -368,18 +372,8 @@ public sealed class WindowTitleBar : Grid
         var scale = dpi > 0 ? dpi / 96.0 : 1.0;
         var x = unchecked((short)(long)lParam);
         var y = unchecked((short)((long)lParam >> 16));
-        var border = _chrome.ResizeBorderThickness;
-        var top = border.Top * scale;
-        var right = border.Right * scale;
-        var corner = (border.Right + CornerAllowance) * scale;
-        if (x < rc.Left || x >= rc.Right || y < rc.Top || y >= rc.Bottom) return null;
-        var nearTop = y < rc.Top + top;
-        var nearRight = x >= rc.Right - right;
-        if ((nearTop && x >= rc.Right - corner) || (nearRight && y < rc.Top + corner)) return HtTopRight;
-        if (nearTop && x < rc.Left + (border.Left + CornerAllowance) * scale) return HtTopLeft;
-        if (nearTop) return HtTop;
-        if (nearRight && y < rc.Top + BarHeight * scale) return HtRight;
-        return null;
+        var hit = WindowResizeZones.Hit(x - rc.Left, y - rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top, _chrome.ResizeBorderThickness, BarHeight, scale);
+        return hit is { } h ? h : null;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -492,4 +486,56 @@ public sealed class WindowTitleBar : Grid
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+}
+
+/// <summary>
+/// ウィンドウのリサイズの当たり判定（WM_NCHITTEST の値）。座標はウィンドウの左上からの物理ピクセル、長さは DIP × scale。
+/// 四隅は約 22 DIP の正方形（タイトルバーのアプリのアイコンくらい）で斜めのリサイズにする。
+/// 右上だけはキャプションボタン（スナップ レイアウトの最大化・閉じる）を残すため、外側の帯（上端・右端から Edge + 12）だけを角にする。
+/// 辺の帯（Edge）は細めにする（一覧の縦のスクロールバーが右端に来ても押せるように）。
+/// </summary>
+internal static class WindowResizeZones
+{
+    public const int HtLeft = 10;
+    public const int HtRight = 11;
+    public const int HtTop = 12;
+    public const int HtTopLeft = 13;
+    public const int HtTopRight = 14;
+    public const int HtBottom = 15;
+    public const int HtBottomLeft = 16;
+    public const int HtBottomRight = 17;
+
+    /// <summary>辺の帯の太さ（DIP）。</summary>
+    public const double Edge = 7;
+
+    /// <summary>四隅（右上以外）の正方形の一辺（DIP）。</summary>
+    public const double Corner = 22;
+
+    /// <summary>右上の角として扱う、帯の先の長さ（DIP）。</summary>
+    public const double TopRightAllowance = 12;
+
+    /// <summary>
+    /// 枠の当たり。該当しなければ null。左・右・下の辺（四隅以外）は WindowChrome が同じ太さで返すので、ここでは返さない
+    /// （キャプションの右端だけはキャプションボタンが WindowChrome の枠より優先されるので、ここで返す）。
+    /// </summary>
+    public static int? Hit(double x, double y, double width, double height, Thickness border, double captionHeight, double scale)
+    {
+        if (x < 0 || y < 0 || x >= width || y >= height) return null;
+        var top = border.Top * scale;
+        var right = border.Right * scale;
+        var corner = Corner * scale;
+        var nearTop = y < top;
+        var nearRight = x >= width - right;
+
+        // 右上: キャプションボタンの上なので外側の帯だけ
+        var topRight = (border.Right + TopRightAllowance) * scale;
+        if ((nearTop && x >= width - topRight) || (nearRight && y < topRight)) return HtTopRight;
+        // ほかの三隅は正方形
+        if (x < corner && y < corner) return HtTopLeft;
+        if (x < corner && y >= height - corner) return HtBottomLeft;
+        if (x >= width - corner && y >= height - corner) return HtBottomRight;
+        if (nearTop) return HtTop;
+        if (nearRight && y < captionHeight * scale) return HtRight;
+        return null;
+    }
 }

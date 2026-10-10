@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Media;
 using FileDock.App.Services;
 using FileDock.Core.Models;
+using FileDock.Core.Preview;
 using FileDock.Core.Text;
 using FileDock.Shell;
 
@@ -123,6 +124,12 @@ public sealed class FileItemViewModel : ObservableBase
 
     public string TagText => string.Join(", ", Tags.Select(t => t.Name));
 
+    /// <summary>タグの色点を出すか（無ければ点の並びの要素を作らない）。</summary>
+    public bool HasTags => Tags.Count > 0;
+
+    /// <summary>音声・動画のファイルか（一覧の ▶ ボタンはこの項目にだけ作る。DESIGN 4.14）。</summary>
+    public bool IsMedia => !_entry.IsDirectory && PreviewClassifier.FromExtension(_entry.FullPath) is { } kind && PreviewClassifier.IsMedia(kind);
+
     public bool HasTag(long tagId) => _tagIds.Contains(tagId);
 
     public void SetTagIds(IReadOnlyList<long> ids)
@@ -137,6 +144,7 @@ public sealed class FileItemViewModel : ObservableBase
         _tags = null;
         OnPropertyChanged(nameof(Tags));
         OnPropertyChanged(nameof(TagText));
+        OnPropertyChanged(nameof(HasTags));
     }
 
     /// <summary>拡張子表示の切替。</summary>
@@ -169,6 +177,7 @@ public sealed class FileItemViewModel : ObservableBase
         OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(SizeBytes));
         OnPropertyChanged(nameof(Location));
+        OnPropertyChanged(nameof(IsMedia));
     }
 
     // ---- インライン名前変更 ----

@@ -47,6 +47,12 @@ public sealed partial class AppServices : IDisposable
         FileOperations = new LockReleasingFileOperations(new FileOperations(), this);
         Launcher = new ShellLauncher();
         KnownLocations = new KnownLocations();
+        FolderSizes = new FolderSizeService();
+        // 名前変更・移動・削除の前に、そのフォルダ（の配下・祖先）を数えている途中なら止める（開いたままにしない）
+        FileLocksReleaseRequested += (_, e) =>
+        {
+            if (FolderSizes.CancelOverlapping(e.Paths)) e.Released = true;
+        };
     }
 
     public static AppServices Create(Dispatcher dispatcher, string? dataDirectoryOverride, bool isCaptureMode)
@@ -73,6 +79,9 @@ public sealed partial class AppServices : IDisposable
     public IClipboardService Clipboard { get; }
     public IShellLauncher Launcher { get; }
     public IKnownLocations KnownLocations { get; }
+
+    /// <summary>フォルダの合計サイズ（プレビューとステータスバーで共有。DESIGN 4.3 / 4.14）。</summary>
+    public FolderSizeService FolderSizes { get; }
 
     /// <summary>設定が変わった（UI スレッド）。全 FolderView が購読して表示へ即時反映する。</summary>
     public event EventHandler? SettingsChanged;

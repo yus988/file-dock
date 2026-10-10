@@ -30,6 +30,13 @@
     <SolidColorBrush x:Key="ControlHoverBrush" Color="#333333" />
     <SolidColorBrush x:Key="ControlPressedBrush" Color="#3D3D3D" />
     <SolidColorBrush x:Key="SubtleHoverBrush" Color="#2A2A2A" />
+    <!-- キーボードの位置（選択していない行）の枠 -->
+    <SolidColorBrush x:Key="FocusBorderBrush" Color="#4C8FD6" />
+
+    <!-- ドラッグの行き先（列の見出しの並べ替え・一覧のフォルダ・タグのパネル・タブの差し込み位置）。
+         暗い地では濃い青が沈むので、ライトより明るい青を濃いめに塗る -->
+    <SolidColorBrush x:Key="DropIndicatorFillBrush" Color="#664DA3FF" />
+    <SolidColorBrush x:Key="DropIndicatorEdgeBrush" Color="#6CB6FF" />
 
     <!-- 一覧の行のボタン（パスをコピー・再生） -->
     <SolidColorBrush x:Key="HoverCopyBackgroundBrush" Color="#2D2D30" />
@@ -77,8 +84,8 @@
     <SolidColorBrush x:Key="DockButtonHoverBrush" Color="#3A3A3D" />
     <SolidColorBrush x:Key="DockButtonPressedBrush" Color="#45454A" />
     <SolidColorBrush x:Key="PanelIconBrush" Color="#C0C0C6" />
-    <SolidColorBrush x:Key="DropHighlightBrush" Color="#400A84FF" />
-    <SolidColorBrush x:Key="DropHighlightBorderBrush" Color="#E00A84FF" />
+    <SolidColorBrush x:Key="DropHighlightBrush" Color="#4D4DA3FF" />
+    <SolidColorBrush x:Key="DropHighlightBorderBrush" Color="#6CB6FF" />
     <SolidColorBrush x:Key="DragGhostBrush" Color="#E62D2D30" />
     <SolidColorBrush x:Key="DragGhostBorderBrush" Color="#B00A84FF" />
     <SolidColorBrush x:Key="DragGhostTextBrush" Color="#E6E6E6" />

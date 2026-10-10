@@ -169,6 +169,10 @@ public partial class FolderView
             ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Disabled);
         }
         UpdateViewModeButton();
+        // アイコン・タイル表示では一覧の上に並べ替えの見出しを出す（上の区切り線は見出しが持つ）
+        SortBar.Visibility = IsIconMode ? Visibility.Visible : Visibility.Collapsed;
+        List.BorderThickness = new Thickness(0, IsIconMode ? 0 : 1, 0, 0);
+        UpdateSortBar();
 
         Dispatcher.InvokeAsync(() =>
         {
@@ -358,7 +362,7 @@ public partial class FolderView
         menu.IsOpen = true;
     }
 
-    /// <summary>表示モードと並べ替えのメニュー（アイコン表示には列の見出しが無いので、並べ替えもここから選ぶ）。</summary>
+    /// <summary>表示モードと並べ替えのメニュー（並べ替えは列の見出し・アイコン表示の並べ替えの見出しのほか、ここからも選べる）。</summary>
     internal ContextMenu BuildViewModeMenu()
     {
         var menu = new ContextMenu { FontFamily = FontFamily };

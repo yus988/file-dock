@@ -42,12 +42,13 @@
                                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource TagNoneFillBrush}" />
                                 <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TagNoneStrokeBrush}" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedBrush}" />
-                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource DockAccentBrush}" />
-                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsOpen}" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource InactiveSelectedBrush}" />
+                            </DataTrigger>
+                            <!-- ドロップ先の強調は開いているタグの塗りより優先 -->
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource DropIndicatorFillBrush}" />
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource DropIndicatorEdgeBrush}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>

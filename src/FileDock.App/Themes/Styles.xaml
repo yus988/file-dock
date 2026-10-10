@@ -119,7 +119,7 @@
                                 <Condition Property="IsKeyboardFocused" Value="True" />
                                 <Condition Property="IsSelected" Value="False" />
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -138,8 +138,8 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
                         </MultiTrigger>
                         <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DockAccentBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DropIndicatorFillBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DropIndicatorEdgeBrush}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsHidden}" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource DetailTextBrush}" />
@@ -153,7 +153,33 @@
         </Setter>
     </Style>
 
+    <!-- 列の見出しの中身（ColumnHeaderContent: 名前 + 並べ替え中の ▲ / ▼）。詳細表示の見出しと、アイコン表示の並べ替えの見出しで共通 -->
+    <DataTemplate x:Key="ColumnHeaderContentTemplate">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="Arrow" Text="{Binding SortGlyph}" FontFamily="{StaticResource GlyphFont}" FontSize="9" Margin="6,1,0,0"
+                       VerticalAlignment="Center" Foreground="{DynamicResource SubtleTextBrush}" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsSorted}" Value="False">
+                <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- 列の見出しのドラッグ（並べ替え）の行き先。境目にアクセント色の帯を出す（GridView 標準の細い線は見えにくいため。FolderView.Columns.cs で差し替える） -->
+    <ControlTemplate x:Key="HeaderDropIndicatorTemplate" TargetType="Separator">
+        <Canvas>
+            <Border Canvas.Left="-6" Width="12" Height="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}}"
+                    Background="{DynamicResource DropIndicatorFillBrush}" BorderBrush="{DynamicResource DropIndicatorEdgeBrush}"
+                    BorderThickness="1" CornerRadius="2">
+                <Rectangle Width="2" HorizontalAlignment="Center" Fill="{DynamicResource DropIndicatorEdgeBrush}" />
+            </Border>
+        </Canvas>
+    </ControlTemplate>
+
     <Style x:Key="ColumnHeaderStyle" TargetType="GridViewColumnHeader">
+        <Setter Property="ContentTemplate" Value="{StaticResource ColumnHeaderContentTemplate}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Padding" Value="6,0,4,0" />
         <Setter Property="Height" Value="26" />
@@ -186,6 +212,43 @@
                         <Trigger Property="Role" Value="Padding">
                             <Setter TargetName="Bd" Property="BorderThickness" Value="0,0,0,1" />
                             <Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <!-- ドラッグ中にマウスについてくる見出し: 地を塗って枠を付け、下の見出しと重なっても読めるように -->
+                        <Trigger Property="Role" Value="Floating">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ColumnHeaderPressedBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DropIndicatorEdgeBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
+                            <Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- アイコン・タイル表示の並べ替えの見出しの 1 列（見た目は列の見出しと同じ。幅は固定で、幅の変更・ドラッグはしない） -->
+    <Style x:Key="SortBarButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource ColumnHeaderTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ContentBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GridLineBrush}" />
+        <Setter Property="Padding" Value="6,0,4,0" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="ContentTemplate" Value="{StaticResource ColumnHeaderContentTemplate}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,1,1">
+                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ColumnHeaderHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ColumnHeaderPressedBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

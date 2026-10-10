@@ -231,6 +231,7 @@ public static partial class CaptureRunner
                     if (await ViewModeCapture.TryApply(window, view, state, _output!)) break;
                     if (await ColumnsCapture.TryApply(window, view, state, _output!)) break;
                     if (await PerfCapture.TryApply(window, view, state)) break;
+                    if (await DiagnoseCapture.TryApply(window, view, state, _output!)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;
             }
@@ -326,9 +327,18 @@ public static partial class CaptureRunner
             // キャプションボタンの上・右上の角・キャプションの右端もリサイズ枠になるか
             var close = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 23, 1));
             var corner = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 1, 0));
-            var rightEdge = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 1, 16));
+            var rightEdge = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 1, 26));
             var maxTop = button.PointToScreen(new Point(button.ActualWidth / 2, 1));
             Console.Out.WriteLine($"WM_NCHITTEST: 閉じるボタンの上端 = {WindowTitleBar.HitTest(window, close)}（12 = HTTOP）、最大化ボタンの上端 = {WindowTitleBar.HitTest(window, maxTop)}（12）、右上の角 = {WindowTitleBar.HitTest(window, corner)}（14 = HTTOPRIGHT）、キャプションの右端 = {WindowTitleBar.HitTest(window, rightEdge)}（11 = HTRIGHT）");
+            // 四隅の正方形（約 22 DIP）と辺の帯（7 DIP）。閉じるボタンの中央はボタンのまま
+            var root = (FrameworkElement)window.Content;
+            Point At(double x, double y) => root.PointToScreen(new Point(x, y));
+            double w = root.ActualWidth, h = root.ActualHeight;
+            var closeCenter = window.TitleBar.PointToScreen(new Point(window.TitleBar.ActualWidth - 23, 16));
+            Console.Out.WriteLine($"WM_NCHITTEST: 左上 (18,18) = {WindowTitleBar.HitTest(window, At(18, 18))}（13 = HTTOPLEFT）、左下 (18,h-18) = {WindowTitleBar.HitTest(window, At(18, h - 18))}（16）、"
+                                  + $"右下 (w-18,h-18) = {WindowTitleBar.HitTest(window, At(w - 18, h - 18))}（17）、右上の内側 (w-18,18) = {WindowTitleBar.HitTest(window, At(w - 18, 18))}（1 = 閉じるボタン）、"
+                                  + $"閉じるボタンの中央 = {WindowTitleBar.HitTest(window, closeCenter)}（1）、左の辺 (5,h/2) = {WindowTitleBar.HitTest(window, At(5, h / 2))}（10 = HTLEFT）、"
+                                  + $"右の辺 (w-5,h/2) = {WindowTitleBar.HitTest(window, At(w - 5, h / 2))}（11）、右の辺の内側 (w-9,h/2) = {WindowTitleBar.HitTest(window, At(w - 9, h / 2))}（1 = 中身）、下の辺 (w/2,h-5) = {WindowTitleBar.HitTest(window, At(w / 2, h - 5))}（15 = HTBOTTOM）");
         }
         catch (Exception ex)
         {

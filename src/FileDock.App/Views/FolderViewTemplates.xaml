@@ -28,7 +28,7 @@
                                 <Condition Property="IsKeyboardFocused" Value="True" />
                                 <Condition Property="IsSelected" Value="False" />
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -47,8 +47,8 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
                         </MultiTrigger>
                         <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DockAccentBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DropIndicatorFillBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DropIndicatorEdgeBrush}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsHidden}" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource DetailTextBrush}" />
@@ -72,6 +72,36 @@
         <StackPanel Orientation="Horizontal" />
     </ItemsPanelTemplate>
 
+    <!-- セルに重ねる部品。必要になったときだけ作る（名前変更の入力欄・音声と動画の ▶） -->
+    <DataTemplate x:Key="IconRenameBoxTemplate">
+        <TextBox x:Name="RenameBox" Margin="-3,3,-3,0" Padding="1,0"
+                 VerticalAlignment="Top" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="64"
+                 BorderBrush="{DynamicResource AccentBrush}"
+                 Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                 IsVisibleChanged="OnRenameBoxVisibleChanged"
+                 PreviewKeyDown="OnRenameBoxPreviewKeyDown"
+                 LostKeyboardFocus="OnRenameBoxLostFocus" />
+    </DataTemplate>
+    <DataTemplate x:Key="TileRenameBoxTemplate">
+        <TextBox x:Name="RenameBox" Margin="-3,-1,0,-1" Padding="1,0"
+                 BorderBrush="{DynamicResource AccentBrush}"
+                 Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                 IsVisibleChanged="OnRenameBoxVisibleChanged"
+                 PreviewKeyDown="OnRenameBoxPreviewKeyDown"
+                 LostKeyboardFocus="OnRenameBoxLostFocus" />
+    </DataTemplate>
+    <!-- 音声・動画の ▶ / ■（DESIGN 4.14。アイコンの中央下に重ねる） -->
+    <DataTemplate x:Key="IconMediaButtonTemplate">
+        <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                               Width="28" Height="22" Margin="0,0,0,4" FontSize="12"
+                               IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+    </DataTemplate>
+    <DataTemplate x:Key="TileMediaButtonTemplate">
+        <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                               Width="28" Height="22" Margin="0,0,0,2" FontSize="12"
+                               IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+    </DataTemplate>
+
     <!-- 中・大・特大アイコン: サムネイル（縦横比を保って中央）+ 名前（最大 2 行、途中省略）+ タグの点（画像の右上） -->
     <DataTemplate x:Key="IconItemTemplate">
         <Grid Margin="4,6,4,4">
@@ -81,30 +111,29 @@
             </Grid.RowDefinitions>
             <Grid HorizontalAlignment="Center">
                 <local:ThumbnailPresenter Item="{Binding}" />
-                <ItemsControl ItemsSource="{Binding Tags}" Focusable="False" IsHitTestVisible="False"
+                <ItemsControl x:Name="TagDots" ItemsSource="{Binding Tags}" Focusable="False" IsHitTestVisible="False" Visibility="Collapsed"
                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
                               ItemTemplate="{StaticResource TagDotTemplate}" ItemsPanel="{StaticResource TagDotPanel}" />
-                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。サムネイルの中央下に重ねる） -->
-                <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                       Width="28" Height="22" Margin="0,0,0,4" FontSize="12"
-                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+                <ContentControl x:Name="MediaHost" Focusable="False" IsTabStop="False" />
             </Grid>
             <TextBlock x:Name="NameText" Grid.Row="1" Margin="0,5,0,0" Text="{Binding DisplayName}" TextAlignment="Center"
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
-            <TextBox x:Name="RenameBox" Grid.Row="1" Margin="-3,3,-3,0" Padding="1,0" Visibility="Collapsed"
-                     VerticalAlignment="Top" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="64"
-                     BorderBrush="{DynamicResource AccentBrush}"
-                     Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
-                     IsVisibleChanged="OnRenameBoxVisibleChanged"
-                     PreviewKeyDown="OnRenameBoxPreviewKeyDown"
-                     LostKeyboardFocus="OnRenameBoxLostFocus" />
+            <ContentControl x:Name="RenameHost" Grid.Row="1" Focusable="False" IsTabStop="False" />
         </Grid>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasTags}" Value="True">
+                <Setter TargetName="TagDots" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMedia}" Value="True">
+                <Setter TargetName="MediaHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="MediaHost" Property="ContentTemplate" Value="{StaticResource IconMediaButtonTemplate}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsMissing}" Value="True">
                 <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsRenaming}" Value="True">
-                <Setter TargetName="RenameBox" Property="Visibility" Value="Visible" />
+                <Setter TargetName="RenameHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="RenameHost" Property="ContentTemplate" Value="{StaticResource IconRenameBoxTemplate}" />
                 <Setter TargetName="NameText" Property="Visibility" Value="Hidden" />
             </DataTrigger>
         </DataTemplate.Triggers>
@@ -119,36 +148,36 @@
             </Grid.ColumnDefinitions>
             <Grid VerticalAlignment="Center">
                 <local:ThumbnailPresenter Item="{Binding}" />
-                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。48px のアイコンの中央下に重ねる） -->
-                <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                       Width="28" Height="22" Margin="0,0,0,2" FontSize="12"
-                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+                <ContentControl x:Name="MediaHost" Focusable="False" IsTabStop="False" />
             </Grid>
             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                 <Grid>
                     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
-                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Tags}" Focusable="False" IsHitTestVisible="False"
-                                      Margin="5,0,3,0" VerticalAlignment="Center"
+                        <ItemsControl x:Name="TagDots" DockPanel.Dock="Right" ItemsSource="{Binding Tags}" Focusable="False" IsHitTestVisible="False"
+                                      Margin="5,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
                                       ItemTemplate="{StaticResource TagDotTemplate}" ItemsPanel="{StaticResource TagDotPanel}" />
                         <TextBlock x:Name="NameText" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
-                    <TextBox x:Name="RenameBox" Margin="-3,-1,0,-1" Padding="1,0" Visibility="Collapsed"
-                             BorderBrush="{DynamicResource AccentBrush}"
-                             Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
-                             IsVisibleChanged="OnRenameBoxVisibleChanged"
-                             PreviewKeyDown="OnRenameBoxPreviewKeyDown"
-                             LostKeyboardFocus="OnRenameBoxLostFocus" />
+                    <ContentControl x:Name="RenameHost" Focusable="False" IsTabStop="False" />
                 </Grid>
                 <TextBlock Text="{Binding TypeName}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasTags}" Value="True">
+                <Setter TargetName="TagDots" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMedia}" Value="True">
+                <Setter TargetName="MediaHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="MediaHost" Property="ContentTemplate" Value="{StaticResource TileMediaButtonTemplate}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsMissing}" Value="True">
                 <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsRenaming}" Value="True">
-                <Setter TargetName="RenameBox" Property="Visibility" Value="Visible" />
+                <Setter TargetName="RenameHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="RenameHost" Property="ContentTemplate" Value="{StaticResource TileRenameBoxTemplate}" />
                 <Setter TargetName="NameText" Property="Visibility" Value="Hidden" />
             </DataTrigger>
         </DataTemplate.Triggers>

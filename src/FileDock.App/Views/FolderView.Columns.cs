@@ -63,6 +63,7 @@ public partial class FolderView
         _services.SettingsChanged += OnSettingsChangedColumns;
         ViewModel.PropertyChanged += OnViewModelPropertyChangedColumns;
         List.AddHandler(MouseRightButtonUpEvent, new MouseButtonEventHandler(OnListHeaderRightButtonUp), handledEventsToo: true);
+        List.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnListPreviewHeaderMouseDown), handledEventsToo: true);
         ApplyListColumns();
     }
 
@@ -246,6 +247,57 @@ public partial class FolderView
             new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Brushes.Black,
             VisualTreeHelper.GetDpi(text).PixelsPerDip);
         return ft.WidthIncludingTrailingWhitespace > text.ActualWidth + 0.5;
+    }
+
+    // ---- アイコン・タイル表示の並べ替えの見出し（DESIGN 4.3.1） ----
+
+    private void UpdateSortBar()
+    {
+        if (!IsIconMode)
+        {
+            // 詳細表示では作らない（並べ替えのたびに作り直さない）
+            if (SortBarItems.ItemsSource is not null) SortBarItems.ItemsSource = null;
+            return;
+        }
+        SortBarItems.ItemsSource = ColumnHeaderContent.ForSortBar(CurrentColumnLayout, ShowLocationColumn, ViewModel.SortColumn, ViewModel.SortDescending);
+    }
+
+    /// <summary>見出しのクリックと同じ: その列で並べ替え、同じ列ならもう一度で逆順。</summary>
+    private void OnSortBarClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ColumnHeaderContent header }) ViewModel.SortBy(header.Column);
+    }
+
+    private void OnSortBarRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        var menu = BuildColumnMenu();
+        menu.PlacementTarget = SortBar;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    // ---- 見出しのドラッグの行き先の表示 ----
+
+    /// <summary>
+    /// GridView の並べ替えの行き先（GridViewHeaderRowPresenter が内部に持つ Separator。標準は幅 2 の紺の線で、暗い配色ではほぼ見えない）を、
+    /// テーマの色の帯（HeaderDropIndicatorTemplate）に差し替える。見出しを押したときに行う（見出しの行は表示モードの切替で作り直される）。
+    /// </summary>
+    private void OnListPreviewHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && FindAncestor<GridViewHeaderRowPresenter>(d) is { } presenter) StyleHeaderDropIndicator(presenter);
+    }
+
+    internal static void StyleHeaderDropIndicator(GridViewHeaderRowPresenter presenter)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(presenter); i++)
+        {
+            if (VisualTreeHelper.GetChild(presenter, i) is not Separator indicator || indicator.Tag is "FileDock.DropIndicator") continue;
+            indicator.Template = (ControlTemplate)Application.Current.FindResource("HeaderDropIndicatorTemplate");
+            // 帯は境目を中心に左右へはみ出して描く（Canvas）。要素自体の幅は 0 にして、位置の計算（境目の左端）をそのまま使う
+            indicator.Width = 0;
+            indicator.Tag = "FileDock.DropIndicator";
+        }
     }
 
     // ---- 見出しの右クリック: 列の一覧 ----
