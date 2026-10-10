@@ -26,6 +26,8 @@ public sealed class SettingsWindow : Window
         Title = "設定 - FileDock";
         Width = 520;
         SizeToContent = SizeToContent.Height;
+        // 小さい画面（1366x768、1080p の 150% など）では作業領域に収め、中身をスクロールさせる
+        MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 40);
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -145,14 +147,23 @@ public sealed class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
         });
 
-        var close = new Button { Content = "閉じる", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+        var close = new Button { Content = "閉じる", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 16) };
         close.Click += (_, _) => Close();
         // Esc で閉じたときも、編集中の欄を確定させる（フォーカス移動で LostFocus が走る）
         Closing += (_, _) => close.Focus();
-        root.Children.Add(close);
 
         _loading = false;
-        return new Border { Padding = new Thickness(20, 16, 20, 16), Child = root };
+        // 「閉じる」はスクロールの外に置いて、画面が低くても常に押せるようにする
+        var layout = new DockPanel();
+        DockPanel.SetDock(close, Dock.Bottom);
+        layout.Children.Add(close);
+        layout.Children.Add(new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Padding = new Thickness(20, 16, 20, 8), Child = root },
+        });
+        return layout;
     }
 
     /// <summary>既定の表示モード（DESIGN 4.3.1）。</summary>

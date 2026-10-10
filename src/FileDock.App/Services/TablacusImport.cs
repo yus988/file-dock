@@ -18,6 +18,9 @@ public static class TablacusImport
 {
     public const string CommandLineFlag = "--import-tablacus-favorites";
 
+    /// <summary>終了コード: FileDock が起動中なので書かなかった。</summary>
+    public const int ExitAppRunning = 3;
+
     private static readonly string[] ExecutableNames = ["TE64.exe", "TE32.exe"];
 
     // ---- menus.xml を探す ----
@@ -251,9 +254,11 @@ public static class TablacusImport
 
     /// <summary>
     /// UI・単一インスタンス処理なしで取り込み、settings.json に保存する。
-    /// 終了コード: 0 成功 / 1 引数・読み込み・保存の失敗 / 2 menus.xml が見つからない。
+    /// 終了コード: 0 成功 / 1 引数・読み込み・保存の失敗 / 2 menus.xml が見つからない / 3 FileDock が起動中（既定のデータフォルダ）。
+    /// 起動中の FileDock は設定をメモリに持っていて、次の設定変更で settings.json を上書きする（取り込みが消える）ので、
+    /// --data-dir の指定なしでは起動中に書かない。
     /// </summary>
-    public static int RunHeadless(CommandLine command, IKnownLocations known, TextWriter output, TextWriter error)
+    public static int RunHeadless(CommandLine command, IKnownLocations known, TextWriter output, TextWriter error, Func<bool>? isAppRunning = null)
     {
         if (command.Error is not null)
         {
@@ -283,10 +288,21 @@ public static class TablacusImport
             }
         }
 
+        if (command.DataDirectory is null && (isAppRunning ?? SingleInstance.IsRunning)())
+        {
+            error.WriteLine("FileDock が起動中です。メニューの「ファイル > お気に入りを取り込む」を使うか、FileDock を終了してから実行してください。");
+            return ExitAppRunning;
+        }
+
         try
         {
             var store = new JsonSettingsStore(command.DataDirectory);
-            var settings = store.Load();
+            // 読めないときに既定値で上書きしない（Load は読めないと既定値を返す）
+            if (!store.TryLoad(out var settings, out var loadError))
+            {
+                error.WriteLine($"settings.json を読めません（{store.SettingsFilePath}）: {loadError}");
+                return 1;
+            }
             var plan = BuildPlan(menus, settings.Favorites, known);
             var added = Apply(settings, plan);
             if (added > 0) store.Save(settings);

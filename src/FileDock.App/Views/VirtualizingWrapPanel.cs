@@ -29,6 +29,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private Size _viewport;
     private Point _offset;
     private int _columns = 1;
+    private bool _measured;
     private int _firstRealized;
     private int _lastRealized = -1;
 
@@ -99,7 +100,17 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var height = double.IsInfinity(availableSize.Height) ? itemHeight * 4 : availableSize.Height;
         var count = ItemCount;
 
-        _columns = WrapLayout.Columns(width, itemWidth);
+        var columns = WrapLayout.Columns(width, itemWidth);
+        if (_measured && columns != _columns && _offset.Y > 0)
+        {
+            // 列数が変わったら、上端に見えていた項目が上端に残るように位置を換算する（幅の変更でスクロール位置を失わない）
+            var row = (int)Math.Floor(_offset.Y / itemHeight);
+            var remainder = _offset.Y - row * itemHeight;
+            var firstIndex = row * _columns;
+            _offset.Y = firstIndex / columns * itemHeight + remainder;
+        }
+        _columns = columns;
+        _measured = true;
         var rows = WrapLayout.Rows(count, _columns);
         UpdateScrollInfo(new Size(width, height), new Size(width, rows * itemHeight));
 
@@ -150,6 +161,16 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 // 再利用された要素は newlyRealized=false で返る（既に並んでいる要素ならその位置にある）
                 if (newlyRealized || childIndex >= InternalChildren.Count || !ReferenceEquals(InternalChildren[childIndex], child))
                 {
+                    // 念のため: 既にこのパネルの子として別の位置にある要素は外してから入れ直す（二重に入れると例外になる）
+                    if (!newlyRealized && VisualTreeHelper.GetParent(child) == this)
+                    {
+                        var current = InternalChildren.IndexOf(child);
+                        if (current >= 0)
+                        {
+                            RemoveInternalChildRange(current, 1);
+                            if (current < childIndex) childIndex--;
+                        }
+                    }
                     if (childIndex >= InternalChildren.Count) AddInternalChild(child);
                     else InsertInternalChild(childIndex, child);
                     generator.PrepareItemContainer(child);
@@ -186,9 +207,11 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         {
             case NotifyCollectionChangedAction.Remove:
             case NotifyCollectionChangedAction.Replace:
+                RemoveChildren(args.Position.Index, args.ItemUICount);
+                break;
             case NotifyCollectionChangedAction.Move:
-                if (args.Position.Index >= 0 && args.ItemUICount > 0 && args.Position.Index < InternalChildren.Count)
-                    RemoveInternalChildRange(args.Position.Index, Math.Min(args.ItemUICount, InternalChildren.Count - args.Position.Index));
+                // 移動では Position が新しい位置、OldPosition が要素の残っている元の位置（VirtualizingStackPanel と同じ）
+                RemoveChildren(args.OldPosition.Index, args.ItemUICount);
                 break;
             case NotifyCollectionChangedAction.Reset:
                 if (InternalChildren.Count > 0) RemoveInternalChildRange(0, InternalChildren.Count);
@@ -196,6 +219,12 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         }
         base.OnItemsChanged(sender, args);
         InvalidateMeasure();
+    }
+
+    private void RemoveChildren(int index, int count)
+    {
+        if (index >= 0 && count > 0 && index < InternalChildren.Count)
+            RemoveInternalChildRange(index, Math.Min(count, InternalChildren.Count - index));
     }
 
     protected override void OnClearChildren()

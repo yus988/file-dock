@@ -84,6 +84,14 @@ public sealed partial class AppServices : IDisposable
         if (paths.Count > 0) TaggedPathsRemoved?.Invoke(this, paths);
     }
 
+    /// <summary>
+    /// エクスプローラーのピン留めが変わったかもしれない（FileDock のシェルのメニューで「クイック アクセスにピン留めする」などを選んだ。UI スレッド）。
+    /// メニューは FileDock のウィンドウの中なので、アプリの切り替えによる読み直しが起きない。
+    /// </summary>
+    public event EventHandler? QuickAccessPinsMayHaveChanged;
+
+    public void NotifyQuickAccessPinsMayHaveChanged() => QuickAccessPinsMayHaveChanged?.Invoke(this, EventArgs.Empty);
+
     /// <summary>設定を変更して保存し、SettingsChanged を発火する。UI スレッドから呼ぶ。</summary>
     public void UpdateSettings(Action<AppSettings> mutate)
     {

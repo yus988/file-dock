@@ -19,7 +19,7 @@ public partial class QuickAccessPanel
     private static readonly TimeSpan PinnedRefreshInterval = TimeSpan.FromSeconds(3);
 
     private bool _quickLoading;
-    private string _quickSignature = string.Empty;
+    private string? _quickSignature; // null = まだ描いていない（ピン留めが 0 件でも最初は説明を出す）
     private DateTime _lastPinnedRefresh = DateTime.MinValue;
     private (string Key, TextBlock Chevron, FrameworkElement Body)[] _sections = [];
 
@@ -35,6 +35,12 @@ public partial class QuickAccessPanel
         _services.SettingsChanged += (_, _) => ApplySectionStates();
 
         if (Application.Current is { } app) app.Activated += OnApplicationActivated;
+        // FileDock 自身のシェルのメニューでピン留めを変えたとき（アプリの切り替えが起きないので間隔の制限なしで読む）
+        _services.QuickAccessPinsMayHaveChanged += (_, _) =>
+        {
+            _lastPinnedRefresh = DateTime.UtcNow;
+            _ = LoadQuickAccessAsync();
+        };
     }
 
     private void ApplySectionStates()

@@ -881,6 +881,7 @@ public partial class FolderView : UserControl, IDisposable
         if (_disposed) return;
         _disposed = true;
         _services.SettingsChanged -= OnSettingsChanged;
+        _services.SettingsChanged -= OnSettingsChangedViewMode;
         _services.Tags.Changed -= OnTagChipsTagsChanged;
         _loadingTimer.Stop();
         ViewModel.Dispose();

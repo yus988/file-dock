@@ -8,6 +8,7 @@ using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.App.Views;
+using FileDock.Core.Settings;
 using FileDock.Core.Text;
 using FileDock.Shell;
 
@@ -69,7 +70,7 @@ public interface ITabManager
 }
 
 /// <summary>閉じたタブ・セッションの 1 件（フォルダならパス、タグなら ID）。</summary>
-public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn SortColumn = SortColumn.Name, bool SortDescending = false)
+public sealed record TabState(string Kind, string? Path, long? TagId, SortColumn SortColumn = SortColumn.Name, bool SortDescending = false, ViewMode? ViewMode = null)
 {
     public const string FolderKind = DockItemData.FolderKind;
     public const string TagKind = DockItemData.TagKind;
@@ -327,6 +328,7 @@ public sealed partial class TabManager : ITabManager
             }
             var tagView = CreateTab(activate, null, DockItemKind.Tag);
             tagView.ViewModel.SetSort(state.SortColumn, state.SortDescending);
+            tagView.RestoreTabViewMode(state.ViewMode);
             _ = tagView.ViewModel.ShowSource(CreateTagSource(id));
             return tagView;
         }
@@ -374,7 +376,7 @@ public sealed partial class TabManager : ITabManager
     internal static TabState? CaptureState(FolderView view)
     {
         var vm = view.ViewModel;
-        if (vm.Source is TagItemSource tag) return new TabState(TabState.TagKind, null, tag.TagId, vm.SortColumn, vm.SortDescending);
+        if (vm.Source is TagItemSource tag) return new TabState(TabState.TagKind, null, tag.TagId, vm.SortColumn, vm.SortDescending, view.TabViewModeForSave);
         var path = vm.CurrentPath;
         return path is null ? null : new TabState(TabState.FolderKind, path, null, vm.SortColumn, vm.SortDescending);
     }

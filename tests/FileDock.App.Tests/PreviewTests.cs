@@ -106,6 +106,76 @@ public sealed class PreviewImageLoaderTests : IDisposable
         Assert.Equal(200, image.Image.PixelHeight);
     }
 
+    /// <summary>64x32 の左上 16x16 に赤い印。各向きで補正後に印が来る角（T/B + L/R）。</summary>
+    [Theory]
+    [InlineData(1, "TL")]
+    [InlineData(2, "TR")]
+    [InlineData(3, "BR")]
+    [InlineData(4, "BL")]
+    [InlineData(5, "TL")]
+    [InlineData(6, "TR")]
+    [InlineData(7, "BR")]
+    [InlineData(8, "BL")]
+    public void Load_ExifOrientation_PutsMarkerInTheRightCorner(int orientation, string corner)
+    {
+        const int w = 64, h = 32;
+        var stride = w * 4;
+        var pixels = new byte[stride * h];
+        for (var y = 0; y < h; y++)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var i = y * stride + x * 4;
+                var marker = x < 16 && y < 16;
+                pixels[i] = marker ? (byte)0 : (byte)0xFF;     // B
+                pixels[i + 1] = marker ? (byte)0 : (byte)0xFF; // G
+                pixels[i + 2] = 0xFF;                          // R
+                pixels[i + 3] = 0xFF;
+            }
+        }
+        var path = Path.Combine(_dir, $"orient{orientation}.jpg");
+        var metadata = new BitmapMetadata("jpg");
+        metadata.SetQuery("/app1/ifd/{ushort=274}", (ushort)orientation);
+        var encoder = new JpegBitmapEncoder { QualityLevel = 100 };
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, stride), null, metadata, null));
+        using (var stream = File.Create(path)) encoder.Save(stream);
+
+        var image = PreviewImageLoader.Load(path, 1000)!.Image;
+        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        bool IsMarker(int x, int y)
+        {
+            var px = new byte[4];
+            bgra.CopyPixels(new Int32Rect(x, y, 1, 1), px, 4, 0);
+            return px[0] < 0x60 && px[1] < 0x60 && px[2] > 0xA0;
+        }
+        int rw = bgra.PixelWidth, rh = bgra.PixelHeight;
+        var corners = new Dictionary<string, (int X, int Y)>
+        {
+            ["TL"] = (4, 4), ["TR"] = (rw - 5, 4), ["BL"] = (4, rh - 5), ["BR"] = (rw - 5, rh - 5),
+        };
+        foreach (var (name, (x, y)) in corners) Assert.Equal(name == corner, IsMarker(x, y));
+    }
+
+    [Fact]
+    public void Load_HighDpiImage_DisplaysAtPixelSize()
+    {
+        // 300dpi の画像も DIP の大きさ = ピクセル数（96dpi 扱い）。縮小しかしない表示で小さく出ないように
+        var path = Path.Combine(_dir, "dpi300.png");
+        var source = Solid(600, 400);
+        var stride = 600 * 4;
+        var pixels = new byte[stride * 400];
+        source.CopyPixels(pixels, stride, 0);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(600, 400, 300, 300, PixelFormats.Bgra32, null, pixels, stride)));
+        using (var stream = File.Create(path)) encoder.Save(stream);
+
+        var image = PreviewImageLoader.Load(path, 300)!.Image;
+        Assert.Equal(300, image.PixelWidth);
+        Assert.Equal(300, image.Width, 3);
+        Assert.Equal(200, image.Height, 3);
+        Assert.True(image.IsFrozen);
+    }
+
     [Fact]
     public void Load_ReturnsNullForNonImage()
     {
@@ -159,7 +229,7 @@ public class LockReleasingFileOperationsTests
     }
 
     [Fact]
-    public async Task ReleasesBeforeMoveDeleteRename_NotBeforeCopy()
+    public async Task ReleasesBeforeEveryOperation_IncludingCopyAndMoveDestinations()
     {
         var inner = new FakeOperations();
         var log = new List<string>();
@@ -173,13 +243,22 @@ public class LockReleasingFileOperationsTests
             paths => inner.Calls.Add("finished"),
             TimeSpan.Zero);
 
-        await ops.CopyAsync(null!, [@"C:\a.mp4"], @"C:\dest");
-        await ops.MoveAsync(null!, [@"C:\a.mp4"], @"C:\dest");
+        await ops.CopyAsync(null!, [@"C:\src\a.mp4"], @"C:\dest");
+        await ops.MoveAsync(null!, [@"C:\src\a.mp4"], @"C:\dest");
         await ops.DeleteAsync(null!, [@"C:\b.mp4"], permanent: false);
         await ops.RenameAsync(null!, @"C:\c.mp4", "d.mp4");
 
-        Assert.Equal(["copy", "release", "move", "finished", "release", "delete", "finished", "release", "rename", "finished"], inner.Calls);
+        Assert.Equal(["release", "copy", "finished", "release", "move", "finished", "release", "delete", "finished", "release", "rename", "finished"], inner.Calls);
+        // コピーは置き換えられうる移動先だけ、移動は元と移動先の両方
+        Assert.Equal(@"release:C:\dest\a.mp4", log[0]);
+        Assert.Equal(@"release:C:\src\a.mp4,C:\dest\a.mp4", log[1]);
         Assert.Equal(@"release:C:\c.mp4", log[^1]);
+    }
+
+    [Fact]
+    public void Destinations_UseEachSourceName_FoldersToo()
+    {
+        Assert.Equal([@"D:\out\x.wav", @"D:\out\sub"], LockReleasingFileOperations.Destinations([@"C:\a\x.wav", @"C:\a\sub\"], @"D:\out"));
     }
 
     [Fact]

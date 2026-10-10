@@ -79,4 +79,23 @@ public static class PreviewFormat
         }
         return new FolderCounts(folders, files, false);
     }
+
+    /// <summary>
+    /// ファイルパスの file: URI（動画・音声の再生用）。new Uri(path) はファイル名の "%41" などを
+    /// 文字に戻してしまう（pct%41.wav → pctA.wav）ので、各部分を自分でエスケープして作る。
+    /// </summary>
+    public static Uri FileUri(string path)
+    {
+        var full = path.Replace('/', '\\');
+        if (full.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            // UNC: \\server\share\... → file://server/share/...
+            var parts = full[2..].Split('\\');
+            var host = parts[0];
+            return new Uri("file://" + host + "/" + string.Join('/', parts.Skip(1).Select(Uri.EscapeDataString)));
+        }
+        var segments = full.Split('\\');
+        // 先頭はドライブ（"C:"）。コロンはエスケープしない
+        return new Uri("file:///" + segments[0] + "/" + string.Join('/', segments.Skip(1).Select(Uri.EscapeDataString)));
+    }
 }

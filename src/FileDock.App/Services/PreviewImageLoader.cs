@@ -49,7 +49,8 @@ public static class PreviewImageLoader
             image.Freeze();
 
             BitmapSource result = image;
-            var rotate = orientation switch { 3 or 4 => 180, 6 or 5 => 90, 8 or 7 => 270, _ => 0 };
+            // 左右反転してから回す: 7（transverse）= 反転 + 90°、5（transpose）= 反転 + 270°
+            var rotate = orientation switch { 3 or 4 => 180, 6 or 7 => 90, 8 or 5 => 270, _ => 0 };
             var flip = orientation is 2 or 4 or 5 or 7;
             if (rotate != 0 || flip)
             {
@@ -61,7 +62,7 @@ public static class PreviewImageLoader
                 result = transformed;
             }
             if (rotate is 90 or 270) (width, height) = (height, width);
-            return new PreviewImage(result, width, height, decoded);
+            return new PreviewImage(At96Dpi(result), width, height, decoded);
         }
         catch (OperationCanceledException)
         {
@@ -71,6 +72,22 @@ public static class PreviewImageLoader
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// 画像の DPI 情報を 96 に揃える。WPF は DPI 情報で表示の大きさを決めるので、300dpi の画像は
+    /// ピクセル数の 1/3 ほどの大きさになり、縮小しかしない表示ではパネルに対して小さく出てしまう。
+    /// </summary>
+    internal static BitmapSource At96Dpi(BitmapSource source)
+    {
+        if (Math.Abs(source.DpiX - 96) < 0.5 && Math.Abs(source.DpiY - 96) < 0.5) return source;
+        var format = source.Format;
+        var stride = (source.PixelWidth * format.BitsPerPixel + 7) / 8;
+        var pixels = new byte[(long)stride * source.PixelHeight];
+        source.CopyPixels(pixels, stride, 0);
+        var result = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96, format, source.Palette, pixels, stride);
+        result.Freeze();
+        return result;
     }
 
     /// <summary>EXIF の Orientation（1〜8）。無ければ 1。</summary>

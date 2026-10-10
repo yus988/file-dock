@@ -8,6 +8,9 @@
 - 長いフォルダ名のタブは中央を省略（最大幅は設定で変更）
 - フォルダの変更を自動で反映（F5 不要）
 - 右クリックはエクスプローラーと同じメニュー（シェル拡張込み）、コピー・移動・削除はエクスプローラーと同じ進捗ダイアログと「元に戻す」
+- 表示モード: 詳細 / タイル / 中・大・特大アイコン（サムネイル）。フォルダごとに記憶（Ctrl+Shift+1/2/3/6/7、Ctrl+ホイール）
+- プレビュー パネル（Alt+P）: 画像・動画・音声・テキスト・フォルダの中身をその場で表示
+- クイックアクセスにエクスプローラーのピン留めをそのまま表示。Tablacus Explorer のお気に入りを取り込める（ファイル > お気に入りを取り込む）
 
 設計と仕様は [docs/DESIGN.md](docs/DESIGN.md)。
 
@@ -51,7 +54,7 @@ src\FileDock.App\bin\Release\net9.0-windows\FileDock.exe
 
 ## データの場所
 
-`%APPDATA%\FileDock`（settings.json / workspace.json / tags.db / logs）。
+`%APPDATA%\FileDock`（settings.json / workspace.json / tags.db / folderviews.json / logs）。
 
 ## テスト
 

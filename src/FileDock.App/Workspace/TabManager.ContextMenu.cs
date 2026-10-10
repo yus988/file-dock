@@ -59,6 +59,7 @@ public sealed partial class TabManager
             // 並べ替えは読み込みを始める前に決める（OpenState と同じ順。後から変えると読み込み結果に上書きされる）
             var copy = CreateTab(true, null, DockItemKind.Tag);
             copy.ViewModel.SetSort(state.SortColumn, state.SortDescending);
+            copy.RestoreTabViewMode(state.ViewMode);
             _ = copy.ViewModel.ShowSource(CreateTagSource(id));
             ActiveFolderViewChanged?.Invoke(this, EventArgs.Empty);
         }

@@ -6,7 +6,7 @@ using FileDock.App.Docking;
 namespace FileDock.App.Workspace;
 
 /// <summary>
-/// 既定レイアウト（DESIGN 4.1）: 横並びの分割で、左列（幅 20%）= 縦並びの分割（クイックアクセス 60% / タグ 40%）、右 = フォルダタブのグループ。
+/// 既定レイアウト（DESIGN 4.1）: 横並びの分割で、左列（幅 20%）= 縦並びの分割（クイックアクセス 60% / タグ 40%）、中央 = フォルダタブのグループ、右 = プレビュー（幅 28%）。
 /// パネルの Id は固定（workspace.json の復元で中身を結びつける）。
 /// </summary>
 internal static class DefaultLayout

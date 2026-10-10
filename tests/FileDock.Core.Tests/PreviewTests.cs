@@ -189,3 +189,28 @@ public class PreviewFormatTests
         Assert.Equal(new FolderCounts(0, 0, true), r);
     }
 }
+
+public class PreviewFileUriTests
+{
+    [Theory]
+    [InlineData(@"C:\media\pct%41.wav")]
+    [InlineData(@"C:\media\sp%20x.wav")]
+    [InlineData(@"C:\media\hash#1.wav")]
+    [InlineData(@"C:\media\pct%zz.wav")]
+    [InlineData(@"C:\media\a b\曲 (1).mp3")]
+    [InlineData(@"C:\media\100%.mp4")]
+    [InlineData(@"\\server\share\dir\pct%41.wav")]
+    public void FileUri_RoundTripsToTheSamePath(string path)
+    {
+        var uri = PreviewFormat.FileUri(path);
+        Assert.True(uri.IsFile);
+        Assert.Equal(path, uri.LocalPath);
+    }
+
+    [Fact]
+    public void FileUri_KeepsPercentEscapesOfUnreservedCharacters()
+    {
+        // new Uri(path) だと "%41" が "A" に戻って別のファイルになる
+        Assert.EndsWith("/pct%2541.wav", PreviewFormat.FileUri(@"C:\m\pct%41.wav").AbsoluteUri);
+    }
+}

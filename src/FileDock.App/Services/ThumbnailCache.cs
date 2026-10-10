@@ -41,7 +41,7 @@ public sealed class ThumbnailCache
     {
         var key = Key(path, lastWrite, sizePx);
         if (_cache.TryGet(key, out var cached)) return cached;
-        var provider = PathUtil.IsNetworkPath(path) ? _network.Value : _local;
+        var provider = ProviderFor(path);
         ImageSource? image;
         try
         {
@@ -55,6 +55,15 @@ public sealed class ThumbnailCache
         _cache.Add(key, image);
         return image;
     }
+
+    /// <summary>
+    /// キャッシュに置かずに取る（プレビュー パネルの大きなサムネイル用。アイコン表示のキャッシュを押し出さない）。
+    /// ネットワーク上のパスの振り分けは GetAsync と同じ。取り消しは OperationCanceledException。
+    /// </summary>
+    public Task<ImageSource?> GetUncachedAsync(string path, int sizePx, CancellationToken ct)
+        => ProviderFor(path).GetThumbnailAsync(path, sizePx, ct);
+
+    private IThumbnailProvider ProviderFor(string path) => PathUtil.IsNetworkPath(path) ? _network.Value : _local;
 
     private static long EstimateBytes(ImageSource image)
         => image is BitmapSource b ? Math.Max(1L, (long)b.PixelWidth * b.PixelHeight * 4) : 4096;

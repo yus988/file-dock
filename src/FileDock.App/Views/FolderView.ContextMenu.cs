@@ -190,6 +190,7 @@ public partial class FolderView
     /// </summary>
     private bool OnItemVerb(string verb, IReadOnlyList<FileItemViewModel> items)
     {
+        WatchPinVerb(verb);
         switch (verb.ToLowerInvariant())
         {
             case "rename":
@@ -230,8 +231,26 @@ public partial class FolderView
         }
     }
 
+    /// <summary>
+    /// クイック アクセスへのピン留め・解除はシェルに実行させ、終わったころにクイック アクセスの区分を読み直させる
+    /// （ピン留めの書き込みはシェルが非同期に行うので、少し待ってから 2 回）。
+    /// </summary>
+    private void WatchPinVerb(string verb)
+    {
+        if (!verb.Equals("pintohome", StringComparison.OrdinalIgnoreCase) && !verb.Equals("unpinfromhome", StringComparison.OrdinalIgnoreCase)) return;
+        Dispatcher.InvokeAsync(async () =>
+        {
+            foreach (var delay in new[] { 500, 1500 })
+            {
+                await Task.Delay(delay);
+                _services.NotifyQuickAccessPinsMayHaveChanged();
+            }
+        });
+    }
+
     private bool OnBackgroundVerb(string verb, string folder)
     {
+        WatchPinVerb(verb);
         switch (verb.ToLowerInvariant())
         {
             case "paste":

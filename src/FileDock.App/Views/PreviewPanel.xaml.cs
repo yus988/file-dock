@@ -106,8 +106,10 @@ public partial class PreviewPanel : UserControl
         if (_observed is not null) _observed.SelectionChanged -= OnSelectionChanged;
         _observed = vm;
         if (_observed is not null) _observed.SelectionChanged += OnSelectionChanged;
-        // タブを切り替えたら再生は止める（次の項目の表示はまとめてから）
+        // タブを切り替えたら再生は止める（次の項目の表示はまとめてから）。
+        // 止めた表示は作り直す（すぐ元のタブに戻ると同じ項目のままなので、読み直させないと再生部が消えたままになる）
         StopMedia();
+        _forceReload = true;
         ScheduleUpdate();
     }
 
@@ -126,10 +128,16 @@ public partial class PreviewPanel : UserControl
             if (_dirty) ScheduleUpdate();
             return;
         }
-        // 隠れたら再生を止めてファイルを手放す。表示されたら読み直す
-        _debounce.Stop();
-        Clear();
-        _dirty = true;
+        // 隠れたら再生を止めてファイルを手放す。表示されたら読み直す。
+        // ドックの組み直し（タブの追加・削除、パネルの切替）では一度外されてすぐ戻されるので、
+        // その場では片付けず、配置が済んでもまだ隠れているときだけ片付ける（再生が先頭に戻らないように）
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (IsVisible) return;
+            _debounce.Stop();
+            Clear();
+            _dirty = true;
+        }, DispatcherPriority.Loaded);
     }
 
     private void UpdatePreview()
@@ -177,6 +185,7 @@ public partial class PreviewPanel : UserControl
         if (e.PropertyName is not (nameof(FileItemViewModel.Entry) or nameof(FileItemViewModel.IsMissing))) return;
         if (sender is FileItemViewModel item && _shownKey is not null && KeyOf(item) == _shownKey && !item.IsMissing) return;
         StopMedia();
+        _forceReload = true;
         ScheduleUpdate();
     }
 
@@ -403,7 +412,8 @@ public partial class PreviewPanel : UserControl
         ImageSource? image = null;
         try
         {
-            image = await _services.Thumbnails.GetThumbnailAsync(path, size, ct);
+            // ネットワーク上のパスは別のワーカーで取る（止まったサーバーでアイコン表示のサムネイルを待たせない。ThumbnailCache と同じ振り分け）
+            image = await ThumbnailCache.For(_services).GetUncachedAsync(path, size, ct);
             if (image is null) image = await _services.Icons.GetIconAsync(path, isDirectory, IconSize.Large);
         }
         catch (OperationCanceledException)

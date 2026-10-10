@@ -27,6 +27,22 @@ public sealed class SingleInstance : IDisposable
         _mutex = mutex;
     }
 
+    /// <summary>通常モードの FileDock がこのユーザーで起動中か（ミューテックスがあるか）。所有権は取らない。</summary>
+    public static bool IsRunning()
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(MutexName, out var existing)) return false;
+            existing.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 管理者として実行中のインスタンスが持っている
+            return true;
+        }
+    }
+
     /// <summary>
     /// 1 つ目のインスタンスなら所有権を取って返す。既に起動していれば null。
     /// 管理者として実行中のインスタンスがミューテックスを持っていると開けない（accessDenied=true で null）。

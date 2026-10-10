@@ -106,6 +106,13 @@ public sealed class ThumbnailPresenter : Image
         _cts = null;
     }
 
+    /// <summary>DPI の違うモニターへ移ったら、その DPI に合う大きさで取り直す（拡大でぼやけないように）。</summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (!oldDpi.DpiScaleX.Equals(newDpi.DpiScaleX) && IsLoaded) Reload();
+    }
+
     private async void Reload()
     {
         Cancel();

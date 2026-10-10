@@ -27,6 +27,9 @@ public partial class PreviewPanel
     private bool _updatingSeek;
     private bool _seekDragging;
     private bool _resumeAfterSeek;
+    // 止まっている間はファイルを閉じて手放す（再生エンジンのハンドルは他のプロセスの書き込みを拒むので、
+    // 選んだままだと別のアプリでの上書き保存・同名の置き換えが失敗する）。再生でここから開き直す
+    private TimeSpan? _parkedAt;
 
     /// <summary>再生中か（キャプチャ・確認用）。</summary>
     internal bool IsPlaying => _isPlaying;
@@ -83,7 +86,7 @@ public partial class PreviewPanel
         {
             _seekDragging = false;
             Seek(SeekSlider.Value);
-            if (_resumeAfterSeek && _mediaPath is not null) Media.Play();
+            if (_resumeAfterSeek && _mediaPath is not null) Play();
             _resumeAfterSeek = false;
         }));
     }
@@ -94,6 +97,7 @@ public partial class PreviewPanel
         _mediaKind = kind;
         _mediaGeneration = gen;
         _mediaOpened = false;
+        _parkedAt = null;
         _lateValue = AddInfoRow("長さ", "…");
         // 音声は映像が無いので MediaElement の大きさは 0（再生画面の枠も透明にする）
         VideoFrame.Visibility = Visibility.Visible;
@@ -110,7 +114,8 @@ public partial class PreviewPanel
 
         try
         {
-            Media.Source = new Uri(path, UriKind.Absolute);
+            // ファイル名の "%41" などを文字に戻さない URI（new Uri(path) だと別のファイルを開こうとする）
+            Media.Source = PreviewFormat.FileUri(path);
             if (_services.Settings.PreviewAutoPlay) Play();
             else Media.Pause(); // 開いて最初のコマを出す
         }
@@ -139,6 +144,7 @@ public partial class PreviewPanel
         Media.Source = null;
         _mediaPath = null;
         _mediaOpened = false;
+        _parkedAt = null;
         _isPlaying = false;
         _seekDragging = false;
         VideoFrame.Visibility = System.Windows.Visibility.Collapsed;
@@ -153,10 +159,32 @@ public partial class PreviewPanel
         Media.Pause();
         _isPlaying = false;
         UpdatePlayButton();
+        // 音声は止めたら手放す（動画は止めたコマを表示しておくため開いたまま）
+        if (_mediaKind == PreviewKind.Audio) Park(Media.Position);
+    }
+
+    /// <summary>止まっているメディアを閉じてファイルを手放す（表示と位置は残す）。</summary>
+    private void Park(TimeSpan position)
+    {
+        if (_mediaPath is null || !_mediaOpened || _isPlaying) return;
+        try
+        {
+            Media.Close();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("プレビューの再生を止められません", ex);
+        }
+        Media.Source = null;
+        _mediaOpened = false;
+        _parkedAt = position;
+        UpdateTimeText(position, SeekSlider.IsEnabled ? TimeSpan.FromSeconds(SeekSlider.Maximum) : null);
     }
 
     private void Play()
     {
+        // 手放していたら開き直す（位置は MediaOpened で戻す）
+        if (_parkedAt is not null && _mediaPath is { } path) Media.Source = PreviewFormat.FileUri(path);
         Media.Play();
         _isPlaying = true;
         UpdatePlayButton();
@@ -188,12 +216,22 @@ public partial class PreviewPanel
     {
         if (_mediaPath is null || _mediaGeneration != _generation) return;
         _mediaOpened = true;
+        if (_parkedAt is { } resumeAt)
+        {
+            // 手放した後の開き直し: 長さ・大きさは表示済み。位置だけ戻す
+            _parkedAt = null;
+            Media.Position = resumeAt;
+            UpdatePosition();
+            return;
+        }
         var duration = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : (TimeSpan?)null;
         SetSeekRange(duration?.TotalSeconds ?? 0);
         if (_lateValue is { } value) value.Text = duration is { } d ? PreviewFormat.Duration(d) : "不明";
         if (_mediaKind == PreviewKind.Video && Media.NaturalVideoWidth > 0)
             AddInfoRow("大きさ", PreviewFormat.Pixels(Media.NaturalVideoWidth, Media.NaturalVideoHeight));
         UpdatePosition();
+        // 自動再生しない音声は、長さを読んだら手放す
+        if (_mediaKind == PreviewKind.Audio && !_isPlaying) Park(TimeSpan.Zero);
     }
 
     private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs? e)
@@ -211,11 +249,12 @@ public partial class PreviewPanel
 
     private void OnMediaEnded(object sender, RoutedEventArgs e)
     {
-        // 終わったら先頭で止める
+        // 終わったら先頭で止めて、ファイルを手放す
         Media.Stop();
         _isPlaying = false;
         UpdatePlayButton();
         UpdatePosition();
+        Park(TimeSpan.Zero);
     }
 
     // ---- シークバー ----
@@ -239,6 +278,13 @@ public partial class PreviewPanel
 
     private void Seek(double seconds)
     {
+        if (_parkedAt is not null)
+        {
+            // 手放している間は位置だけ覚えて、次の再生でそこから
+            _parkedAt = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, SeekSlider.Maximum));
+            UpdateTimeText(_parkedAt.Value, SeekSlider.IsEnabled ? TimeSpan.FromSeconds(SeekSlider.Maximum) : null);
+            return;
+        }
         if (!_mediaOpened) return;
         Media.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, SeekSlider.Maximum));
         UpdateTimeText(Media.Position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);

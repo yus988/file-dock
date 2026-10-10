@@ -125,6 +125,48 @@ public sealed class TablacusImportTests : IDisposable
     }
 
     [Fact]
+    public void RunHeadless_DefaultDataDirWhileAppRunning_RefusesWithExit3()
+    {
+        var menus = WriteMenus(("作業", Dir("work2")));
+        var error = new StringWriter();
+        var asked = false;
+        var code = TablacusImport.RunHeadless(new TablacusImport.CommandLine(true, menus, null, null),
+            new FakeKnownLocations(_root, _root), new StringWriter(), error, () => asked = true);
+        Assert.True(asked);
+        Assert.Equal(TablacusImport.ExitAppRunning, code);
+        Assert.Contains("起動中", error.ToString());
+    }
+
+    [Fact]
+    public void RunHeadless_ExplicitDataDir_DoesNotCheckRunningApp()
+    {
+        var menus = WriteMenus(("作業", Dir("work3")));
+        var dataDir = Path.Combine(_root, "data3");
+        var code = TablacusImport.RunHeadless(new TablacusImport.CommandLine(true, menus, dataDir, null),
+            new FakeKnownLocations(_root, _root), new StringWriter(), new StringWriter(), () => throw new InvalidOperationException("呼ばれない"));
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public void RunHeadless_UnreadableSettings_FailsWithoutOverwriting()
+    {
+        var menus = WriteMenus(("作業", Dir("work4")));
+        var dataDir = Path.Combine(_root, "data4");
+        Directory.CreateDirectory(dataDir);
+        var settingsPath = Path.Combine(dataDir, "settings.json");
+        const string original = "{\"ShowHiddenFiles\": true}";
+        File.WriteAllText(settingsPath, original);
+        int code;
+        using (new FileStream(settingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            code = TablacusImport.RunHeadless(new TablacusImport.CommandLine(true, menus, dataDir, null),
+                new FakeKnownLocations(_root, _root), new StringWriter(), new StringWriter());
+        }
+        Assert.Equal(1, code);
+        Assert.Equal(original, File.ReadAllText(settingsPath));
+    }
+
+    [Fact]
     public void ToggleSection_AddsAndRemovesIgnoringCase()
     {
         var a = QuickAccessPanel.ToggleSection([], "drives");

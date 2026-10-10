@@ -48,6 +48,7 @@ public partial class FolderView
 
     private void InitializeViewModes()
     {
+        _tagViewMode = _services.Settings.DefaultViewMode;
         _detailsPanel = List.ItemsPanel;
         _detailsContainerStyle = List.ItemContainerStyle;
 
@@ -114,7 +115,7 @@ public partial class FolderView
     /// <summary>workspace.json から復元したタグのタブの表示モード。</summary>
     public void RestoreTabViewMode(ViewMode? mode)
     {
-        _tagViewMode = mode is { } m && Enum.IsDefined(m) ? m : ViewMode.Details;
+        _tagViewMode = mode is { } m && Enum.IsDefined(m) ? m : _services.Settings.DefaultViewMode;
         if (ViewModel.Source is TagItemSource) ApplyViewMode(_tagViewMode);
     }
 
@@ -255,8 +256,8 @@ public partial class FolderView
 
         if (shift)
         {
-            // 起点: 自分で覚えた起点（まだ選択中なら）→ ListBox の起点（マウスの Shift+クリックと共有）→ 今の位置
-            var anchor = _iconAnchor is not null && List.SelectedItems.Contains(_iconAnchor) ? _iconAnchor : List.SelectionAnchor as FileItemViewModel;
+            // 起点: 自分で覚えた起点（まだ選択中なら。クリックとキー操作の両方で更新する）→ 今の位置
+            var anchor = _iconAnchor is not null && List.SelectedItems.Contains(_iconAnchor) ? _iconAnchor : null;
             var anchorIndex = anchor is null ? -1 : List.Items.IndexOf(anchor);
             if (anchorIndex < 0) anchorIndex = current >= 0 ? current : target;
             _iconAnchor = List.Items[anchorIndex] as FileItemViewModel;
@@ -270,11 +271,13 @@ public partial class FolderView
         {
             SelectOnly([item]);
             _iconAnchor = item;
-            SetListBoxAnchor(item);
         }
         _iconCurrent = item;
         List.ScrollIntoView(item);
         FocusItem(item);
+        // ListBox の起点（マウスの Shift+クリック・Shift+Space が使う）は要素ができてから合わせる。
+        // 要素の無い項目には設定できないので、画面外への移動（Home/End/PageDown）でも先にスクロールさせる
+        if (!shift && !ctrl) SetListBoxAnchor(item);
     }
 
     /// <summary>確認用（キャプチャモード）: アイコン表示のキー操作をフォーカスなしで行う。</summary>
@@ -287,16 +290,17 @@ public partial class FolderView
     internal int FirstVisibleIndexForTest => FirstVisibleItem() is { } i ? List.Items.IndexOf(i) : -1;
 
     /// <summary>ListBox の起点も合わせる（選択中の項目でないと設定できない）。</summary>
-    private void SetListBoxAnchor(FileItemViewModel item)
+    private void SetListBoxAnchor(FileItemViewModel item, bool retry = true)
     {
         if (!List.SelectedItems.Contains(item)) return;
         try
         {
-            List.SelectionAnchor = item;
+            List.SetSelectionAnchor(item);
         }
         catch (InvalidOperationException)
         {
-            // 起点にできない状態（選択の更新中など）は自前の起点だけ使う
+            // 要素がまだ無い（配置待ち）なら配置後にもう一度。それでも駄目なら自前の起点だけ使う
+            if (retry) Dispatcher.InvokeAsync(() => SetListBoxAnchor(item, retry: false), DispatcherPriority.Loaded);
         }
     }
 
