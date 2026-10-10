@@ -151,8 +151,11 @@ internal sealed class DockHost : Border
 
     // ---- ドロップ先の判定 ----
 
-    /// <summary>Surface 上の点 → ドロップ先とプレビュー（行き先が無い・何も変わらない場合は null）。</summary>
-    public (DockDropTarget Target, DockPreview Preview)? Resolve(Point p, DockItem dragged)
+    /// <summary>
+    /// Surface 上の点 → ドロップ先とプレビュー（行き先が無い・何も変わらない場合は null）。
+    /// isNew: dragged は木の外の新しいアイテム（パネル項目のドラッグ。見出しの表示にだけ使う）。
+    /// </summary>
+    public (DockDropTarget Target, DockPreview Preview)? Resolve(Point p, DockItem dragged, bool isNew = false)
     {
         var host = new Rect(0, 0, Surface.ActualWidth, Surface.ActualHeight);
         var layout = _layout;
@@ -160,7 +163,7 @@ internal sealed class DockHost : Border
 
         (DockDropTarget, DockPreview)? Result(DockDropTarget target, Rect highlight, Rect marker)
         {
-            if (source is null || DockOperations.IsNoOp(source, dragged, layout, target)) return null;
+            if (isNew ? !DockPlacement.CanPlace(target) : source is null || DockOperations.IsNoOp(source, dragged, layout, target)) return null;
             return (target, new DockPreview(highlight, marker, p, dragged.Title, dragged.Icon));
         }
 

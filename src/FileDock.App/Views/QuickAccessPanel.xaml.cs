@@ -55,6 +55,7 @@ public partial class QuickAccessPanel : UserControl
         _tabs = tabs;
         InitializeComponent();
         InitializeSections();
+        AttachItemDrag();
         QuickList.ItemsSource = _quick;
         FavoriteList.ItemsSource = _favorites;
         DriveList.ItemsSource = _drives;

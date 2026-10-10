@@ -71,6 +71,7 @@ public partial class TagsPanel : UserControl
         _tabs = tabs;
         InitializeComponent();
         TagList.ItemsSource = _rows;
+        AttachItemDrag();
         _services.Tags.Changed += OnTagsChanged;
         _tabs.ActiveFolderViewChanged += (_, _) => UpdateOpenState();
         RebuildRows();

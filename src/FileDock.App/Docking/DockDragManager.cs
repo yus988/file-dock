@@ -10,7 +10,7 @@ namespace FileDock.App.Docking;
 /// カーソル下の行き先はスクリーン座標で判定する（メイン + フローティング、手前のウィンドウ優先）。
 /// 離したらモデルを更新。Esc・マウスキャプチャの喪失で取り消し。
 /// </summary>
-internal sealed class DockDragManager
+internal sealed partial class DockDragManager
 {
     private readonly DockManager _manager;
     private DockTabHeader? _header;

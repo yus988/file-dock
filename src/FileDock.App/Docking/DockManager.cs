@@ -18,7 +18,7 @@ public sealed class DockItemActivatedEventArgs(DockItem item, bool focus) : Even
 /// モデルの操作は DockOperations に任せ、ここでは各ウィンドウの DockHost への反映・アクティブなグループ・フローティングウィンドウの管理をする。
 /// UI スレッドから呼ぶ。
 /// </summary>
-internal sealed class DockManager
+internal sealed partial class DockManager
 {
     private readonly Window _mainWindow;
     private readonly List<FloatingDockWindow> _floating = [];
