@@ -4,6 +4,7 @@
         xmlns:ad="clr-namespace:AvalonDock;assembly=AvalonDock"
         xmlns:adt="clr-namespace:AvalonDock.Themes;assembly=AvalonDock.Themes.VS2013"
         Title="FileDock"
+        Icon="/Assets/FileDock.ico"
         Width="1280" Height="820"
         FontFamily="{StaticResource UiFont}"
         FontSize="12"

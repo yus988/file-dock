@@ -1,0 +1,56 @@
+<#
+.SYNOPSIS
+  FileDock をビルドして %LOCALAPPDATA%\Programs\FileDock に配置し、スタートメニューにショートカットを作る。
+  更新するときも同じコマンドを実行する（インストール版が起動中なら、ウィンドウを閉じて終了を待ってから置き換える）。
+
+.PARAMETER Desktop
+  デスクトップにもショートカットを作る。
+
+.EXAMPLE
+  pwsh -File tools\install.ps1
+#>
+param([switch]$Desktop)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\FileDock'
+$exe = Join-Path $installDir 'FileDock.exe'
+$publishDir = Join-Path $root 'artifacts\publish'
+
+# インストール版が起動中なら閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）
+$running = Get-Process FileDock -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+foreach ($p in $running) {
+    [void]$p.CloseMainWindow()
+    if (-not $p.WaitForExit(15000)) {
+        throw 'FileDock が終了しませんでした。手動で閉じてから、もう一度実行してください。'
+    }
+}
+
+dotnet publish (Join-Path $root 'src\FileDock.App\FileDock.App.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
+if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
+
+# 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）
+robocopy $publishDir $installDir /MIR /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "配置に失敗しました（robocopy 終了コード $LASTEXITCODE）。" }
+
+function New-AppShortcut([string]$path) {
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($path)
+    $link.TargetPath = $exe
+    $link.WorkingDirectory = $installDir
+    $link.IconLocation = "$exe,0"
+    $link.Description = 'タブとドッキングとタグのファイラー'
+    $link.Save()
+}
+
+$startMenuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'FileDock.lnk'
+New-AppShortcut $startMenuLink
+Write-Host "スタートメニュー: $startMenuLink"
+
+if ($Desktop) {
+    $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'FileDock.lnk'
+    New-AppShortcut $desktopLink
+    Write-Host "デスクトップ: $desktopLink"
+}
+
+Write-Host "インストール先: $installDir"

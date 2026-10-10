@@ -7,7 +7,12 @@
     <AssemblyName>FileDock</AssemblyName>
     <RootNamespace>FileDock.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\FileDock.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\FileDock.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\FileDock.Core\FileDock.Core.csproj" />
