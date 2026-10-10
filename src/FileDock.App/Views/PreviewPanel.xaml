@@ -1,0 +1,85 @@
+<UserControl x:Class="FileDock.App.Views.PreviewPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource UiFont}"
+             FontSize="12"
+             Background="White"
+             Foreground="#1F1F1F"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
+             UseLayoutRounding="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 共通の情報: 名前・種類・サイズ・更新日時・タグ（+ 画像の大きさ・長さ・文字コード） -->
+        <Border x:Name="HeaderBorder" BorderBrush="#E6E6E6" BorderThickness="0,0,0,1" Padding="12,10,12,9">
+            <StackPanel>
+                <TextBlock x:Name="NameText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="58"
+                           TextTrimming="CharacterEllipsis" />
+                <Grid x:Name="InfoGrid" Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- 中身 -->
+        <Grid x:Name="ContentHost" Grid.Row="1" Margin="10,10,10,10" ClipToBounds="True">
+            <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly"
+                   RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <!-- 再生画面は動画の大きさに合わせる（余白を黒く塗らない） -->
+            <Border x:Name="VideoFrame" Background="#141414" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <MediaElement x:Name="Media" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" />
+            </Border>
+            <TextBox x:Name="TextView" Visibility="Collapsed" IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                     FontFamily="Consolas, BIZ UDGothic, MS Gothic" FontSize="12" Background="#FAFAFA" BorderBrush="#E3E3E3"
+                     Padding="6,4,6,4" TextWrapping="NoWrap" AcceptsReturn="True" AcceptsTab="True"
+                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+            <Border x:Name="MessageBorder" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                    Background="#F7F7F7" BorderBrush="#E3E3E3" BorderThickness="1" CornerRadius="4" Padding="10,7,10,7" Margin="0,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="MessageGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="14" Foreground="#8A8A8A"
+                               VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE946;" />
+                    <TextBlock x:Name="MessageText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#505050" />
+                </StackPanel>
+            </Border>
+            <StackPanel x:Name="PlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="PlaceholderGlyph" FontFamily="{StaticResource GlyphFont}" FontSize="56" Foreground="#B5B5B5"
+                           HorizontalAlignment="Center" Text="&#xE8FF;" />
+                <TextBlock x:Name="PlaceholderText" Margin="0,10,0,0" Foreground="#7A7A7A" TextAlignment="Center" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" FontSize="13" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 動画・音声の操作部 -->
+        <Border x:Name="MediaBar" Grid.Row="2" Visibility="Collapsed" BorderBrush="#E6E6E6" BorderThickness="0,1,0,0" Padding="8,4,8,6">
+            <StackPanel>
+                <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" IsMoveToPointEnabled="True" Focusable="False"
+                        ToolTip="再生位置（ドラッグでコマ送りのように表示）" Margin="0,2,0,0" />
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PlayButton" Style="{StaticResource ToolButton}" Content="&#xE768;" ToolTip="再生 / 一時停止（Space）"
+                            Click="OnPlayClick" />
+                    <!-- 経過 / 長さ は桁が増えても周りを動かさない固定幅 -->
+                    <TextBlock x:Name="TimeText" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#505050"
+                               MinWidth="110" Text="0:00 / 0:00" />
+                    <Button x:Name="MuteButton" Grid.Column="2" Style="{StaticResource ToolButton}" Content="&#xE767;" ToolTip="ミュート"
+                            Click="OnMuteClick" />
+                    <Slider x:Name="VolumeSlider" Grid.Column="3" Width="76" Minimum="0" Maximum="1" VerticalAlignment="Center"
+                            Focusable="False" IsMoveToPointEnabled="True" ToolTip="音量" Margin="2,0,0,0" />
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

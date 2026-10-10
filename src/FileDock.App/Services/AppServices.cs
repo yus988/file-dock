@@ -11,7 +11,7 @@ namespace FileDock.App.Services;
 /// コンポジションルート。サービスはすべてここで 1 回だけ作り、App 終了時に Dispose する。
 /// UI からは App.Services（または コンストラクタ引数）で参照する。
 /// </summary>
-public sealed class AppServices : IDisposable
+public sealed partial class AppServices : IDisposable
 {
     private readonly List<IDisposable> _disposables = [];
 
@@ -43,7 +43,7 @@ public sealed class AppServices : IDisposable
         var clipboard = new ClipboardService();
         Clipboard = Track(clipboard);
         ContextMenu = new ShellContextMenu();
-        FileOperations = new FileOperations();
+        FileOperations = new LockReleasingFileOperations(new FileOperations(), this);
         Launcher = new ShellLauncher();
         KnownLocations = new KnownLocations();
     }

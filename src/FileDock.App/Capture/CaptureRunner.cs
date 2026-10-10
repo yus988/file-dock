@@ -14,7 +14,7 @@ namespace FileDock.App.Capture;
 /// 検証用キャプチャモード（DESIGN 6）。画面外に非アクティブでウィンドウを出し、指定時間後に PNG を保存して終了する。
 /// 終了コード: 0 = 成功、1 = 失敗（理由は stderr とログ）。
 /// </summary>
-public static class CaptureRunner
+public static partial class CaptureRunner
 {
     private static int _finished;
     private static string? _output;
@@ -155,6 +155,7 @@ public static class CaptureRunner
     private static async Task ApplyUiState(MainWindow window, string state)
     {
         if (window.Tabs.ActiveFolderView is not { } view) return;
+        if (await TryApplyPreviewUiState(window, view, state)) return;
         if (state.StartsWith("filter:", StringComparison.OrdinalIgnoreCase))
         {
             view.SetFilterText(state["filter:".Length..]);

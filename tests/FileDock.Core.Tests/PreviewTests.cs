@@ -1,0 +1,191 @@
+using System.Text;
+using FileDock.Core.Preview;
+
+namespace FileDock.Core.Tests;
+
+public class PreviewClassifierTests
+{
+    [Theory]
+    [InlineData(@"C:\a\photo.JPG", PreviewKind.Image)]
+    [InlineData(@"C:\a\clip.mp4", PreviewKind.Video)]
+    [InlineData(@"C:\a\song.flac", PreviewKind.Audio)]
+    [InlineData(@"C:\a\readme.md", PreviewKind.Text)]
+    [InlineData(@"C:\a\.gitignore", PreviewKind.Text)]
+    [InlineData(@"C:\a\Makefile", PreviewKind.Text)]
+    [InlineData(@"C:\a\doc.pdf", PreviewKind.Other)]
+    public void FromExtension_KnownTypes(string path, PreviewKind expected)
+    {
+        Assert.Equal(expected, PreviewClassifier.FromExtension(path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\a\data.unknownext")]
+    [InlineData(@"C:\a\noext")]
+    [InlineData(@"C:\a\app.ts")]
+    public void FromExtension_UnknownIsNull(string path)
+    {
+        Assert.Null(PreviewClassifier.FromExtension(path));
+    }
+
+    [Fact]
+    public void Classify_TsIsTypeScriptWhenText_VideoWhenBinary()
+    {
+        Assert.Equal(PreviewKind.Text, PreviewClassifier.Classify("app.ts", "export const a = 1;\n"u8));
+        Assert.Equal(PreviewKind.Video, PreviewClassifier.Classify("clip.ts", new byte[] { 0x47, 0x40, 0x00, 0x10, 0x00, 0x00 }));
+    }
+
+    [Fact]
+    public void Classify_UnknownExtension_UsesContent()
+    {
+        Assert.Equal(PreviewKind.Text, PreviewClassifier.Classify("notes.zzz", "こんにちは\r\nabc"u8));
+        Assert.Equal(PreviewKind.Other, PreviewClassifier.Classify("blob.zzz", new byte[] { 1, 2, 0, 4 }));
+    }
+
+    [Fact]
+    public void LooksLikeText_RejectsManyControlCharacters()
+    {
+        var bytes = Enumerable.Range(0, 100).Select(i => (byte)(i % 3 == 0 ? 0x01 : 'a')).ToArray();
+        Assert.False(PreviewClassifier.LooksLikeText(bytes));
+        Assert.True(PreviewClassifier.LooksLikeText("a\tb\r\nc\u001b[0m"u8));
+    }
+}
+
+public class TextPreviewDecoderTests
+{
+    private static readonly Encoding Sjis = GetSjis();
+
+    private static Encoding GetSjis()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding(932);
+    }
+
+    [Fact]
+    public void Utf8WithoutBom()
+    {
+        var r = TextPreviewDecoder.Decode(Encoding.UTF8.GetBytes("日本語 text"), truncated: false);
+        Assert.Equal("日本語 text", r.Text);
+        Assert.Equal("UTF-8", r.EncodingName);
+    }
+
+    [Fact]
+    public void Utf8Bom_IsStripped()
+    {
+        var bytes = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes("abc")).ToArray();
+        var r = TextPreviewDecoder.Decode(bytes, false);
+        Assert.Equal("abc", r.Text);
+        Assert.Equal("UTF-8 (BOM)", r.EncodingName);
+    }
+
+    [Fact]
+    public void Utf16LeAndBe()
+    {
+        var le = new byte[] { 0xFF, 0xFE }.Concat(Encoding.Unicode.GetBytes("あいう")).ToArray();
+        var be = new byte[] { 0xFE, 0xFF }.Concat(Encoding.BigEndianUnicode.GetBytes("あいう")).ToArray();
+        Assert.Equal("あいう", TextPreviewDecoder.Decode(le, false).Text);
+        Assert.Equal("あいう", TextPreviewDecoder.Decode(be, false).Text);
+        // 打ち切りで 1 バイトだけ残った文字は捨てる
+        Assert.Equal("あい", TextPreviewDecoder.Decode(be.AsSpan(0, be.Length - 1), true).Text);
+    }
+
+    [Fact]
+    public void ShiftJisFallback()
+    {
+        var r = TextPreviewDecoder.Decode(Sjis.GetBytes("表示テスト ソ"), false);
+        Assert.Equal("表示テスト ソ", r.Text);
+        Assert.Equal("Shift_JIS", r.EncodingName);
+    }
+
+    [Fact]
+    public void Truncated_Utf8_DropsSplitCharacterAndStaysUtf8()
+    {
+        var full = Encoding.UTF8.GetBytes("abcあ");
+        var cut = full.AsSpan(0, full.Length - 1); // 「あ」の 3 バイト中 2 バイト
+        var r = TextPreviewDecoder.Decode(cut, truncated: true);
+        Assert.Equal("abc", r.Text);
+        Assert.Equal("UTF-8", r.EncodingName);
+        Assert.True(r.Truncated);
+    }
+
+    [Fact]
+    public void Truncated_ShiftJis_DropsLeadByte()
+    {
+        var full = Sjis.GetBytes("テスト");
+        var r = TextPreviewDecoder.Decode(full.AsSpan(0, full.Length - 1), truncated: true);
+        Assert.Equal("テス", r.Text);
+        Assert.Equal("Shift_JIS", r.EncodingName);
+    }
+
+    [Fact]
+    public void ReadFile_ReadsOnlyHeadAndAllowsOtherWriters()
+    {
+        using var dir = new TempDir();
+        var path = dir.Combine("big.txt");
+        File.WriteAllText(path, new string('x', 100_000));
+        // 他のアプリが書き込み用に開いていても読める
+        using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        var r = TextPreviewDecoder.ReadFile(path, 1024);
+        Assert.Equal(1024, r.Text.Length);
+        Assert.True(r.Truncated);
+    }
+
+    [Fact]
+    public void ReadFile_ExactLimitIsNotTruncated()
+    {
+        using var dir = new TempDir();
+        var path = dir.File("small.txt", new string('y', 1024));
+        var r = TextPreviewDecoder.ReadFile(path, 1024);
+        Assert.False(r.Truncated);
+    }
+}
+
+public class PreviewFormatTests
+{
+    [Theory]
+    [InlineData(0, "0:00")]
+    [InlineData(5.9, "0:05")]
+    [InlineData(754, "12:34")]
+    [InlineData(3723, "1:02:03")]
+    [InlineData(-3, "0:00")]
+    public void Duration(double seconds, string expected)
+    {
+        Assert.Equal(expected, PreviewFormat.Duration(TimeSpan.FromSeconds(seconds)));
+    }
+
+    [Fact]
+    public void Size_IncludesExactBytes()
+    {
+        Assert.Equal("512 バイト", PreviewFormat.Size(512));
+        Assert.EndsWith("（1,234,567 バイト）", PreviewFormat.Size(1_234_567));
+    }
+
+    [Fact]
+    public void Counts_Text()
+    {
+        Assert.Equal("空のフォルダー", PreviewFormat.Counts(new FolderCounts(0, 0, false)));
+        Assert.Equal("フォルダー 2 個、ファイル 1,000 個 以上", PreviewFormat.Counts(new FolderCounts(2, 1000, true)));
+        Assert.Equal("ファイル 3 個", PreviewFormat.Counts(new FolderCounts(0, 3, false)));
+    }
+
+    [Fact]
+    public void CountFolder_CountsAndStopsAtLimit()
+    {
+        using var dir = new TempDir();
+        dir.Dir("sub1");
+        dir.Dir("sub2");
+        for (var i = 0; i < 5; i++) dir.File($"f{i}.txt");
+        var hidden = dir.File("hidden.txt");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+
+        Assert.Equal(new FolderCounts(2, 5, false), PreviewFormat.CountFolder(dir.Path, 100, includeHidden: false));
+        Assert.Equal(new FolderCounts(2, 6, false), PreviewFormat.CountFolder(dir.Path, 100, includeHidden: true));
+        Assert.True(PreviewFormat.CountFolder(dir.Path, 3, includeHidden: true).Truncated);
+    }
+
+    [Fact]
+    public void CountFolder_MissingFolderIsTruncatedZero()
+    {
+        var r = PreviewFormat.CountFolder(Path.Combine(Path.GetTempPath(), "FileDockTests", Guid.NewGuid().ToString("N")), 10, false);
+        Assert.Equal(new FolderCounts(0, 0, true), r);
+    }
+}
