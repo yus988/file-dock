@@ -29,4 +29,7 @@ public sealed class AppSettings
 
     /// <summary>空なら %USERPROFILE%。</summary>
     public string? StartupFolder { get; set; }
+
+    /// <summary>GPU で描画する。既定はソフトウェア描画（環境によってハードウェア描画で表示が乱れたため）。再起動で反映。</summary>
+    public bool UseHardwareRendering { get; set; }
 }
