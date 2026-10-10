@@ -305,6 +305,24 @@ public sealed class WindowTitleBar : Grid
         return true;
     }
 
+    private const int WvrValidRects = 0x0400;
+
+    /// <summary>
+    /// 大きさが変わるとき、旧クライアント領域の内容を新しい位置へ写させない（WVR_VALIDRECTS で写す範囲を 1px にする）。
+    /// 既定では旧内容が左上基準で写されるため、左・上の辺でリサイズすると内容がずれて描かれ、WPF が描き直すまでガクガク揺れる。
+    /// クライアント領域はウィンドウ全体のまま（rgrc[0] は変えない）。移動だけのときは何もしない（写した方が速い）。
+    /// </summary>
+    private static bool DiscardOldClientBits(IntPtr lParam)
+    {
+        var proposed = Marshal.PtrToStructure<RECT>(lParam);
+        var old = Marshal.PtrToStructure<RECT>(lParam + Marshal.SizeOf<RECT>());
+        if (proposed.Right - proposed.Left == old.Right - old.Left && proposed.Bottom - proposed.Top == old.Bottom - old.Top) return false;
+        var pixel = new RECT { Left = proposed.Left, Top = proposed.Top, Right = proposed.Left + 1, Bottom = proposed.Top + 1 };
+        Marshal.StructureToPtr(pixel, lParam + Marshal.SizeOf<RECT>(), false);     // rgrc[1]: 写し先
+        Marshal.StructureToPtr(pixel, lParam + 2 * Marshal.SizeOf<RECT>(), false); // rgrc[2]: 写し元
+        return true;
+    }
+
     /// <summary>最大化時にはみ出す枠の太さ（DIP）。</summary>
     private static Thickness FrameThickness(Window w)
     {
@@ -385,6 +403,11 @@ public sealed class WindowTitleBar : Grid
                 {
                     handled = true;
                     return IntPtr.Zero;
+                }
+                if (DiscardOldClientBits(lParam))
+                {
+                    handled = true;
+                    return (IntPtr)WvrValidRects;
                 }
                 break;
             case WmNcHitTest:
