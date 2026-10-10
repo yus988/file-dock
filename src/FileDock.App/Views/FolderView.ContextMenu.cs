@@ -30,19 +30,22 @@ public partial class FolderView
 
         var item = ItemFromSource(source);
         var screen = List.PointToScreen(Mouse.GetPosition(List));
+        // Shift+右クリックだけが拡張メニュー（整理しない。DESIGN 4.6.1）
+        var extended = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         if (item is null)
         {
             List.SelectedItems.Clear();
-            ShowBackgroundMenu(screen);
+            ShowBackgroundMenu(screen, extended);
         }
         else
         {
             if (!List.SelectedItems.Contains(item)) SelectOnly([item]);
-            ShowItemMenu(SelectedItems, screen);
+            ShowItemMenu(SelectedItems, screen, extended);
         }
     }
 
-    /// <summary>アプリケーションキー / Shift+F10。選択があれば選択の、無ければ背景のメニュー。</summary>
+    /// <summary>アプリケーションキー / Shift+F10。選択があれば選択の、無ければ背景のメニュー。
+    /// Shift+F10 の Shift は拡張メニューの意味ではないので、どちらも整理した通常のメニューを出す。</summary>
     private void ShowContextMenuForKeyboard()
     {
         var sel = SelectedItems;
@@ -51,11 +54,11 @@ public partial class FolderView
             screen = c.PointToScreen(new Point(24, c.ActualHeight));
         else
             screen = List.PointToScreen(new Point(24, 32));
-        if (sel.Count > 0) ShowItemMenu(sel, screen);
-        else ShowBackgroundMenu(screen);
+        if (sel.Count > 0) ShowItemMenu(sel, screen, extended: false);
+        else ShowBackgroundMenu(screen, extended: false);
     }
 
-    private void ShowItemMenu(IReadOnlyList<FileItemViewModel> items, Point screen)
+    private void ShowItemMenu(IReadOnlyList<FileItemViewModel> items, Point screen, bool extended)
     {
         if (OwnerWindow is not { } w) return;
         var live = items.Where(i => !i.IsMissing).ToList();
@@ -66,11 +69,10 @@ public partial class FolderView
             ShowFallbackMenu(extras);
             return;
         }
-        var extended = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         try
         {
             _services.ContextMenu.ShowForItems(w, live.Select(i => i.FullPath).ToList(), screen,
-                BuildItemExtras(live), extended, verb => OnItemVerb(verb, live), BuildMenuCuration());
+                BuildItemExtras(live), extended, verb => OnItemVerb(verb, live), BuildMenuCuration(background: false));
         }
         catch (Exception ex)
         {
@@ -79,15 +81,14 @@ public partial class FolderView
         }
     }
 
-    private void ShowBackgroundMenu(Point screen)
+    private void ShowBackgroundMenu(Point screen, bool extended)
     {
         if (ViewModel.Mode != ItemSourceKind.Folder || ViewModel.CurrentPath is not { } folder || ViewModel.ErrorMessage is not null) return;
         if (OwnerWindow is not { } w) return;
-        var extended = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         try
         {
             _services.ContextMenu.ShowForFolderBackground(w, folder, screen, BuildBackgroundExtras(folder), extended,
-                verb => OnBackgroundVerb(verb, folder), BuildMenuCuration());
+                verb => OnBackgroundVerb(verb, folder), BuildMenuCuration(background: true));
         }
         catch (Exception ex)
         {

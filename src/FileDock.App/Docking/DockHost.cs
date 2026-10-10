@@ -154,8 +154,10 @@ internal sealed class DockHost : Border
     /// <summary>
     /// Surface 上の点 → ドロップ先とプレビュー（行き先が無い・何も変わらない場合は null）。
     /// isNew: dragged は木の外の新しいアイテム（パネル項目のドラッグ。見出しの表示にだけ使う）。
+    /// noOpActivates: 何も変わらない行き先でも、dragged のグループ（この Surface 上にあれば）を「アクティブにするだけ」の行き先として返す
+    /// （既に開いているタグのタブをパネルからドラッグしたとき。DESIGN 4.1）。
     /// </summary>
-    public (DockDropTarget Target, DockPreview Preview)? Resolve(Point p, DockItem dragged, bool isNew = false)
+    public (DockDropTarget Target, DockPreview Preview)? Resolve(Point p, DockItem dragged, bool isNew = false, bool noOpActivates = false)
     {
         var host = new Rect(0, 0, Surface.ActualWidth, Surface.ActualHeight);
         var layout = _layout;
@@ -163,7 +165,20 @@ internal sealed class DockHost : Border
 
         (DockDropTarget, DockPreview)? Result(DockDropTarget target, Rect highlight, Rect marker)
         {
-            if (isNew ? !DockPlacement.CanPlace(target) : source is null || DockOperations.IsNoOp(source, dragged, layout, target)) return null;
+            if (isNew)
+            {
+                if (!DockPlacement.CanPlace(target)) return null;
+            }
+            else if (source is null)
+            {
+                return null;
+            }
+            else if (DockOperations.IsNoOp(source, dragged, layout, target))
+            {
+                if (!noOpActivates || dragged.Group is not { } own || GroupControls.FirstOrDefault(c => ReferenceEquals(c.Group, own)) is not { } ownControl)
+                    return null;
+                return (new DockDropTarget(DockZone.Center, own), new DockPreview(ownControl.BoundsIn(Surface), Rect.Empty, p, dragged.Title, dragged.Icon));
+            }
             return (target, new DockPreview(highlight, marker, p, dragged.Title, dragged.Icon));
         }
 

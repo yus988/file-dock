@@ -77,6 +77,8 @@ public partial class FolderView
     /// <summary>設定の列構成を一覧に反映する（並び・表示・幅）。同じなら何もしない。</summary>
     private void ApplyListColumns()
     {
+        // 幅の変更の保存待ち（0.5 秒）が残っていれば先に保存する（移動・設定の変更で保存前の幅に戻さないように）
+        FlushPendingColumnSave();
         var layout = CurrentColumnLayout;
         var shown = ListColumnLayout.Shown(layout, ShowLocationColumn);
         var desired = shown.Select(c => _columnsByKey[c.Key]).ToList();
@@ -131,7 +133,24 @@ public partial class FolderView
     private void OnGridColumnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_applyingColumns || e.PropertyName != nameof(GridViewColumn.Width) || _columnSaveTimer is null) return;
-        if (sender is GridViewColumn col && !Columns.Columns.Contains(col)) return;
+        if (sender is GridViewColumn col)
+        {
+            if (!Columns.Columns.Contains(col)) return;
+            if (double.IsNaN(col.Width))
+            {
+                // 区切りのダブルクリック（自動調整）は Width = NaN になる。並べ終わった実際の幅を数値で持たせる（それが保存される）
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (double.IsNaN(col.Width) && col.ActualWidth > 0) col.Width = Math.Round(col.ActualWidth);
+                }, DispatcherPriority.Loaded);
+            }
+            else if (col.Width < ListColumnLayout.MinWidth)
+            {
+                // つまみで最小幅より狭くしない（離した後に保存で広がって見えないように、ドラッグ中から止める）
+                col.Width = ListColumnLayout.MinWidth;
+                return; // 入れ直しで再び呼ばれ、そちらで保存を待つ
+            }
+        }
         // つまみのドラッグ中は何度も変わるので、止まってから保存する
         _columnSaveTimer.Stop();
         _columnSaveTimer.Start();
@@ -154,7 +173,8 @@ public partial class FolderView
         {
             if (!keyOf.TryGetValue(col, out var key)) continue;
             shownOrder.Add(key);
-            widths[key] = col.Width;
+            // 自動調整（NaN）は実際の幅で保存する
+            widths[key] = double.IsNaN(col.Width) ? col.ActualWidth : col.Width;
         }
         var current = CurrentColumnLayout;
         var updated = ListColumnLayout.WithWidths(ListColumnLayout.ApplyShownOrder(current, shownOrder), widths);
@@ -228,12 +248,16 @@ public partial class FolderView
     private void DisposeListColumns()
     {
         // 幅の変更の保存待ちが残っていたら閉じる前に保存する
-        if (_columnSaveTimer is { IsEnabled: true })
-        {
-            _columnSaveTimer.Stop();
-            SaveColumnsFromViewCore();
-        }
+        FlushPendingColumnSave();
         _services.SettingsChanged -= OnSettingsChangedColumns;
+    }
+
+    /// <summary>幅の変更の保存待ちがあれば、今すぐ保存する。</summary>
+    private void FlushPendingColumnSave()
+    {
+        if (_applyingColumns || _columnSaveTimer is not { IsEnabled: true }) return;
+        _columnSaveTimer.Stop();
+        SaveColumnsFromViewCore();
     }
 
     // ---- キャプチャ用（DESIGN 6） ----

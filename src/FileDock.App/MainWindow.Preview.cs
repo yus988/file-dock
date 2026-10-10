@@ -42,15 +42,36 @@ public partial class MainWindow
     /// <summary>一覧の ▶: プレビューが隠れていれば表示してから、その項目を選んで再生する。</summary>
     internal void PlayInPreview(MediaPlayRequest request)
     {
-        if (!IsPanelVisible(DefaultLayout.PreviewId)) TogglePanel(DefaultLayout.PreviewId);
+        ShowPreviewInFront();
         _previewPanel.RequestPlay(request.View, request.Item);
     }
+
+    /// <summary>
+    /// プレビューを見える状態にする。レイアウトに無ければ出し、グループの裏のタブならアクティブにし、
+    /// 最小化したフローティングウィンドウにあれば元に戻す。
+    /// </summary>
+    private void ShowPreviewInFront()
+    {
+        if (!IsPanelVisible(DefaultLayout.PreviewId))
+        {
+            TogglePanel(DefaultLayout.PreviewId);
+            return;
+        }
+        if (_previewItem.Group is { } g && !ReferenceEquals(g.ActiveItem, _previewItem)) _dock.Activate(_previewItem, focus: false);
+        if (_dock.WindowOf(_previewItem) is { WindowState: WindowState.Minimized } w) w.WindowState = WindowState.Normal;
+    }
+
+    /// <summary>プレビューがレイアウトにあり、グループの裏に隠れていない（タブとして手前にある）。</summary>
+    private bool IsPreviewInFront() =>
+        IsPanelVisible(DefaultLayout.PreviewId) && _previewItem.Group is { } g && ReferenceEquals(g.ActiveItem, _previewItem);
 
     private void OnPreviewToggleKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.System && e.SystemKey == Key.P && Keyboard.Modifiers == ModifierKeys.Alt)
         {
-            TogglePanel(DefaultLayout.PreviewId);
+            // 裏のタブになっていれば隠さずに手前へ出す
+            if (IsPanelVisible(DefaultLayout.PreviewId) && !IsPreviewInFront()) ShowPreviewInFront();
+            else TogglePanel(DefaultLayout.PreviewId);
             e.Handled = true;
         }
     }

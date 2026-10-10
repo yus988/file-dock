@@ -38,7 +38,14 @@ public class ContextMenuCuratorTests
     [InlineData("Open Warp in new tab", "WarpTab", "開く")]
     [InlineData("Git &Commit -> \"master\"...", "Git Commit...", "Git")]
     [InlineData("&TortoiseGit", "", "Git")]
-    [InlineData("Dropbox に移動", "", "Dropbox")]
+    [InlineData("Dropbox リンクをコピー（&L）", "", "Dropbox")]
+    [InlineData("Dropbox.com で表示（&D）", "", "Dropbox")]
+    [InlineData("共有…", "{7F4C5B83-2680-40AF-9AE9-2161AA759EF2}", "Dropbox")]
+    [InlineData("ファイル情報...", "{96120edd-b791-4ff1-a6c8-7f88878f209e}", "Dropbox")]
+    [InlineData("コピーを転送...", "{8BAA20BD-6EE8-40B6-A512-8B2C8A1B2935}", "Dropbox")]
+    [InlineData("コピーを転送...", "{73961F92-4E9C-11EE-BE56-0242AC120002}", "Dropbox")]
+    [InlineData("オンラインのみにする", "{0430E2DE-632B-4AD1-8F62-A53D61AE9C63}", "Dropbox")]
+    [InlineData("フォルダへのアクセスを管理", "{2828BABC-4936-4609-9F99-9AE9D9B33BBC}", "Dropbox")]
     [InlineData("CRC SHA", "SevenZip.Checksum", ContextMenuCurator.Hidden)]
     [InlineData("アクセスを許可する(&G)", "Windows.Share", ContextMenuCurator.Hidden)]
     [InlineData("以前のバージョンの復元(&V)", "PreviousVersions", ContextMenuCurator.Hidden)]
@@ -99,10 +106,18 @@ public class ContextMenuCuratorTests
     }
 
     [Fact]
-    public void GroupOrderFollowsRulesWithOtherLast()
+    public void GroupOrderKeepsDefaultsThenRuleNamesWithOtherLast()
     {
         Assert.Equal(["開く", "Git", "Dropbox", ContextMenuCurator.Other], ContextMenuCurator.DefaultGroupOrder);
+        Assert.Equal(ContextMenuCurator.DefaultGroupOrder, ContextMenuCurator.GroupOrder(ContextMenuCurator.DefaultRules));
         List<ContextMenuRule> rules = [new("a", "B"), new("b", ContextMenuCurator.Other), new("c", "A"), new("d", "b"), new("e", ContextMenuCurator.Hidden)];
-        Assert.Equal(["B", ContextMenuCurator.Other, "A"], ContextMenuCurator.GroupOrder(rules));
+        Assert.Equal(["開く", "Git", "Dropbox", "B", "A", ContextMenuCurator.Other], ContextMenuCurator.GroupOrder(rules));
+    }
+
+    [Fact]
+    public void RuleInsertedAtTopDoesNotReorderGroups()
+    {
+        List<ContextMenuRule> rules = [new("VLCメディアプレイヤーで再生", ContextMenuCurator.Other), .. ContextMenuCurator.DefaultRules];
+        Assert.Equal(ContextMenuCurator.DefaultGroupOrder, ContextMenuCurator.GroupOrder(rules));
     }
 }

@@ -56,6 +56,7 @@ public sealed partial class ShellContextMenu
             {
                 // 記録の失敗でメニューは止めない
             }
+            if (!curation.Rearrange) return;
 
             foreach (var item in items)
             {
@@ -126,6 +127,9 @@ public sealed partial class ShellContextMenu
                     _detachedMenus.Add(item.Info.hSubMenu);
             }
 
+            // 自前のサブメニューにも元のメニューのスタイル（MNS_CHECKORBMP: チェックとアイコンの列を共有）を写す
+            uint rootStyle = MenuInterop.GetMenuStyle(HMenu);
+
             if (start > 0) AppendSeparator(HMenu);
             foreach (var item in top) Append(HMenu, item);
             AppendSeparator(HMenu);
@@ -145,6 +149,7 @@ public sealed partial class ShellContextMenu
                     continue;
                 }
                 _ownPopups.Add(popup);
+                if (rootStyle != 0) MenuInterop.SetMenuStyle(popup, rootStyle);
                 foreach (var item in list) Append(popup, item);
                 CollapseSeparators(popup);
                 if (MenuInterop.GetMenuItemCount(popup) == 0)
@@ -223,8 +228,8 @@ public sealed partial class ShellContextMenu
             fMask = mask,
         };
 
-        /// <summary>null は区切り。</summary>
-        private static void Append(IntPtr menu, CapturedItem? item)
+        /// <summary>null は区切り。入れられなかった項目のサブメニューは _detachedMenus に入れて後で破棄する。</summary>
+        private void Append(IntPtr menu, CapturedItem? item)
         {
             if (item is null)
             {
@@ -238,7 +243,8 @@ public sealed partial class ShellContextMenu
             {
                 if (item.IsBitmap)
                 {
-                    mii.fMask = (mii.fMask & ~(MenuInterop.MIIM_FTYPE | MenuInterop.MIIM_STRING)) | 0x10 /* MIIM_TYPE */;
+                    // MIIM_TYPE は MIIM_FTYPE / MIIM_STRING / MIIM_BITMAP と併用できない（ERROR_INVALID_PARAMETER）
+                    mii.fMask = (mii.fMask & ~(MenuInterop.MIIM_FTYPE | MenuInterop.MIIM_STRING | MenuInterop.MIIM_BITMAP)) | MenuInterop.MIIM_TYPE;
                 }
                 else if (item.Text.Length > 0)
                 {
@@ -252,7 +258,13 @@ public sealed partial class ShellContextMenu
                     mii.dwTypeData = IntPtr.Zero;
                     mii.cch = 0;
                 }
-                MenuInterop.InsertMenuItem(menu, (uint)MenuInterop.GetMenuItemCount(menu), true, ref mii);
+                uint at = (uint)MenuInterop.GetMenuItemCount(menu);
+                if (MenuInterop.InsertMenuItem(menu, at, true, ref mii)) return;
+                // 入らなければ最小限の情報で入れ直す（コマンドを失わない）
+                var minimal = mii;
+                minimal.fMask &= MenuInterop.MIIM_ID | MenuInterop.MIIM_STATE | MenuInterop.MIIM_SUBMENU | MenuInterop.MIIM_STRING | MenuInterop.MIIM_TYPE;
+                if (MenuInterop.InsertMenuItem(menu, at, true, ref minimal)) return;
+                if (item.Info.hSubMenu != IntPtr.Zero) _detachedMenus.Add(item.Info.hSubMenu);
             }
             finally
             {

@@ -204,12 +204,20 @@ internal sealed partial class DockManager
         var floatingSource = _floating.FirstOrDefault(f => ReferenceEquals(f.Host.Layout, source));
         if (floatingSource is not null && source.Items.Count() == 1)
         {
-            floatingSource.Left = dip.X - 60;
-            floatingSource.Top = dip.Y - 12;
+            var moved = KeepReachable(new Rect(dip.X - 60, dip.Y - 12, floatingSource.ActualWidth, floatingSource.ActualHeight));
+            floatingSource.Left = moved.Left;
+            floatingSource.Top = moved.Top;
+            // パネル項目のドラッグ（タグのタブ）ではまだアクティブでないことがある。タブのドラッグでは何も変わらない
+            Activate(item, focus: true);
+            if (floatingSource is { IsActive: false, ShowActivated: true })
+            {
+                if (floatingSource.WindowState == WindowState.Minimized) floatingSource.WindowState = WindowState.Normal;
+                floatingSource.Activate();
+            }
             return;
         }
         var size = SizeOf(item);
-        Float(item, new Rect(dip.X - 60, dip.Y - 12, size.Width, size.Height));
+        Float(item, KeepReachable(new Rect(dip.X - 60, dip.Y - 12, size.Width, size.Height)));
     }
 
     /// <summary>タブだけのフローティングウィンドウを作る（bounds は DIP。null ならメインウィンドウの少し内側）。</summary>

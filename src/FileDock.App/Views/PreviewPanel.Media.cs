@@ -60,12 +60,12 @@ public partial class PreviewPanel
         Media.MediaEnded += OnMediaEnded;
 
         VolumeSlider.Value = Math.Clamp(_services.Settings.PreviewVolume, 0, 1);
-        Media.Volume = VolumeSlider.Value;
+        ApplyVolume(VolumeSlider.Value);
         Media.IsMuted = _services.Settings.PreviewMuted;
         UpdateMuteButton();
         VolumeSlider.ValueChanged += (_, e) =>
         {
-            Media.Volume = e.NewValue;
+            ApplyVolume(e.NewValue);
             if (Media.IsMuted && e.NewValue > 0)
             {
                 Media.IsMuted = false;
@@ -91,6 +91,9 @@ public partial class PreviewPanel
         }));
     }
 
+    // キャプチャ（検証）モードでは音を出さない。スライダーと保存値はそのままにし、実際の出力音量だけ 0 にする
+    private void ApplyVolume(double volume) => Media.Volume = _services.IsCaptureMode ? 0 : volume;
+
     private void ShowMedia(string path, PreviewKind kind, int gen, CancellationToken ct)
     {
         _mediaPath = path;
@@ -106,7 +109,7 @@ public partial class PreviewPanel
         MediaBar.Visibility = Visibility.Visible;
         SetSeekRange(0);
         UpdateTimeText(TimeSpan.Zero, null);
-        Media.Volume = VolumeSlider.Value;
+        ApplyVolume(VolumeSlider.Value);
 
         // 音声は波形（UI スレッド外で計算。読めなければ操作部だけ）
         if (kind == PreviewKind.Audio) StartWaveform(path, gen, ct);
@@ -224,6 +227,8 @@ public partial class PreviewPanel
             _parkedAt = null;
             Media.Position = resumeAt;
             UpdatePosition();
+            // 開き直している間に止められた（Space・一覧の ■・最小化）: もう一度手放す
+            if (_mediaKind == PreviewKind.Audio && !_isPlaying) Park(resumeAt);
             return;
         }
         var duration = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : (TimeSpan?)null;
@@ -287,7 +292,8 @@ public partial class PreviewPanel
 
     private void UpdatePosition()
     {
-        if (_mediaPath is null || !_mediaOpened || _seekDragging) return;
+        // 波形をドラッグ中は、時刻の表示をドラッグ位置のままにする（ShowWaveformSeek が書く）
+        if (_mediaPath is null || !_mediaOpened || _seekDragging || Waveform.IsDragging) return;
         var position = Media.Position;
         _updatingSeek = true;
         SeekSlider.Value = Math.Clamp(position.TotalSeconds, 0, SeekSlider.Maximum);

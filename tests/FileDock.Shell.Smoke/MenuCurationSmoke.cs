@@ -39,6 +39,33 @@ internal static class MenuCurationSmoke
             var detail = VerifyIds(s, out bool ok);
             check($"curation keeps ids ({name})", ok && observed.Count > 0 && s.CuratedItems.Count == observed.Count, detail);
             check($"curation no stray separators ({name})", NoStraySeparators(s.HMenu) && s.CuratedGroups.All(g => NoStraySeparators(g.Menu)), "");
+            // 自前のサブメニューの WM_MENUCHAR はシェル拡張に渡さない（拡張が自分のメニューの位置で答えるため）
+            bool menuCharIgnored = true;
+            foreach (var (_, menu) in s.CuratedGroups)
+            {
+                for (char ch = 'a'; ch <= 'z'; ch++)
+                {
+                    bool handled = false;
+                    s.HandleMenuMessage(hwnd, NativeMethods.WM_MENUCHAR, new IntPtr(ch | (0x10 << 16)), menu, ref handled);
+                    if (handled) menuCharIgnored = false;
+                }
+            }
+            check($"curation own popups ignore WM_MENUCHAR ({name})", menuCharIgnored, $"{s.CuratedGroups.Count} groups");
+            uint rootStyle = MenuInterop.GetMenuStyle(s.HMenu);
+            check($"curation own popups copy menu style ({name})",
+                s.CuratedGroups.All(g => MenuInterop.GetMenuStyle(g.Menu) == rootStyle), $"root=0x{rootStyle:X}");
+        }
+
+        // 整理オフ（Rearrange=false）: 並べ替えないが、項目は記録する
+        using (var raw = ShellContextMenu.MenuSession.CreateForItems(hwnd, new[] { f1 }, null, false, null))
+        {
+            var observed = new List<ShellMenuEntry>();
+            int rawCount = NativeMethods.GetMenuItemCount(raw.HMenu);
+            using var off = ShellContextMenu.MenuSession.CreateForItems(hwnd, new[] { f1 }, null, false,
+                new ShellMenuCuration { Classify = _ => ShellMenuCuration.Hidden, Observed = e => observed.AddRange(e), Rearrange = false });
+            check("curation off still observes, keeps menu",
+                observed.Count > 0 && NativeMethods.GetMenuItemCount(off.HMenu) == rawCount && off.CuratedGroups.Count == 0,
+                $"raw={rawCount} off={NativeMethods.GetMenuItemCount(off.HMenu)}");
         }
 
         // すべてを 1 つのサブメニューへ / すべて非表示 でも壊れない

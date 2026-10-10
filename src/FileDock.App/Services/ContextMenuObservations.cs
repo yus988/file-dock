@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
 using FileDock.Core.Settings;
 
 namespace FileDock.App.Services;
 
 /// <summary>右クリックメニューに出たシェルの項目（設定画面の「最近のメニューに出た項目」用）。保存はせずメモリだけ。</summary>
-public sealed record ObservedMenuEntry(string Text, string Verb);
+/// <param name="IsDefault">既定の項目（太字）として出た。規則に関係なく上に表示される。</param>
+public sealed record ObservedMenuEntry(string Text, string Verb, bool IsDefault = false);
 
 /// <summary>直近に出た項目を、表示名と動詞で重複を除いて新しい順に保つ（最大 Capacity 件）。</summary>
 public sealed class ContextMenuObservations
@@ -21,15 +23,19 @@ public sealed class ContextMenuObservations
     public int Capacity { get; }
 
     /// <summary>1 回のメニューの項目（シェルの順）。表示名は NormalizeText 済みで持つ。表示名も動詞も無い項目は捨てる。</summary>
-    public void Record(IEnumerable<(string Text, string Verb)> items)
+    public void Record(IEnumerable<(string Text, string Verb)> items) =>
+        Record(items.Select(x => (x.Text, x.Verb, false)));
+
+    /// <summary>既定の項目（太字）かどうか付きで記録する。</summary>
+    public void Record(IEnumerable<(string Text, string Verb, bool IsDefault)> items)
     {
         var batch = new List<ObservedMenuEntry>();
-        foreach (var (text, verb) in items)
+        foreach (var (text, verb, isDefault) in items)
         {
             var name = ContextMenuCurator.NormalizeText(text);
             var v = verb?.Trim() ?? string.Empty;
             if (name.Length == 0 && v.Length == 0) continue;
-            var e = new ObservedMenuEntry(name, v);
+            var e = new ObservedMenuEntry(name, v, isDefault);
             if (!batch.Any(b => SameEntry(b, e))) batch.Add(e);
         }
         if (batch.Count == 0) return;
@@ -50,7 +56,12 @@ public sealed class ContextMenuObservations
     private static bool SameEntry(ObservedMenuEntry a, ObservedMenuEntry b) =>
         string.Equals(a.Text, b.Text, StringComparison.OrdinalIgnoreCase) && string.Equals(a.Verb, b.Verb, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>規則を作るときの Match。表示名があれば表示名、無ければ "verb:動詞"。</summary>
+    /// <summary>
+    /// 規則を作るときの Match。選んだ 1 項目だけに当たるように、動詞があれば "verb:動詞"、
+    /// 無ければ表示名の完全一致（"re:^…$"）。部分一致の表示名だと「開く」が「Code で開く」なども拾ってしまう。
+    /// </summary>
     public static string MatchFor(ObservedMenuEntry e) =>
-        e.Text.Length > 0 ? e.Text : ContextMenuCurator.VerbPrefix + e.Verb;
+        e.Verb.Length > 0
+            ? ContextMenuCurator.VerbPrefix + e.Verb
+            : ContextMenuCurator.RegexPrefix + "^" + Regex.Escape(e.Text) + "$";
 }

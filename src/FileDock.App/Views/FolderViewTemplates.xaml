@@ -117,7 +117,13 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <local:ThumbnailPresenter Item="{Binding}" VerticalAlignment="Center" />
+            <Grid VerticalAlignment="Center">
+                <local:ThumbnailPresenter Item="{Binding}" />
+                <!-- 音声・動画の ▶ / ■（DESIGN 4.14。48px のアイコンの中央下に重ねる） -->
+                <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                       Width="28" Height="22" Margin="0,0,0,2" FontSize="12"
+                                       IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+            </Grid>
             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                 <Grid>
                     <DockPanel LastChildFill="True" HorizontalAlignment="Left">

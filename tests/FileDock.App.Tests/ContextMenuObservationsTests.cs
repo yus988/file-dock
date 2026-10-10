@@ -1,4 +1,5 @@
 using FileDock.App.Services;
+using FileDock.Core.Settings;
 
 namespace FileDock.App.Tests;
 
@@ -25,9 +26,25 @@ public class ContextMenuObservationsTests
     }
 
     [Fact]
-    public void MatchForPrefersText()
+    public void MatchForIsExactToTheChosenItem()
     {
-        Assert.Equal("7-Zip", ContextMenuObservations.MatchFor(new("7-Zip", "SevenZip")));
+        Assert.Equal("verb:SevenZip", ContextMenuObservations.MatchFor(new("7-Zip", "SevenZip")));
         Assert.Equal("verb:openas", ContextMenuObservations.MatchFor(new("", "openas")));
+        // 動詞が無ければ表示名の完全一致（部分一致で「Code で開く」などを巻き込まない）
+        var match = ContextMenuObservations.MatchFor(new("開く", ""));
+        Assert.True(ContextMenuCurator.Matches(match, "開く", ""));
+        Assert.False(ContextMenuCurator.Matches(match, "Code で開く", ""));
+        Assert.False(ContextMenuCurator.Matches(match, "プログラムから開く", ""));
+        var dotted = ContextMenuObservations.MatchFor(new("Git Sync...", ""));
+        Assert.True(ContextMenuCurator.Matches(dotted, "Git Sync...", ""));
+        Assert.False(ContextMenuCurator.Matches(dotted, "Git Sync..x", ""));
+    }
+
+    [Fact]
+    public void RecordsDefaultFlag()
+    {
+        var o = new ContextMenuObservations();
+        o.Record([("タブを開く(&B)", "QTTabBar.openNewTab", true), ("7-Zip", "SevenZip", false)]);
+        Assert.Equal([true, false], o.Snapshot().Select(e => e.IsDefault));
     }
 }

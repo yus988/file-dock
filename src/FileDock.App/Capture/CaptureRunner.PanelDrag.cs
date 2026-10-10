@@ -50,7 +50,7 @@ public static partial class CaptureRunner
             var (zone, tabIndex) = ParseZone(zoneText, spec);
             var dragged = DockDragManager.DraggedItemOf(payload);
             var point = host.PointFor(zone, group, tabIndex) ?? throw new ArgumentException($"--capture-panel-drag の行き先を求められません: {spec}");
-            var resolved = host.Resolve(point, dragged, isNew: payload.Existing is null);
+            var resolved = host.Resolve(point, dragged, isNew: payload.Existing is null, noOpActivates: payload.Existing is not null);
             if (resolved is not { } r)
             {
                 Console.Error.WriteLine($"--capture-panel-drag {spec}: 行き先なし（何も変わらない組み合わせ）");

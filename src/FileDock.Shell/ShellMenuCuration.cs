@@ -27,4 +27,7 @@ public sealed class ShellMenuCuration
 
     /// <summary>整理する前の最上位の項目（区切りを除く、シェルの順）。設定画面の「最近のメニューに出た項目」用。</summary>
     public Action<IReadOnlyList<ShellMenuEntry>>? Observed { get; init; }
+
+    /// <summary>false なら Observed だけ呼び、メニューは並べ替えない（整理をオフにしていても記録は取る）。</summary>
+    public bool Rearrange { get; init; } = true;
 }

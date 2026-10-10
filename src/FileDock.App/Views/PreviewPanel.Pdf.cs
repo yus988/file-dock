@@ -46,9 +46,14 @@ public partial class PreviewPanel
             _pdfTimer.Stop();
             _ = RenderVisiblePdfPagesAsync();
         };
-        PdfScroll.ScrollChanged += (_, e) =>
+        // ページ幅はスクロールバーの有無に左右されない幅（ActualWidth − スクロールバーの幅）から決める。
+        // ビューポート幅に合わせると、ページの高さがパネルの高さに近いときにスクロールバーの出し入れと幅の変更が止まらなくなる
+        PdfScroll.SizeChanged += (_, e) =>
         {
-            if (e.ViewportWidthChange != 0) LayoutPdfPages();
+            if (e.WidthChanged) LayoutPdfPages();
+        };
+        PdfScroll.ScrollChanged += (_, _) =>
+        {
             if (_pdf is not null) _pdfTimer.Start();
         };
     }
@@ -131,9 +136,8 @@ public partial class PreviewPanel
 
     private double PageWidth()
     {
-        var viewport = PdfScroll.ViewportWidth;
-        if (viewport <= 0 || double.IsNaN(viewport)) viewport = PdfScroll.ActualWidth;
-        return Math.Floor(viewport - PdfPages.Margin.Left - PdfPages.Margin.Right);
+        var width = PdfScroll.ActualWidth - SystemParameters.VerticalScrollBarWidth;
+        return Math.Floor(width - PdfPages.Margin.Left - PdfPages.Margin.Right);
     }
 
     private async Task RenderVisiblePdfPagesAsync()

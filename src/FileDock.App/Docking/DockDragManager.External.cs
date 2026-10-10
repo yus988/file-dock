@@ -26,7 +26,11 @@ internal sealed partial class DockDragManager
     private DependencyObject? _extPressed;
     private Point _extStart;
     private bool _extDragging;
+    /// <summary>押したまま一覧の外へ出たが、まだ最小距離に達していない（距離の判定のためだけにキャプチャしている）。</summary>
+    private bool _extTracking;
     private bool _extEnding;
+    /// <summary>取り消した（Esc・キャプチャを失った）後、ボタンを離すまでの左ボタンの「離す」を握りつぶす（行のクリックにしない）。</summary>
+    private bool _extSwallowUp;
     private DockExternalPayload? _ext;
     private DockItem? _extDragged;
     private Window? _extWindow;
@@ -53,6 +57,7 @@ internal sealed partial class DockDragManager
     private void OnExtDown(UIElement container, Func<DependencyObject, DockExternalPayload?> provider, MouseButtonEventArgs e)
     {
         if (_dragging || _extDragging || e.OriginalSource is not DependencyObject source) return;
+        StopSwallowingUp();
         // ここでは Handled にしない（クリックは行のハンドラーが処理する）
         _extContainer = container;
         _extProvider = provider;
@@ -71,26 +76,40 @@ internal sealed partial class DockDragManager
         var screen = container.PointToScreen(e.GetPosition(container));
         if (!_extDragging)
         {
-            var toDevice = PresentationSource.FromVisual(container)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
-            if (Math.Abs(screen.X - _extStart.X) < SystemParameters.MinimumHorizontalDragDistance * 2 * toDevice.M11
-                && Math.Abs(screen.Y - _extStart.Y) < SystemParameters.MinimumVerticalDragDistance * 2 * toDevice.M22)
-                return;
+            if (!PastDragThreshold(container, screen)) return;
             if (!BeginExternal(container)) return;
         }
         UpdateExternal(screen);
         e.Handled = true;
     }
 
-    /// <summary>押したまま一覧の外へ出た（速く動かして最小距離の判定より先に出た）: ドラッグを始める。</summary>
+    /// <summary>押した位置から最小距離（タブのドラッグの 2 倍）以上動いたか。screen は物理ピクセル。</summary>
+    private bool PastDragThreshold(UIElement container, Point screen)
+    {
+        var toDevice = PresentationSource.FromVisual(container)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+        return Math.Abs(screen.X - _extStart.X) >= SystemParameters.MinimumHorizontalDragDistance * 2 * toDevice.M11
+               || Math.Abs(screen.Y - _extStart.Y) >= SystemParameters.MinimumVerticalDragDistance * 2 * toDevice.M22;
+    }
+
+    /// <summary>
+    /// 押したまま一覧の外へ出た。速く動かして最小距離を超えていればドラッグを始める。
+    /// 端の近くで押して 1、2 px 外へずれただけなら、キャプチャして距離の判定を続ける（クリックをドロップにしない）。
+    /// </summary>
     private void OnExtLeave(UIElement container, MouseEventArgs e)
     {
-        if (_extDragging || !ReferenceEquals(container, _extContainer) || _extPressed is null) return;
+        if (_extDragging || _extTracking || !ReferenceEquals(container, _extContainer) || _extPressed is null) return;
         if (e.LeftButton != MouseButtonState.Pressed)
         {
             EndExternal();
             return;
         }
-        if (BeginExternal(container)) UpdateExternal(container.PointToScreen(e.GetPosition(container)));
+        var screen = container.PointToScreen(e.GetPosition(container));
+        if (PastDragThreshold(container, screen))
+        {
+            if (BeginExternal(container)) UpdateExternal(screen);
+            return;
+        }
+        _extTracking = container.CaptureMouse();
     }
 
     private void OnExtUp(UIElement container, MouseButtonEventArgs e)
@@ -98,6 +117,13 @@ internal sealed partial class DockDragManager
         if (!ReferenceEquals(container, _extContainer)) return;
         if (!_extDragging)
         {
+            if (_extTracking)
+            {
+                // 押した行の外で離した（距離は足りない）: クリックにもドロップにもしない
+                e.Handled = true;
+                EndExternal();
+                return;
+            }
             // クリック: 状態だけ捨て、行のハンドラーへ通す
             _extPressed = null;
             _extContainer = null;
@@ -123,8 +149,52 @@ internal sealed partial class DockDragManager
 
     private void OnExtLostCapture(UIElement container)
     {
-        if (_extEnding || !_extDragging || !ReferenceEquals(container, _extContainer)) return;
+        if (_extEnding || !ReferenceEquals(container, _extContainer)) return;
+        if (_extDragging)
+        {
+            CancelExternal();
+            return;
+        }
+        if (_extTracking) EndExternal();
+    }
+
+    /// <summary>ドラッグの取り消し（Esc・キャプチャを失った）。ボタンがまだ押されていれば、次の「離す」をどこにも届けない。</summary>
+    private void CancelExternal()
+    {
         EndExternal();
+        if (Mouse.LeftButton == MouseButtonState.Pressed) StartSwallowingUp();
+    }
+
+    private void StartSwallowingUp()
+    {
+        if (_extSwallowUp) return;
+        _extSwallowUp = true;
+        InputManager.Current.PreProcessInput += OnSwallowPreProcessInput;
+    }
+
+    private void StopSwallowingUp()
+    {
+        if (!_extSwallowUp) return;
+        _extSwallowUp = false;
+        InputManager.Current.PreProcessInput -= OnSwallowPreProcessInput;
+    }
+
+    /// <summary>
+    /// 取り消し後の左ボタンの「離す」を、どのウィンドウ・どの行にも届けない（行のクリック・見出しの折りたたみにしない）。
+    /// アプリの外で離して届かなかったときは、次に押した時点でやめる。
+    /// </summary>
+    private void OnSwallowPreProcessInput(object sender, PreProcessInputEventArgs e)
+    {
+        if (e.StagingItem.Input is not MouseButtonEventArgs { ChangedButton: MouseButton.Left } args) return;
+        if (args.RoutedEvent == Mouse.PreviewMouseDownEvent)
+        {
+            StopSwallowingUp();
+        }
+        else if (args.RoutedEvent == Mouse.PreviewMouseUpEvent)
+        {
+            e.Cancel();
+            StopSwallowingUp();
+        }
     }
 
     private bool BeginExternal(UIElement container)
@@ -139,7 +209,8 @@ internal sealed partial class DockDragManager
         _ext = payload;
         _extDragged = DraggedItemOf(payload);
         _extDragging = true;
-        container.CaptureMouse();
+        _extTracking = false;
+        if (!container.IsMouseCaptured) container.CaptureMouse();
         _extWindow = Window.GetWindow(container);
         if (_extWindow is not null) _extWindow.PreviewKeyDown += OnExtKeyDown;
         return true;
@@ -148,7 +219,7 @@ internal sealed partial class DockDragManager
     private void OnExtKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || !_extDragging) return;
-        EndExternal();
+        CancelExternal();
         e.Handled = true;
     }
 
@@ -170,6 +241,7 @@ internal sealed partial class DockDragManager
             _extContainer = null;
             _extPressed = null;
             _extDragging = false;
+            _extTracking = false;
             _ext = null;
             _extDragged = null;
             if (container?.IsMouseCaptured == true) container.ReleaseMouseCapture();
@@ -198,7 +270,8 @@ internal sealed partial class DockDragManager
             return;
         }
         var p = host.Surface.PointFromScreen(screen);
-        var resolved = host.Resolve(p, dragged, isNew: _ext!.Existing is null);
+        // 既に開いているタブ（タグ）: 何も変わらない場所でも、そのタブのグループを「アクティブにするだけ」の行き先にする（DESIGN 4.1）
+        var resolved = host.Resolve(p, dragged, isNew: _ext!.Existing is null, noOpActivates: _ext.Existing is not null);
         _target = resolved?.Target;
         _targetLayout = resolved is null ? null : host.Layout;
         host.ShowPreview(resolved?.Preview ?? new DockPreview(Rect.Empty, Rect.Empty, p, dragged.Title, dragged.Icon));

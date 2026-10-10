@@ -7,12 +7,26 @@ public partial class PreviewPanel
 {
     // ▶ で頼まれた項目。選択の反映（120ms まとめる）で表示されたら、自動再生の設定に関係なく再生する
     private string? _playRequestPath;
+    private long _playRequestAt;
+
+    /// <summary>
+    /// ▶ の頼みが、表示（ShowItem）まで残っていてよい時間。プレビューが隠れたままで表示されなかった頼みが、
+    /// 後でプレビューを出したときに（自動再生の設定に関係なく）勝手に再生しないように捨てる。
+    /// </summary>
+    private const long PlayRequestLifetimeMs = 3000;
+
+    /// <summary>古くなった ▶ の頼みを捨てる。</summary>
+    private void ExpirePlayRequest()
+    {
+        if (_playRequestPath is not null && Environment.TickCount64 - _playRequestAt > PlayRequestLifetimeMs) _playRequestPath = null;
+    }
 
     /// <summary>その項目を選んで再生する（MainWindow がプレビューを表示してから呼ぶ）。</summary>
     internal void RequestPlay(FolderView view, FileItemViewModel item)
     {
         if (!ReferenceEquals(_tabs.ActiveFolderView, view)) _tabs.ActivateTab(view);
         _playRequestPath = item.FullPath;
+        _playRequestAt = Environment.TickCount64;
         view.SelectForPlayback(item);
         // 既にこの項目を表示していれば、選択は変わらないので、ここで再生する
         if (ReferenceEquals(item, _item) && _mediaPath is not null) ConsumePlayRequest();

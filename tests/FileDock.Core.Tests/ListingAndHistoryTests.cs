@@ -40,6 +40,14 @@ public class ListingDiffTests
     }
 
     [Fact]
+    public void CreationTimeChangeIsUpdate()
+    {
+        var changed = E("a") with { CreationTime = T0.AddYears(-20) };
+        var diff = ListingDiff.Compute([E("a")], [changed]);
+        Assert.Equal([changed], diff.Updated);
+    }
+
+    [Fact]
     public void Identical()
     {
         var diff = ListingDiff.Compute([E("a"), E("b")], [E("b"), E("a")]);

@@ -42,16 +42,27 @@ public sealed class PdfPreviewDocument : IDisposable
     /// <summary>表示するページ（先頭から最大 MaxPages）の大きさ（DIP 相当。回転を反映済み）。</summary>
     public IReadOnlyList<(double Width, double Height)> PageSizes { get; }
 
+    private const int ReadChunkBytes = 4 * 1024 * 1024;
+
     /// <summary>開く。読めなければ PdfOpenException（Message がそのまま表示用の一行）。</summary>
     public static async Task<PdfPreviewDocument> OpenAsync(string path, CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            // 非同期 I/O で小分けに読み、合間に取り消しを見る（選択が移ったら大きな PDF を最後まで読まない）
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                bufferSize: 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (file.Length > MaxFileBytes) throw new PdfOpenException("PDF が大きすぎるため表示しません");
             bytes = new byte[file.Length];
-            await file.ReadExactlyAsync(bytes, cancellationToken);
+            var offset = 0;
+            while (offset < bytes.Length)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var read = await file.ReadAsync(bytes.AsMemory(offset, Math.Min(ReadChunkBytes, bytes.Length - offset)), cancellationToken);
+                if (read == 0) throw new EndOfStreamException();
+                offset += read;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

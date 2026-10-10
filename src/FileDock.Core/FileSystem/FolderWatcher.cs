@@ -122,7 +122,7 @@ public sealed class FolderWatcher : IFolderWatcher, IFolderWatcherStatus
             {
                 IncludeSubdirectories = false,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite
-                               | NotifyFilters.Size | NotifyFilters.Attributes,
+                               | NotifyFilters.Size | NotifyFilters.Attributes | NotifyFilters.CreationTime,
                 InternalBufferSize = 64 * 1024,
             };
             w.Created += (_, e) => Enqueue(new FolderChange(FolderChangeKind.Created, e.FullPath));

@@ -405,6 +405,9 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             if ((msg == NativeMethods.WM_DRAWITEM || msg == NativeMethods.WM_MEASUREITEM) && wParam != IntPtr.Zero) return IntPtr.Zero;
             // 整理で作った自前のサブメニューはシェルの物ではないので渡さない
             if (msg == NativeMethods.WM_INITMENUPOPUP && IsOwnPopup(wParam)) return IntPtr.Zero;
+            // WM_MENUCHAR / WM_MENUSELECT は lParam が対象メニュー。自前のサブメニューの位置を拡張に答えさせない
+            // （拡張が自分のサブメニューの位置で MNC_EXECUTE を返し、別の項目が実行されるため。handled にせず MNC_IGNORE にする）
+            if ((msg == NativeMethods.WM_MENUCHAR || msg == NativeMethods.WM_MENUSELECT) && IsOwnPopup(lParam)) return IntPtr.Zero;
 
             try
             {

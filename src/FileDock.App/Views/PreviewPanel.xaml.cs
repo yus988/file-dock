@@ -176,6 +176,8 @@ public partial class PreviewPanel : UserControl
     {
         if (e.PropertyName is not (nameof(FileItemViewModel.Entry) or nameof(FileItemViewModel.IsMissing))) return;
         if (sender is FileItemViewModel item && _shownKey is not null && KeyOf(item) == _shownKey && !item.IsMissing) return;
+        // 数えている途中のフォルダは取り消さない（中身が次々に変わるとずっと数え終わらないため）。数え終わってから数え直す
+        if (sender is FileItemViewModel { IsDirectory: true, IsMissing: false } folder && DeferFolderReload(folder.FullPath)) return;
         StopMedia();
         _forceReload = true;
         ScheduleUpdate();
@@ -216,6 +218,7 @@ public partial class PreviewPanel : UserControl
     {
         // ▶ の頼みは、その項目を表示するときだけ有効（別の項目に移ったら捨てる。後で選び直したときに勝手に再生しない）
         if (_playRequestPath is { } requested && !string.Equals(requested, item.FullPath, StringComparison.OrdinalIgnoreCase)) _playRequestPath = null;
+        ExpirePlayRequest();
         Clear();
         WatchItem(item);
         _shownKey = key;

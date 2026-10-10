@@ -12,6 +12,7 @@ public sealed partial class SettingsWindow
 {
     private const string TopLabel = "上に表示";
     private const string HiddenLabel = "非表示";
+    private const string DefaultItemLabel = "上に表示（既定）";
 
     private static readonly Brush SubtleBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x6B));
 
@@ -93,6 +94,7 @@ public sealed partial class SettingsWindow
                 FillEditor(ContextMenuObservations.MatchFor(e), Classify(e));
         };
         panel.Children.Add(_recentList);
+        panel.Children.Add(Note("「上に表示（既定）」は太字の既定の項目（ダブルクリックと同じ動作）で、規則に関係なく上に出ます。"));
 
         RefreshRuleList(-1);
         RefreshRecentList();
@@ -216,7 +218,8 @@ public sealed partial class SettingsWindow
         }
         foreach (var e in recent)
         {
-            var item = new ListBoxItem { Tag = e, Content = TwoColumns(e.Text.Length > 0 ? e.Text : "（名前なし）", TargetLabel(Classify(e)), e.Verb) };
+            var placement = e.IsDefault ? DefaultItemLabel : TargetLabel(Classify(e));
+            var item = new ListBoxItem { Tag = e, Content = TwoColumns(e.Text.Length > 0 ? e.Text : "（名前なし）", placement, e.Verb) };
             _recentList.Items.Add(item);
             if (keep == e) item.IsSelected = true;
         }
@@ -228,7 +231,7 @@ public sealed partial class SettingsWindow
         var text = _ruleTarget.Text;
         _ruleTarget.Items.Clear();
         var choices = new List<string> { TopLabel };
-        foreach (var g in ContextMenuCurator.DefaultGroupOrder.Concat(ContextMenuCurator.GroupOrder(_menuRules)))
+        foreach (var g in ContextMenuCurator.GroupOrder(_menuRules))
             if (!choices.Contains(g, StringComparer.OrdinalIgnoreCase)) choices.Add(g);
         choices.Add(HiddenLabel);
         foreach (var c in choices) _ruleTarget.Items.Add(c);

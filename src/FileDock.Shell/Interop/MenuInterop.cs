@@ -20,12 +20,25 @@ internal struct MENUITEMINFO_RAW
     public IntPtr hbmpItem;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct MENUINFO
+{
+    public int cbSize;
+    public uint fMask;
+    public uint dwStyle;
+    public uint cyMax;
+    public IntPtr hbrBack;
+    public uint dwContextHelpID;
+    public IntPtr dwMenuData;
+}
+
 internal static class MenuInterop
 {
     public const uint MIIM_STATE = 0x1;
     public const uint MIIM_ID = 0x2;
     public const uint MIIM_SUBMENU = 0x4;
     public const uint MIIM_CHECKMARKS = 0x8;
+    public const uint MIIM_TYPE = 0x10;
     public const uint MIIM_DATA = 0x20;
     public const uint MIIM_STRING = 0x40;
     public const uint MIIM_BITMAP = 0x80;
@@ -37,6 +50,30 @@ internal static class MenuInterop
     public const uint MFS_DEFAULT = 0x1000;
 
     public const uint MF_BYPOSITION = 0x400;
+
+    public const uint MIM_STYLE = 0x10;
+    public const uint MNS_CHECKORBMP = 0x04000000;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMenuInfo(IntPtr hMenu, ref MENUINFO lpcmi);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetMenuInfo(IntPtr hMenu, ref MENUINFO lpcmi);
+
+    /// <summary>メニューのスタイル（MNS_*）。取れなければ 0。</summary>
+    public static uint GetMenuStyle(IntPtr menu)
+    {
+        var mi = new MENUINFO { cbSize = Marshal.SizeOf<MENUINFO>(), fMask = MIM_STYLE };
+        return GetMenuInfo(menu, ref mi) ? mi.dwStyle : 0;
+    }
+
+    public static void SetMenuStyle(IntPtr menu, uint style)
+    {
+        var mi = new MENUINFO { cbSize = Marshal.SizeOf<MENUINFO>(), fMask = MIM_STYLE, dwStyle = style };
+        SetMenuInfo(menu, ref mi);
+    }
 
     [DllImport("user32.dll", EntryPoint = "GetMenuItemInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]

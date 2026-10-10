@@ -19,7 +19,7 @@ internal sealed partial class DockManager
             {
                 var dip = ToDip(screenPoint);
                 var size = SizeOf(item);
-                OpenFloating(DockPlacement.FloatNew(item), new Rect(dip.X - 60, dip.Y - 12, size.Width, size.Height));
+                OpenFloating(DockPlacement.FloatNew(item), KeepReachable(new Rect(dip.X - 60, dip.Y - 12, size.Width, size.Height)));
                 NotifyChanged();
                 Activate(item, focus: true);
                 return true;
@@ -44,5 +44,19 @@ internal sealed partial class DockManager
             NotifyChanged();
             return false;
         }
+    }
+
+    /// <summary>
+    /// 新しい・動かしたフローティングウィンドウのタイトルバーがどのモニターの作業領域にも載らなければ（タスクバーの上で離したなど）、
+    /// 最寄りの作業領域へ寄せる（DIP）。フローティングウィンドウはタスクバーにも Alt+Tab にも出ないので、見えない所に置くと戻せない。
+    /// メインウィンドウ自体が画面外（キャプチャモード）ならそのまま。
+    /// </summary>
+    internal Rect KeepReachable(Rect r)
+    {
+        var toDevice = PresentationSource.FromVisual(_mainWindow)?.CompositionTarget?.TransformToDevice ?? System.Windows.Media.Matrix.Identity;
+        var main = new Rect(_mainWindow.Left, _mainWindow.Top, Math.Max(_mainWindow.ActualWidth, 1), Math.Max(_mainWindow.ActualHeight, 1));
+        if (!MonitorBounds.IsTitleBarVisible(main, toDevice)) return r;
+        if (MonitorBounds.IsTitleBarVisible(r, toDevice)) return r;
+        return MonitorBounds.NearestWorkArea(r, toDevice) is { } work ? MonitorBounds.ClampInto(r, work) : r;
     }
 }

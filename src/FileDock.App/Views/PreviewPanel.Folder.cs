@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FileDock.Core.FileSystem;
 using FileDock.Core.Text;
 
@@ -18,6 +19,44 @@ public partial class PreviewPanel
     private static readonly Brush DoneBrush = CreateFrozen(Color.FromRgb(0x1F, 0x1F, 0x1F));
 
     private string? _folderCountingPath;
+
+    /// <summary>数えている間にフォルダ自体が更新された（直下の追加・削除）。数え終わったら少し待って数え直す。</summary>
+    private bool _folderRecountPending;
+    private DispatcherTimer? _folderRecountTimer;
+
+    /// <summary>数え直しまでの待ち。中身が次々に変わるフォルダで、数え上げを何度も最初からやり直さないように。</summary>
+    private static readonly TimeSpan FolderRecountDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// 表示中のフォルダの更新（監視）を受けた。数えている途中なら取り消さずに、数え終わってから数え直す。
+    /// 受け取ったら true（呼び出し側は読み直さない）。
+    /// </summary>
+    private bool DeferFolderReload(string path)
+    {
+        if (_folderCountingPath is null || !string.Equals(_folderCountingPath, path, StringComparison.OrdinalIgnoreCase)) return false;
+        _folderRecountPending = true;
+        return true;
+    }
+
+    private void ScheduleFolderRecount()
+    {
+        _folderRecountTimer ??= CreateFolderRecountTimer();
+        _folderRecountTimer.Stop();
+        _folderRecountTimer.Start();
+    }
+
+    private DispatcherTimer CreateFolderRecountTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = FolderRecountDelay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (FolderPanel.Visibility != Visibility.Visible) return;
+            _forceReload = true;
+            ScheduleUpdate();
+        };
+        return timer;
+    }
 
     /// <summary>数え上げでフォルダを開いている間だけ、そのパス。</summary>
     private string? FolderBusyPath => _folderCountingPath;
@@ -74,6 +113,11 @@ public partial class PreviewPanel
         if (stamp is { } stampUtc) FolderSizes.Set(path, stampUtc, result);
         if (FreezeFolderProgressForCapture) return;
         ShowFolderResult(result);
+        if (_folderRecountPending)
+        {
+            _folderRecountPending = false;
+            ScheduleFolderRecount();
+        }
     }
 
     private void ShowFolderProgress(FolderSizeResult p)
@@ -105,6 +149,8 @@ public partial class PreviewPanel
     private void ClearFolder()
     {
         _folderCountingPath = null;
+        _folderRecountPending = false;
+        _folderRecountTimer?.Stop();
         FolderPanel.Visibility = Visibility.Collapsed;
         FolderSizeText.Text = string.Empty;
         FolderCountsText.Text = string.Empty;

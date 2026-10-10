@@ -48,6 +48,17 @@ public static class ContextMenuCurator
         new("以前のバージョンの復元", Hidden),
         new("ライブラリに追加", Hidden),
 
+        // Dropbox の IExplorerCommand（表示名に「Dropbox」を含まない「共有…」「オンラインのみにする」など）。
+        // 動詞は AppxManifest の desktop3:Verb の CLSID。表示名の「共有」「コピー」は Windows 自身の項目と重なるので動詞で判定する
+        new("verb:{7F4C5B83-2680-40AF-9AE9-2161AA759EF2}", "Dropbox"), // 共有…
+        new("verb:{96120EDD-B791-4FF1-A6C8-7F88878F209E}", "Dropbox"), // ファイル情報...
+        new("verb:{8BAA20BD-6EE8-40B6-A512-8B2C8A1B2935}", "Dropbox"), // コピーを転送...（Dropbox 内）
+        new("verb:{73961F92-4E9C-11EE-BE56-0242AC120002}", "Dropbox"), // コピーを転送...（Dropbox 外）
+        new("verb:{0430E2DE-632B-4AD1-8F62-A53D61AE9C63}", "Dropbox"), // オンラインのみにする
+        new("verb:{2828BABC-4936-4609-9F99-9AE9D9B33BBC}", "Dropbox"), // フォルダへのアクセスを管理
+        new("verb:{3340B3D7-438C-4FC9-81BF-8D9D81B05730}", "Dropbox"), // Dropbox リンクをコピー
+        new("verb:{5B08737B-ABBA-47F5-B30E-F09D24936792}", "Dropbox"), // Dropbox.com で表示
+
         // 開く
         new("verb:openas", "開く"),
         new("で開く", "開く"),
@@ -76,19 +87,22 @@ public static class ContextMenuCurator
     ];
 
     /// <summary>既定のサブメニューの並び。</summary>
-    public static IReadOnlyList<string> DefaultGroupOrder { get; } = GroupOrder(DefaultRules);
+    public static IReadOnlyList<string> DefaultGroupOrder { get; } = ["開く", "Git", "Dropbox", Other];
 
-    /// <summary>規則に出てくる順のサブメニュー名。「その他」は規則に無ければ末尾。</summary>
+    /// <summary>
+    /// サブメニューの並び: 既定の並び（開く・Git・Dropbox）→ 規則にだけ出てくる名前（規則に出てくる順）→「その他」。
+    /// 規則の優先順位（上から評価）とは切り離す。規則を先頭に足しても、既にあるサブメニューの並びは変わらない。
+    /// </summary>
     public static IReadOnlyList<string> GroupOrder(IEnumerable<ContextMenuRule> rules)
     {
-        var order = new List<string>();
+        var order = DefaultGroupOrder.Where(g => !g.Equals(Other, StringComparison.OrdinalIgnoreCase)).ToList();
         foreach (var r in rules)
         {
             var t = NormalizeTarget(r.Target);
-            if (t is Top or Hidden) continue;
+            if (t is Top or Hidden || t.Equals(Other, StringComparison.OrdinalIgnoreCase)) continue;
             if (!order.Contains(t, StringComparer.OrdinalIgnoreCase)) order.Add(t);
         }
-        if (!order.Contains(Other, StringComparer.OrdinalIgnoreCase)) order.Add(Other);
+        order.Add(Other);
         return order;
     }
 
