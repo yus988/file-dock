@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.Core.Settings;
 
@@ -27,6 +28,8 @@ public partial class FolderView
     private bool _applyingColumns;
     // 名前の列の、ユーザーが決めた幅（設定に保存する値）。表示の幅はペインに収まるように縮めることがある（NameColumnFit）
     private double _savedNameWidth = ListColumnLayout.Find(ListColumnLayout.Name)?.DefaultWidth ?? 340;
+    // ウィンドウの枠のドラッグ中にペインの幅が変わった（終わってから名前の列を合わせる）
+    private bool _fitNameColumnPending;
 
     private void InitializeListColumns()
     {
@@ -55,10 +58,12 @@ public partial class FolderView
         };
 
         Columns.Columns.CollectionChanged += OnGridColumnsCollectionChanged;
-        // ペインの幅が変わったら名前の列を合わせ直す
+        // ペインの幅が変わったら名前の列を合わせ直す（ウィンドウの枠のドラッグ中は、終わってから 1 回だけ。OnInteractiveResizeEnded）
         List.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
-            if (e.ViewportWidthChange != 0) FitNameColumn();
+            if (e.ViewportWidthChange == 0) return;
+            if (InteractiveResize.IsActive) _fitNameColumnPending = true;
+            else FitNameColumn();
         }));
         _services.SettingsChanged += OnSettingsChangedColumns;
         ViewModel.PropertyChanged += OnViewModelPropertyChangedColumns;

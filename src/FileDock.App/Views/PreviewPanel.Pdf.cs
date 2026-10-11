@@ -22,6 +22,9 @@ public partial class PreviewPanel
     private CancellationToken _pdfToken;
     private readonly List<PdfPageSlot> _pdfSlots = [];
     private bool _pdfRendering;
+    // ウィンドウの枠のドラッグ中に控えた並べ直し・描き直し（終わってから 1 回だけ）
+    private bool _pdfLayoutPending;
+    private bool _pdfRenderPending;
 
     /// <summary>1 ページ分の枠と、描いた幅（物理ピクセル。0 = 未描画）。</summary>
     private sealed class PdfPageSlot(Border frame, Image image, double aspect)
@@ -42,13 +45,17 @@ public partial class PreviewPanel
         _pdfTimer.Tick += (_, _) =>
         {
             _pdfTimer.Stop();
-            _ = RenderVisiblePdfPagesAsync();
+            if (InteractiveResize.IsActive) _pdfRenderPending = true;
+            else _ = RenderVisiblePdfPagesAsync();
         };
         // ページ幅はスクロールバーの有無に左右されない幅（ActualWidth − スクロールバーの幅）から決める。
         // ビューポート幅に合わせると、ページの高さがパネルの高さに近いときにスクロールバーの出し入れと幅の変更が止まらなくなる
+        // ウィンドウの枠のドラッグ中は全ページの枠を並べ直さず、終わってから 1 回だけ（ApplyDeferredPdfResize）
         PdfScroll.SizeChanged += (_, e) =>
         {
-            if (e.WidthChanged) LayoutPdfPages();
+            if (!e.WidthChanged) return;
+            if (InteractiveResize.IsActive) _pdfLayoutPending = true;
+            else LayoutPdfPages();
         };
         PdfScroll.ScrollChanged += (_, _) =>
         {
@@ -120,6 +127,20 @@ public partial class PreviewPanel
         ContentHost.Visibility = Visibility.Collapsed;
         LayoutPdfPages();
         _pdfTimer.Start();
+    }
+
+    private void ApplyDeferredPdfResize()
+    {
+        if (_pdfLayoutPending)
+        {
+            _pdfLayoutPending = false;
+            LayoutPdfPages();
+        }
+        if (_pdfRenderPending)
+        {
+            _pdfRenderPending = false;
+            if (_pdf is not null) _ = RenderVisiblePdfPagesAsync();
+        }
     }
 
     /// <summary>ページの枠の大きさをパネル幅に合わせる（描いた画像は幅が大きく変わったら描き直す）。</summary>

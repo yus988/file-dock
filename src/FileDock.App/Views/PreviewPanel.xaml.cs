@@ -40,6 +40,8 @@ public partial class PreviewPanel : UserControl
     private bool _forceReload;
     private int _decodedImageSize;
     private int _imageLongSide;
+    // ウィンドウの枠のドラッグ中に控えた画像の読み直し（終わってから 1 回だけ。OnInteractiveResizeEnded）
+    private bool _imageReloadPending;
 
     /// <summary>同じ項目を読み直さないための目印（パス・更新日時・サイズが同じなら同じ中身）。</summary>
     private sealed record PreviewKey(string Path, DateTime LastWrite, long Size);
@@ -65,7 +67,8 @@ public partial class PreviewPanel : UserControl
         _resizeTimer.Tick += (_, _) =>
         {
             _resizeTimer.Stop();
-            ReloadImageIfTooSmall();
+            if (InteractiveResize.IsActive) _imageReloadPending = true;
+            else ReloadImageIfTooSmall();
         };
 
         if (!_quickLook)
@@ -82,6 +85,8 @@ public partial class PreviewPanel : UserControl
             ScheduleUpdate();
         };
         IsVisibleChanged += OnIsVisibleChanged;
+        // プレビュー パネル（メイン・クイックルック）はアプリが終わるまで使い回すので外さない
+        InteractiveResize.Ended += OnInteractiveResizeEnded;
         ContentHost.SizeChanged += (_, _) =>
         {
             if (_shownKind == PreviewKind.Image) _resizeTimer.Start();
@@ -324,6 +329,17 @@ public partial class PreviewPanel : UserControl
         PictureImage.Source = image.Image;
         _decodedImageSize = image.DecodedSize;
         _imageLongSide = Math.Max(image.PixelWidth, image.PixelHeight);
+    }
+
+    /// <summary>ウィンドウの枠のドラッグが終わった: 控えていた PDF の並べ直し・描き直しと画像の読み直しを、最後の大きさで 1 回だけ行う。</summary>
+    private void OnInteractiveResizeEnded(object? sender, EventArgs e)
+    {
+        ApplyDeferredPdfResize();
+        if (_imageReloadPending)
+        {
+            _imageReloadPending = false;
+            ReloadImageIfTooSmall();
+        }
     }
 
     /// <summary>パネルが広がって、縮小デコードした画像では粗くなるなら読み直す。</summary>

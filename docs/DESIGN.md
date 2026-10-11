@@ -104,6 +104,7 @@ file-dock/
 - 空き領域: ドラッグで移動、ダブルクリックで最大化 / 元に戻す、右クリックでシステムメニュー。Alt+F / Alt+V でメニューを開ける。
 - 最大化時に画面外へはみ出さないよう余白を補正。角丸と影は DWM のものを残す（`AllowsTransparency` は使わない）。
 - フローティングウィンドウも同じ見た目のタイトルバー（メニューなし）。
+- 枠のドラッグ中（WM_ENTERSIZEMOVE〜WM_EXITSIZEMOVE。`InteractiveResize`）は、止まってからでよい処理を控え、離したときに最後の大きさで 1 回だけ行う: 名前の列の幅合わせ（`FitNameColumn`）、ツールバーの段階（タグのチップ・絞り込み欄）、プレビューの画像の読み直し、PDF のページの並べ直しと描き直し。枠のドラッグでは 1 段ごとに WM_SIZE の中で同期にレイアウトが走り、WPF はこの間フレームを DWM と同期させるので、1 段の仕事を減らすほど追従が安定するため。移動だけでも同じ通知が来る（控えた処理が無ければ何もしない）。WM_NCCALCSIZE で旧クライアント領域の写しを捨てる処理（WVR_VALIDRECTS）は、計測で効果が無かったので入れない。
 
 - メニュー: ファイル（新しいタブ / タブを閉じる / 閉じたタブを開き直す / お気に入りを取り込む > Tablacus Explorer から… / 設定… / 終了）、表示（表示モード / 隠しファイル / 拡張子 / クイックアクセス / タグ / プレビュー（Alt+P）/ レイアウトをリセット）。
 
@@ -369,7 +370,7 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - 単一インスタンス処理とセッション保存をしない。プレビューの動画・音声は再生するが音は出さない（出力音量 0。設定の音量・ミュートは変えない。検証中にユーザーの PC で音が鳴らないように）。`--data-dir` は `FILEDOCK_DATA_DIR` と同じ扱い（本番の設定・タグを汚さない）。
 - ウィンドウは画面外（仮想スクリーンの外）に `ShowActivated=false` で出し、ユーザーの作業を邪魔しない。
 - `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。`--theme light|dark` はその実行だけテーマを固定する（設定・システムより優先。保存しない。DESIGN 4.12）。
-- 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。
+- 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。枠のドラッグの計測は `resizesteps[:N[:x:y:w:h]]`（`ResizeCapture`。WM_ENTERSIZEMOVE → 左の辺を 10 px ずつ N 段動かす SetWindowPos → WM_EXITSIZEMOVE を送り、1 段ごとの WM_SIZE→LayoutUpdated と SetWindowPos 全体の時間を出す。マウスは使わない。x:y:w:h は物理ピクセルで、画面に出すときの置き場所）。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。
 - クイックルック（4.15）の確認用の `--capture-ui`: `qlspace`（一覧で Space）、`qlspace:filter`（絞り込みの入力欄で Space）、`previewspace`（プレビュー パネルで Space）、`qlkey:キー名`、`qlstate`（状態を出力）。保存する絵には中身に重ねた表示（`AdornerLayer`）も含める。
 - 指定時間後に MainWindow を `RenderTargetBitmap` で PNG に保存して終了（終了コード 0。失敗は 1 と stderr）。
 

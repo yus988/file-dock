@@ -94,6 +94,7 @@ public partial class FolderView : UserControl, IDisposable
         InitializeTagChips();
         InitializeViewModes();
         InitializeAutoScroll();
+        InteractiveResize.Ended += OnInteractiveResizeEnded;
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDownView;
@@ -911,6 +912,7 @@ public partial class FolderView : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        InteractiveResize.Ended -= OnInteractiveResizeEnded;
         _services.SettingsChanged -= OnSettingsChanged;
         _services.SettingsChanged -= OnSettingsChangedViewMode;
         DisposeListColumns();

@@ -86,9 +86,33 @@ public partial class FolderView
     // ---- 狭いタブ（分割時）のツールバー ----
 
     /// <summary>幅が狭いときは、アドレスバーの幅を確保するためにチップを隠し、絞り込み欄を縮める（段階は FolderView.ViewModes.cs）。</summary>
-    private void OnToolbarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveToolbar(e.NewSize.Width);
+    private void OnToolbarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (InteractiveResize.IsActive) _pendingToolbarWidth = e.NewSize.Width;
+        else UpdateResponsiveToolbar(e.NewSize.Width);
+    }
 
     private bool _toolbarNarrow;
+
+    // ウィンドウの枠のドラッグ中に変わったツールバーの幅（NaN = 変わっていない）
+    private double _pendingToolbarWidth = double.NaN;
+
+    /// <summary>ウィンドウの枠のドラッグが終わった: 控えていたツールバーの段階と名前の列の幅合わせを、最後の大きさで 1 回だけ行う。</summary>
+    private void OnInteractiveResizeEnded(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        if (!double.IsNaN(_pendingToolbarWidth))
+        {
+            var width = _pendingToolbarWidth;
+            _pendingToolbarWidth = double.NaN;
+            UpdateResponsiveToolbar(width);
+        }
+        if (_fitNameColumnPending)
+        {
+            _fitNameColumnPending = false;
+            FitNameColumn();
+        }
+    }
 
     // ---- タグのタブ: 見つからない項目の整理 ----
 
