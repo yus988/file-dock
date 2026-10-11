@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -376,6 +377,8 @@ public static partial class CaptureRunner
             dc.DrawRectangle(backgroundBrush, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         bitmap.Render(background);
         bitmap.Render(root);
+        // 中身に重ねた表示（クイックルックなど、DESIGN 4.15）は AdornerLayer にあり、root の描画には入らない
+        if (AdornerLayer.GetAdornerLayer(root) is { } adorners) bitmap.Render(adorners);
 
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         var encoder = new PngBitmapEncoder();

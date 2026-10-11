@@ -15,6 +15,13 @@ public partial class FolderView
     /// <summary>選んでいる 1 件（未選択・複数選択なら null）。</summary>
     public FileItemViewModel? CurrentItem => ViewModel.SelectedItems.Count == 1 ? ViewModel.SelectedItems[0] : null;
 
+    /// <summary>クイックルック（DESIGN 4.15）で出す項目: 選んでいる 1 件、複数選択なら先頭。未選択なら null。</summary>
+    internal FileItemViewModel? QuickLookTarget => CurrentItem ?? List.SelectedItem as FileItemViewModel;
+
+    /// <summary>先頭文字の入力でのジャンプが続いているか（その間の Space は名前の続きとして扱い、クイックルックを開かない）。</summary>
+    internal static bool IsTypeAheadActive(string typeAhead, DateTime typedAt, DateTime now)
+        => typeAhead.Length > 0 && now - typedAt <= TypeAheadReset;
+
     /// <summary>名前（大文字小文字無視）で選択し直す。見つからない名前は飛ばす。</summary>
     internal void SelectByNames(IEnumerable<string> names)
     {

@@ -40,6 +40,12 @@
                 <TextBlock x:Name="FolderNoteText" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource HintTextBrush}" HorizontalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" Text=" " />
             </StackPanel>
+            <!-- クイックルックの、中身を出さない種類（フォルダ・テキスト・Office など）: 大きなアイコン + 名前 -->
+            <StackPanel x:Name="IconPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Image x:Name="IconImage" Width="160" Height="160" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock x:Name="IconNameText" Margin="0,14,0,0" MaxWidth="560" FontSize="16" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
             <Border x:Name="MessageBorder" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Stretch"
                     Background="{DynamicResource PreviewMessageBackgroundBrush}" BorderBrush="{DynamicResource PreviewMessageBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7,10,7">
                 <StackPanel Orientation="Horizontal">

@@ -192,11 +192,14 @@ internal static class NativeMethods
     public const uint TPM_RETURNCMD = 0x100;
 
     public const uint CMF_NORMAL = 0x0;
+    public const uint CMF_DEFAULTONLY = 0x1;
     public const uint CMF_CANRENAME = 0x10;
     public const uint CMF_EXTENDEDVERBS = 0x100;
 
     public const uint GCS_VERBW = 0x4;
 
+    public const uint CMIC_MASK_NOASYNC = 0x100;
+    public const uint CMIC_MASK_FLAG_NO_UI = 0x400;
     public const uint CMIC_MASK_UNICODE = 0x4000;
     public const uint CMIC_MASK_SHIFT_DOWN = 0x10000000;
     public const uint CMIC_MASK_PTINVOKE = 0x20000000;
@@ -266,6 +269,9 @@ internal static class NativeMethods
     [DllImport("shell32.dll")]
     public static extern IntPtr ILFindLastID(IntPtr pidl);
 
+    [DllImport("shell32.dll")]
+    public static extern IntPtr ILClone(IntPtr pidl);
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ShellExecuteEx(ref SHELLEXECUTEINFO lpExecInfo);
@@ -308,6 +314,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern int GetMenuItemCount(IntPtr hMenu);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetMenuDefaultItem(IntPtr hMenu, uint fByPos, uint gmdiFlags);
 
     [DllImport("user32.dll")]
     public static extern uint GetMenuItemID(IntPtr hMenu, int nPos);
@@ -495,6 +504,7 @@ internal static class ComIids
     public static readonly Guid IContextMenu = new("000214E4-0000-0000-C000-000000000046");
     public static readonly Guid IDataObject = new("0000010E-0000-0000-C000-000000000046");
     public static readonly Guid IShellItem = new("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+    public static readonly Guid IShellItemArray = new("B63EA76D-1F85-456F-A19C-48159EFA858B");
     public static readonly Guid IShellItemImageFactory = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");
     public static readonly Guid IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
     public static readonly Guid BHID_SFUIObject = new("3981E225-F559-11D3-8E3A-00C04F6837D5");

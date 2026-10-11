@@ -103,6 +103,7 @@ public sealed partial class SettingsWindow : Window
 
         root.Children.Add(Section("プレビュー"));
         root.Children.Add(Check("プレビューで動画・音声を自動再生する", S.PreviewAutoPlay, v => Update(s => s.PreviewAutoPlay = v)));
+        root.Children.Add(Check("Space で大きなプレビュー（クイックルック）", S.QuickLookOnSpace, v => Update(s => s.QuickLookOnSpace = v)));
 
         root.Children.Add(Section("パスのコピー"));
         var format = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };

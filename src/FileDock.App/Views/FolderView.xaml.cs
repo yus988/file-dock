@@ -6,7 +6,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -534,6 +533,19 @@ public partial class FolderView : UserControl, IDisposable
                 ViewModel.GoUp();
                 e.Handled = true;
                 break;
+            case Key.Space when mods == ModifierKeys.None && _services.Settings.QuickLookOnSpace
+                                && !IsTypeAheadActive(_typeAhead, _typeAheadAt, DateTime.UtcNow):
+                // クイックルック（DESIGN 4.15）。押し続けた繰り返しは捨てる（閉じた直後に一覧の選択を動かさない）
+                if (e.IsRepeat)
+                {
+                    e.Handled = true;
+                }
+                else if (QuickLookTarget is not null)
+                {
+                    QuickLookHub.RequestOpen(this);
+                    e.Handled = true;
+                }
+                break;
             case Key.Enter when mods == ModifierKeys.None || ctrl:
                 OpenSelection(newTab: ctrl);
                 e.Handled = true;
@@ -700,16 +712,15 @@ public partial class FolderView : UserControl, IDisposable
             return;
         }
         if (OwnerWindow is not { } w) return;
-        if (NeighborLauncher.ShouldUseNeighbors(ViewModel.Mode, item.FullPath)) _ = OpenWithNeighborsAsync(w, item.FullPath);
-        else _services.Launcher.Open(w, item.FullPath);
-    }
-
-    /// <summary>画像・動画・音声は一覧と同じ並びを付けて開く（フォト等で前後へ移れるように）。開けなければ従来どおり ShellExecuteEx。</summary>
-    private async Task OpenWithNeighborsAsync(Window owner, string path)
-    {
-        var hwnd = new WindowInteropHelper(owner).Handle;
-        if (await NeighborLauncher.TryLaunchAsync(hwnd, path, ViewModel.SortColumn, ViewModel.SortDescending)) return;
-        _services.Launcher.Open(owner, path);
+        if (FolderViewLaunch.ShouldUse(ViewModel.Mode, item.FullPath) && ViewModel.CurrentPath is { } current)
+        {
+            // 画像・動画・音声はエクスプローラーの一覧から開いたときと同じ形で開く（フォト等で一覧の並びの前後へ移れるように）
+            var view = FolderViewLaunch.CreateInfo(current, ViewModel.Items.Select(i => i.FullPath).ToArray(), item.FullPath,
+                ViewModel.SortColumn, ViewModel.SortDescending);
+            if (_services.Launcher.TryOpenFromFolderView(w, item.FullPath, view, out var failure)) return;
+            AppLog.Info($"一覧から開いた形で開けなかったため ShellExecuteEx で開く（{failure}）: {item.FullPath}");
+        }
+        _services.Launcher.Open(w, item.FullPath);
     }
 
     private void OpenSelection(bool newTab)

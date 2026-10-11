@@ -132,10 +132,25 @@ public interface IClipboardService
     bool ContainsShellPasteData();
 }
 
+/// <summary>一覧の並べ替えの列に当たるシェルのプロパティ（FolderViewInfo）。</summary>
+public enum ShellSortProperty { Name, DateModified, DateCreated, Type, Size, Extension }
+
+/// <summary>
+/// 項目を開いた一覧の状態。ItemPaths は FolderPath 直下の項目を一覧の表示順で、FocusedIndex は開く項目の位置。
+/// 起動先（フォト等）が前後のファイルの並びを作るのに使う（DESIGN 4.3）。
+/// </summary>
+public sealed record FolderViewInfo(string FolderPath, IReadOnlyList<string> ItemPaths, int FocusedIndex, ShellSortProperty Sort, bool Descending);
+
 public interface IShellLauncher
 {
     /// <summary>既定の動作で開く（ShellExecuteEx）。失敗時はメッセージを出す。フォルダの移動は App 側で行い、ここには渡さない。</summary>
     void Open(Window owner, string path);
+
+    /// <summary>
+    /// エクスプローラーの一覧から開いたときと同じく、項目のコンテキスト メニューの既定の動詞を、一覧の状態（view）を site に付けて実行する。
+    /// 実行できたら true（利用者の取り消しも true）。失敗したら false と理由（呼び出し側が Open で開き直す）。メッセージは出さない。UI（STA）スレッドから呼ぶ。
+    /// </summary>
+    bool TryOpenFromFolderView(Window owner, string path, FolderViewInfo view, out string? failure);
     void OpenWith(Window owner, string path);
     void ShowProperties(Window owner, IReadOnlyList<string> paths);
 

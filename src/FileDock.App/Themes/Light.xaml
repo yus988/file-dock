@@ -69,6 +69,10 @@
     <SolidColorBrush x:Key="WaveformPlayheadBrush" Color="#1F1F1F" />
     <SolidColorBrush x:Key="WaveformBaselineBrush" Color="#E2E5E9" />
 
+    <!-- クイックルック（DESIGN 4.15）: 背景を暗くする幕と枠 -->
+    <SolidColorBrush x:Key="QuickLookDimBrush" Color="#73000000" />
+    <SolidColorBrush x:Key="QuickLookFrameBorderBrush" Color="#C4C4C8" />
+
     <!-- ドッキング -->
     <SolidColorBrush x:Key="DockBackgroundBrush" Color="#EDEDF0" />
     <SolidColorBrush x:Key="DockTabHoverBrush" Color="#F5F5F7" />

@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO;
+using System.Windows;
+using System.Windows.Input;
 using FileDock.App.Services;
 using FileDock.App.Views;
 
@@ -11,6 +13,9 @@ namespace FileDock.App.Capture;
 /// previewpause = 再生を一時停止、previewrelease = 再生中のファイルを手放させ、名前を変えて戻せるか（ロックが外れたか）を出力する。
 /// hoverplay:名前 = その項目にマウスを載せたときの ▶ を出す、playitem:名前 = 一覧の ▶ を押したのと同じ（選んで再生）、
 /// previewseek:秒 = 再生位置を移す、waveclick:比 = 波形のその位置（0〜1）をクリック、pdfscroll:比 = PDF をその位置（0〜1）までスクロール、folderfreeze = フォルダの合計の途中経過で表示を止める、previewhide = プレビューを隠す、previewstate = プレビューの状態を出力する。
+/// クイックルック（DESIGN 4.15）: qlspace = 一覧で Space を押したのと同じ、qlspace:filter = 絞り込みの入力欄で Space（開かないこと）、
+/// previewspace = プレビュー パネルで Space（再生 / 一時停止）、qlkey:キー名 = クイックルックでそのキー（Right・Left・Space・Escape など）、
+/// qlstate = クイックルックとプレビュー パネルの状態を出力する。
 /// </summary>
 public static partial class CaptureRunner
 {
@@ -58,8 +63,36 @@ public static partial class CaptureRunner
             await Task.Delay(400);
             return true;
         }
+        if (state.StartsWith("qlkey:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (window.QuickLook is { } ql && Enum.TryParse<Key>(state["qlkey:".Length..], ignoreCase: true, out var key)) PressKey(ql, key);
+            else Console.Error.WriteLine($"qlkey: クイックルックが開いていないか、キー名が不明です: {state}");
+            await Task.Delay(900);
+            return true;
+        }
         switch (state.ToLowerInvariant())
         {
+            case "qlspace":
+                PressKey(view.List, Key.Space);
+                await Task.Delay(1500);
+                return true;
+            case "qlspace:filter":
+                PressKey(view.FilterBox, Key.Space);
+                // 入力欄の Space は文字として入る（クイックルックは開かない）
+                Console.Out.WriteLine($"qlspace:filter: 絞り込み = '{view.FilterBox.Text}'、クイックルック = {window.QuickLook?.IsOpen ?? false}");
+                await Task.Delay(600);
+                return true;
+            case "previewspace":
+                PressKey(window.PreviewPanel, Key.Space);
+                await Task.Delay(400);
+                return true;
+            case "qlstate":
+                var ql2 = window.QuickLook;
+                var main = window.PreviewPanel;
+                Console.Out.WriteLine($"qlstate: open={ql2?.IsOpen ?? false} item={ql2?.Item?.Name ?? "-"} selected={view.CurrentItem?.Name ?? "-"} "
+                                      + $"qlPlaying={ql2?.Panel.IsPlaying ?? false} qlMedia={ql2?.Panel.MediaPath ?? "-"} qlWaveform={ql2?.Panel.HasWaveform ?? false} qlPdfPages={ql2?.Panel.RenderedPdfPages ?? 0} "
+                                      + $"previewSuspended={main.Suspended} previewPlaying={main.IsPlaying} previewMedia={main.MediaPath ?? "-"}");
+                return true;
             case "previewhide":
                 window.HidePreviewForCapture();
                 await Task.Delay(300);
@@ -81,6 +114,16 @@ public static partial class CaptureRunner
             default:
                 return false;
         }
+    }
+
+    /// <summary>target にフォーカスがあるときにそのキーを押したのと同じ（PreviewKeyDown → KeyDown を target から流す）。</summary>
+    private static void PressKey(UIElement target, Key key)
+    {
+        if (PresentationSource.FromVisual(target) is not { } source) return;
+        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        target.RaiseEvent(preview);
+        if (preview.Handled) return;
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent });
     }
 
     private static async Task CheckRelease(MainWindow window)

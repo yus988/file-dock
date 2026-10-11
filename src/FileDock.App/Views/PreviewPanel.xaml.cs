@@ -18,7 +18,8 @@ namespace FileDock.App.Views;
 /// （画像・動画・音声の波形・PDF・フォルダの合計サイズ。それ以外は「プレビューなし」）。
 /// 選択の変化は 120ms まとめてから反映。読み込みはすべて UI スレッド外で行い、ファイルはロックしない
 /// （動画・音声の再生中だけ開いている。移動・名前変更・削除の前には AppServices.FileLocksReleaseRequested で閉じる）。
-/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Folder.cs、.PlayRequest.cs（一覧の ▶）。
+/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Folder.cs、.PlayRequest.cs（一覧の ▶）、
+/// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）。
 /// </summary>
 public partial class PreviewPanel : UserControl
 {
@@ -43,10 +44,15 @@ public partial class PreviewPanel : UserControl
     /// <summary>同じ項目を読み直さないための目印（パス・更新日時・サイズが同じなら同じ中身）。</summary>
     private sealed record PreviewKey(string Path, DateTime LastWrite, long Size);
 
-    public PreviewPanel(AppServices services, ITabManager tabs)
+    /// <param name="quickLook">
+    /// true ならクイックルック（DESIGN 4.15）用: アクティブなタブの選択を追わず、ShowQuickLookItem で渡された項目を出す。
+    /// 中身を出さない種類は大きなアイコンと名前。キーはクイックルック側が受ける。
+    /// </param>
+    public PreviewPanel(AppServices services, ITabManager tabs, bool quickLook = false)
     {
         _services = services;
         _tabs = tabs;
+        _quickLook = quickLook;
         InitializeComponent();
 
         _debounce = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(120) };
@@ -62,8 +68,11 @@ public partial class PreviewPanel : UserControl
             ReloadImageIfTooSmall();
         };
 
-        _tabs.ActiveFolderViewChanged += (_, _) => OnActiveTabChanged();
-        _tabs.TabClosed += (_, _) => OnActiveTabChanged();
+        if (!_quickLook)
+        {
+            _tabs.ActiveFolderViewChanged += (_, _) => OnActiveTabChanged();
+            _tabs.TabClosed += (_, _) => OnActiveTabChanged();
+        }
         _services.FileLocksReleaseRequested += OnFileLocksReleaseRequested;
         _services.FileOperationFinished += (_, _) =>
         {
@@ -83,7 +92,7 @@ public partial class PreviewPanel : UserControl
         InitializeMedia();
         InitializeWaveform();
         InitializePdf();
-        OnActiveTabChanged();
+        if (!_quickLook) OnActiveTabChanged();
     }
 
     // ---- 追う対象 ----
@@ -131,13 +140,16 @@ public partial class PreviewPanel : UserControl
 
     private void UpdatePreview()
     {
-        if (!IsVisible)
+        // クイックルックを開いている間は、一覧の選択が動いても読み込まない（閉じたら読み直す）
+        if (!IsVisible || _suspended)
         {
             _dirty = true;
             return;
         }
         _dirty = false;
-        var selected = _observed?.SelectedItems ?? [];
+        IReadOnlyList<FileItemViewModel> selected = _quickLook
+            ? _quickLookItem is { } shown ? [shown] : []
+            : _observed?.SelectedItems ?? [];
         var force = _forceReload;
         _forceReload = false;
         if (selected.Count == 1)
@@ -195,6 +207,7 @@ public partial class PreviewPanel : UserControl
         ClearWaveform();
         ClearPdf();
         ClearFolder();
+        ClearIcon();
         WatchItem(null);
         _shownKey = null;
         _shownKind = null;
@@ -231,7 +244,8 @@ public partial class PreviewPanel : UserControl
         }
         if (item.IsDirectory)
         {
-            _ = ShowFolderAsync(item.FullPath, gen, ct);
+            if (_quickLook) _ = ShowIconAsync(item, gen, ct);
+            else _ = ShowFolderAsync(item.FullPath, gen, ct);
             return;
         }
         _ = ShowFileAsync(item, gen, ct);
@@ -254,7 +268,7 @@ public partial class PreviewPanel : UserControl
         switch (kind)
         {
             case PreviewKind.Image:
-                await ShowImageAsync(path, gen, ct);
+                await ShowImageAsync(item, gen, ct);
                 break;
             case PreviewKind.Video:
             case PreviewKind.Audio:
@@ -264,8 +278,8 @@ public partial class PreviewPanel : UserControl
                 await ShowPdfAsync(path, gen, ct);
                 break;
             default:
-                // テキスト・Office などは出さない（DESIGN 4.14）
-                ShowPlaceholder(NoPreviewText);
+                // テキスト・Office などは出さない（DESIGN 4.14）。クイックルックは大きなアイコンと名前
+                await ShowNoPreviewAsync(item, gen, ct);
                 break;
         }
     }
@@ -287,8 +301,9 @@ public partial class PreviewPanel : UserControl
 
     // ---- 画像 ----
 
-    private async Task ShowImageAsync(string path, int gen, CancellationToken ct)
+    private async Task ShowImageAsync(FileItemViewModel item, int gen, CancellationToken ct)
     {
+        var path = item.FullPath;
         var size = DecodeSize();
         PreviewImage? image;
         try
@@ -303,7 +318,7 @@ public partial class PreviewPanel : UserControl
         if (image is null)
         {
             // WIC で読めない（コーデックが無いなど）
-            ShowPlaceholder(NoPreviewText);
+            await ShowNoPreviewAsync(item, gen, ct);
             return;
         }
         PictureImage.Source = image.Image;
@@ -384,6 +399,8 @@ public partial class PreviewPanel : UserControl
 
     private void OnPanelPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // クイックルックでは Space・矢印キーはクイックルック側（閉じる・前後の項目）
+        if (_quickLook) return;
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && _mediaPath is not null)
         {
             TogglePlayPause();

@@ -73,6 +73,16 @@ public class JsonSettingsStoreTests : IDisposable
         Assert.Equal(12, s.TabTitleMaxUnits);
         Assert.True(s.ShowFileExtensions);
         Assert.NotNull(s.Favorites);
+        Assert.True(s.QuickLookOnSpace);
+    }
+
+    [Fact]
+    public void QuickLookOnSpace_DefaultsOn_AndRoundTripsOff()
+    {
+        Assert.True(new AppSettings().QuickLookOnSpace);
+        var store = new JsonSettingsStore(_temp.Combine("data"));
+        store.Save(new AppSettings { QuickLookOnSpace = false });
+        Assert.False(store.Load().QuickLookOnSpace);
     }
 
     [Fact]

@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         _quickAccessItem = DefaultLayout.CreatePanelItem(DefaultLayout.QuickAccessId, _quickAccess, panelIconBrush);
         _tagsItem = DefaultLayout.CreatePanelItem(DefaultLayout.TagsId, _tagsPanel, panelIconBrush);
         InitializePreview(panelIconBrush);
+        InitializeQuickLook();
         // パネルのタブのアイコンは画像なのでリソース参照で追従しない。テーマが変わったら作り直す
         services.Theme.Changed += OnThemeChanged;
         Closed += (_, _) => services.Theme.Changed -= OnThemeChanged;

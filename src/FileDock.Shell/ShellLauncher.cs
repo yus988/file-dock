@@ -10,7 +10,7 @@ using FileDock.Shell.Interop;
 
 namespace FileDock.Shell;
 
-public sealed class ShellLauncher : IShellLauncher
+public sealed partial class ShellLauncher : IShellLauncher
 {
     private const int STGM_READ = 0;
 

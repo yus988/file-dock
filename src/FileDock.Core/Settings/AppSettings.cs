@@ -47,6 +47,9 @@ public sealed class AppSettings
 
     public bool PreviewMuted { get; set; }
 
+    /// <summary>一覧の Space で大きなプレビュー（クイックルック、DESIGN 4.15）を開く。オフなら Space は一覧の既定の動作。</summary>
+    public bool QuickLookOnSpace { get; set; } = true;
+
     /// <summary>クイックアクセス パネルで折りたたんだ区分のキー。</summary>
     public List<string> CollapsedQuickAccessSections { get; set; } = [];
 

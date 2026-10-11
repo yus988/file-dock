@@ -1,0 +1,46 @@
+<UserControl x:Class="FileDock.App.Views.QuickLookView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource UiFont}"
+             FontSize="12"
+             Foreground="{DynamicResource TextBrush}"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
+             KeyboardNavigation.TabNavigation="Cycle"
+             UseLayoutRounding="True">
+    <!-- 背景を暗くし、ウィンドウの約 90% に大きく出す（DESIGN 4.15）。暗い所のクリックで閉じる -->
+    <Grid x:Name="Dim" Background="{DynamicResource QuickLookDimBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="5*" />
+            <ColumnDefinition Width="90*" />
+            <ColumnDefinition Width="5*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="5*" />
+            <RowDefinition Height="90*" />
+            <RowDefinition Height="5*" />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="Frame" Grid.Row="1" Grid.Column="1" Background="{DynamicResource ContentBackgroundBrush}"
+                BorderBrush="{DynamicResource QuickLookFrameBorderBrush}" BorderThickness="1" CornerRadius="6">
+            <DockPanel>
+                <!-- 名前 / 一覧の中の位置 / 閉じる -->
+                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="12,0,4,0">
+                    <Grid Height="36">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="NameText" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <!-- 桁が増えても名前の幅を動かさない固定幅 -->
+                        <TextBlock x:Name="PositionText" Grid.Column="1" MinWidth="110" Margin="12,0,4,0" VerticalAlignment="Center" TextAlignment="Right"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <Button Grid.Column="2" Style="{StaticResource ToolButton}" Content="&#xE8BB;" ToolTip="閉じる（Esc / Space）" Click="OnCloseClick" />
+                    </Grid>
+                </Border>
+                <ContentControl x:Name="PanelHost" Focusable="False" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>
