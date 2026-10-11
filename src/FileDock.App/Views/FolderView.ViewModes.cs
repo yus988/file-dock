@@ -56,6 +56,8 @@ public partial class FolderView
         ViewModel.PropertyChanged += OnViewModelPropertyChangedViewMode;
         ViewModel.VisibleItemsReset += (_, _) => UpdateFilterIndicator();
         List.MouseDoubleClick += OnListBackgroundDoubleClick;
+        // 詳細表示では名前の列だけを項目として扱う（日時・種類などの列のクリックは空き部分と同じ。DESIGN 4.3）
+        List.PreviewMouseLeftButtonDown += OnListPreviewOutsideNameDown;
         // クリックした項目を範囲選択の起点にする（Shift なしのクリック）
         List.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) =>
         {
@@ -331,10 +333,25 @@ public partial class FolderView
         e.Handled = true;
     }
 
-    /// <summary>項目・見出し・スクロールバー・入力欄のどれでもない一覧の部分か。</summary>
+    /// <summary>詳細表示で、行の名前以外の列を押したら選択しない（選択を外すだけ。ダブルクリックは空き部分として上の階層へ）。</summary>
+    private void OnListPreviewOutsideNameDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsOutsideNameInRow(e.OriginalSource as DependencyObject)) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && List.SelectedItems.Count > 0) List.SelectedItems.Clear();
+        List.Focus();
+        e.Handled = true;
+    }
+
+    /// <summary>詳細表示で、行の上だが名前の列のセルではないところか。</summary>
+    private bool IsOutsideNameInRow(DependencyObject? source)
+        => source is not null && !IsIconMode && FindAncestor<TextBoxBase>(source) is null
+           && ItemFromSource(source) is not null && !IsNameHit(source);
+
+    /// <summary>項目・見出し・スクロールバー・入力欄のどれでもない一覧の部分か（詳細表示の名前以外の列も空き部分とみなす）。</summary>
     private bool IsBackgroundHit(DependencyObject? source)
     {
         if (source is null) return false;
+        if (IsOutsideNameInRow(source)) return true;
         if (FindAncestor<ListViewItem>(source) is not null) return false;
         if (FindAncestor<GridViewColumnHeader>(source) is not null || FindAncestor<GridViewHeaderRowPresenter>(source) is not null) return false;
         if (FindAncestor<ScrollBar>(source) is not null || FindAncestor<TextBoxBase>(source) is not null) return false;

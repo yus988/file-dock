@@ -658,6 +658,8 @@ public partial class FolderView : UserControl, IDisposable
     {
         if (e.ChangedButton != MouseButton.Left) return;
         if (ItemFromSource(e.OriginalSource) is not { } item) return;
+        // 詳細表示では名前の列のダブルクリックだけで開く（ほかの列は空き部分として上の階層へ）
+        if (e.OriginalSource is DependencyObject d && !IsNameHit(d)) return;
         Open(item, newTab: Keyboard.Modifiers == ModifierKeys.Control);
         e.Handled = true;
     }
