@@ -388,7 +388,19 @@ public partial class PreviewPanel : UserControl
         {
             TogglePlayPause();
             e.Handled = true;
+            return;
         }
+        // 左・上で前、右・下で次の項目へ（アクティブなタブの一覧の選択を動かす。プレビューはそれに追従する）
+        if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is TextBox) return;
+        var delta = e.Key switch
+        {
+            Key.Left or Key.Up => -1,
+            Key.Right or Key.Down => 1,
+            _ => 0,
+        };
+        if (delta == 0 || _tabs.ActiveFolderView is not { } view) return;
+        view.SelectAdjacent(delta);
+        e.Handled = true;
     }
 
     private void OnPanelPreviewMouseDown(object sender, MouseButtonEventArgs e)

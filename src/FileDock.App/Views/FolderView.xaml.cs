@@ -6,6 +6,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -698,7 +699,17 @@ public partial class FolderView : UserControl, IDisposable
             else _ = ViewModel.NavigateTo(folder);
             return;
         }
-        if (OwnerWindow is { } w) _services.Launcher.Open(w, item.FullPath);
+        if (OwnerWindow is not { } w) return;
+        if (NeighborLauncher.ShouldUseNeighbors(ViewModel.Mode, item.FullPath)) _ = OpenWithNeighborsAsync(w, item.FullPath);
+        else _services.Launcher.Open(w, item.FullPath);
+    }
+
+    /// <summary>画像・動画・音声は一覧と同じ並びを付けて開く（フォト等で前後へ移れるように）。開けなければ従来どおり ShellExecuteEx。</summary>
+    private async Task OpenWithNeighborsAsync(Window owner, string path)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        if (await NeighborLauncher.TryLaunchAsync(hwnd, path, ViewModel.SortColumn, ViewModel.SortDescending)) return;
+        _services.Launcher.Open(owner, path);
     }
 
     private void OpenSelection(bool newTab)
