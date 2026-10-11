@@ -15,10 +15,10 @@ namespace FileDock.App.Views;
 
 /// <summary>
 /// プレビュー パネル（DESIGN 4.14）。アクティブなフォルダ・タグのタブで選んだ項目の中身だけを表示する
-/// （画像・動画・音声の波形・PDF・フォルダの合計サイズ。それ以外は「プレビューなし」）。
+/// （画像・動画・音声の波形・PDF・テキスト・シェルの大きなサムネイル。フォルダ・複数選択・サムネイルの無いファイルは何も出さない）。
 /// 選択の変化は 120ms まとめてから反映。読み込みはすべて UI スレッド外で行い、ファイルはロックしない
 /// （動画・音声の再生中だけ開いている。移動・名前変更・削除の前には AppServices.FileLocksReleaseRequested で閉じる）。
-/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Folder.cs、.PlayRequest.cs（一覧の ▶）、
+/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
 /// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）。
 /// </summary>
 public partial class PreviewPanel : UserControl
@@ -89,7 +89,7 @@ public partial class PreviewPanel : UserControl
         InteractiveResize.Ended += OnInteractiveResizeEnded;
         ContentHost.SizeChanged += (_, _) =>
         {
-            if (_shownKind == PreviewKind.Image) _resizeTimer.Start();
+            if (_shownKind == PreviewKind.Image || _thumbnailSize > 0) _resizeTimer.Start();
         };
         PreviewKeyDown += OnPanelPreviewKeyDown;
         PreviewMouseDown += OnPanelPreviewMouseDown;
@@ -97,6 +97,7 @@ public partial class PreviewPanel : UserControl
         InitializeMedia();
         InitializeWaveform();
         InitializePdf();
+        InitializeText();
         if (!_quickLook) OnActiveTabChanged();
     }
 
@@ -171,10 +172,9 @@ public partial class PreviewPanel : UserControl
         }
         else
         {
-            // 複数選択は何も出さない（「プレビューなし」）。未選択は空のまま
+            // 複数選択・未選択は何も出さない
             Clear();
             _playRequestPath = null;
-            if (selected.Count > 1) ShowPlaceholder(NoPreviewText);
         }
     }
 
@@ -193,8 +193,6 @@ public partial class PreviewPanel : UserControl
     {
         if (e.PropertyName is not (nameof(FileItemViewModel.Entry) or nameof(FileItemViewModel.IsMissing))) return;
         if (sender is FileItemViewModel item && _shownKey is not null && KeyOf(item) == _shownKey && !item.IsMissing) return;
-        // 数えている途中のフォルダは取り消さない（中身が次々に変わるとずっと数え終わらないため）。数え終わってから数え直す
-        if (sender is FileItemViewModel { IsDirectory: true, IsMissing: false } folder && DeferFolderReload(folder.FullPath)) return;
         StopMedia();
         _forceReload = true;
         ScheduleUpdate();
@@ -211,7 +209,8 @@ public partial class PreviewPanel : UserControl
         StopMedia();
         ClearWaveform();
         ClearPdf();
-        ClearFolder();
+        ClearText();
+        ClearThumbnail();
         ClearIcon();
         WatchItem(null);
         _shownKey = null;
@@ -249,8 +248,8 @@ public partial class PreviewPanel : UserControl
         }
         if (item.IsDirectory)
         {
+            // フォルダはパネルでは何も出さない（合計サイズはステータスバー）。クイックルックは大きなアイコンと名前
             if (_quickLook) _ = ShowIconAsync(item, gen, ct);
-            else _ = ShowFolderAsync(item.FullPath, gen, ct);
             return;
         }
         _ = ShowFileAsync(item, gen, ct);
@@ -282,9 +281,12 @@ public partial class PreviewPanel : UserControl
             case PreviewKind.Pdf:
                 await ShowPdfAsync(path, gen, ct);
                 break;
+            case PreviewKind.Text:
+                await ShowTextAsync(item, gen, ct);
+                break;
             default:
-                // テキスト・Office などは出さない（DESIGN 4.14）。クイックルックは大きなアイコンと名前
-                await ShowNoPreviewAsync(item, gen, ct);
+                // Office・PSD・STL など: シェルのサムネイルを大きく（無ければ何も出さない。クイックルックは大きなアイコンと名前）
+                await ShowThumbnailAsync(item, gen, ct);
                 break;
         }
     }
@@ -322,8 +324,8 @@ public partial class PreviewPanel : UserControl
         if (!IsCurrent(gen)) return;
         if (image is null)
         {
-            // WIC で読めない（コーデックが無いなど）
-            await ShowNoPreviewAsync(item, gen, ct);
+            // WIC で読めない（コーデックが無いなど）: シェルにサムネイルがあればそれを出す
+            await ShowThumbnailAsync(item, gen, ct);
             return;
         }
         PictureImage.Source = image.Image;
@@ -342,9 +344,14 @@ public partial class PreviewPanel : UserControl
         }
     }
 
-    /// <summary>パネルが広がって、縮小デコードした画像では粗くなるなら読み直す。</summary>
+    /// <summary>パネルが広がって、縮小デコードした画像・取ったサムネイルでは粗くなるなら読み直す。</summary>
     private void ReloadImageIfTooSmall()
     {
+        if (_thumbnailSize > 0)
+        {
+            ReloadThumbnailIfTooSmall();
+            return;
+        }
         if (_shownKind != PreviewKind.Image || _item is not { } item || _decodedImageSize == 0) return;
         var want = DecodeSize();
         if (_decodedImageSize >= _imageLongSide || want <= _decodedImageSize * 1.25) return;
@@ -400,8 +407,8 @@ public partial class PreviewPanel : UserControl
 
     private void OnFileLocksReleaseRequested(object? sender, FileLockReleaseEventArgs e)
     {
-        // 開いているのは再生中のメディアと、計算中の波形・フォルダの合計（取り消せばすぐ閉じる）
-        var open = _mediaPath ?? WaveformBusyPath ?? FolderBusyPath;
+        // 開いているのは再生中のメディアと、計算中の波形（取り消せばすぐ閉じる）
+        var open = _mediaPath ?? WaveformBusyPath;
         if (open is not { } path) return;
         if (!e.Paths.Any(p => PathUtil.IsSameOrDescendant(p, path))) return;
         // 操作の後に開き直す（FileOperationFinished）。表示は空にして、何が起きたかだけ出す

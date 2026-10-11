@@ -215,3 +215,90 @@ public class PreviewFileUriTests
         Assert.EndsWith("/pct%2541.wav", PreviewFormat.FileUri(@"C:\m\pct%41.wav").AbsoluteUri);
     }
 }
+
+public class TextPreviewLineReaderTests
+{
+    private static TextPreviewLines Split(string text, bool truncated = false, int maxLines = 100, int maxLineLength = 1000) =>
+        TextPreviewLineReader.Split(new TextPreview(text, "UTF-8", truncated), maxLines, maxLineLength);
+
+    [Fact]
+    public void Split_AllLineBreaks_NoTrailingEmptyLine()
+    {
+        Assert.Equal(["a", "", "b", "c"], Split("a\r\n\nb\rc").Lines);
+        Assert.Equal(["a", "b"], Split("a\nb\n").Lines);
+        Assert.Equal([""], Split("").Lines);
+        Assert.False(Split("a\nb").Truncated);
+    }
+
+    [Fact]
+    public void Split_StopsAtMaxLines()
+    {
+        var r = Split("1\n2\n3\n4\n", maxLines: 2);
+        Assert.Equal(["1", "2"], r.Lines);
+        Assert.True(r.Truncated);
+        // ちょうど上限で終わるなら打ち切りではない
+        Assert.False(Split("1\n2\n", maxLines: 2).Truncated);
+    }
+
+    [Fact]
+    public void Split_TruncatedByBytes_DropsPartialLastLine()
+    {
+        var r = Split("first\nsecond\nthi", truncated: true);
+        Assert.Equal(["first", "second"], r.Lines);
+        Assert.True(r.Truncated);
+        // 1 行しか無ければ残す
+        Assert.Equal(["only"], Split("only", truncated: true).Lines);
+    }
+
+    [Fact]
+    public void Split_ClipsLongLines_WithoutSplittingSurrogates()
+    {
+        var r = Split("abcdef\nxy", maxLineLength: 4);
+        Assert.Equal(["abcd…", "xy"], r.Lines);
+        Assert.True(r.ClippedLines);
+        var emoji = Split("abc😀z", maxLineLength: 4); // 😀 は 3〜4 文字目（サロゲートの組）
+        Assert.Equal("abc…", emoji.Lines[0]);
+    }
+
+    [Fact]
+    public void DisplayCells_WideAndTabs()
+    {
+        Assert.Equal(3, TextPreviewLineReader.DisplayCells("abc"));
+        Assert.Equal(6, TextPreviewLineReader.DisplayCells("日本語"));
+        Assert.Equal(2, TextPreviewLineReader.DisplayCells("ｱｲ")); // 半角カナ
+        Assert.Equal(8, TextPreviewLineReader.DisplayCells("a\tb\t")); // a→4、b→8
+        Assert.Equal(2, TextPreviewLineReader.DisplayCells("😀"));
+        Assert.Equal(6, Split("ab\n日本語\nc").LongestLineCells);
+    }
+
+    [Fact]
+    public void ReadFile_BinaryIsNull_TextIsLines()
+    {
+        using var dir = new TempDir();
+        var bin = dir.Combine("data.txt");
+        File.WriteAllBytes(bin, [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x01]);
+        Assert.Null(TextPreviewLineReader.ReadFile(bin));
+
+        var sjis = dir.Combine("sjis.txt");
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        File.WriteAllBytes(sjis, Encoding.GetEncoding(932).GetBytes("一行目\r\n二行目\r\n"));
+        var r = TextPreviewLineReader.ReadFile(sjis)!;
+        Assert.Equal(["一行目", "二行目"], r.Lines);
+        Assert.Equal("Shift_JIS", r.EncodingName);
+    }
+
+    [Fact]
+    public void ReadFile_CapsBytesAndLines()
+    {
+        using var dir = new TempDir();
+        var path = dir.Combine("long.log");
+        File.WriteAllText(path, string.Concat(Enumerable.Range(1, 500).Select(i => $"line {i}\n")));
+        var byLines = TextPreviewLineReader.ReadFile(path, maxLines: 100)!;
+        Assert.Equal(100, byLines.Lines.Count);
+        Assert.True(byLines.Truncated);
+        var byBytes = TextPreviewLineReader.ReadFile(path, maxBytes: 100)!;
+        Assert.True(byBytes.Truncated);
+        Assert.All(byBytes.Lines, l => Assert.StartsWith("line ", l));
+        Assert.Equal($"line {byBytes.Lines.Count}", byBytes.Lines[^1]);
+    }
+}

@@ -33,6 +33,12 @@ public interface IThumbnailProvider
 {
     /// <summary>Freeze 済み。取得できなければ null。</summary>
     Task<ImageSource?> GetThumbnailAsync(string path, int sizePx, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 実物のサムネイルだけ（Office・PSD・STL など、シェルのサムネイル ハンドラーが作る画像）。
+    /// サムネイルが無くアイコンしか無い種類は null（アイコンを大きく引き伸ばさない）。Freeze 済み。
+    /// </summary>
+    Task<ImageSource?> GetThumbnailOnlyAsync(string path, int sizePx, CancellationToken cancellationToken = default);
 }
 
 /// <summary>ネイティブのコンテキストメニューの先頭に差し込む独自項目。</summary>

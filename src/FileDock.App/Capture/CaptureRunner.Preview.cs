@@ -12,7 +12,7 @@ namespace FileDock.App.Capture;
 /// select:名前|名前… = 最初のタブでその項目を選ぶ（複数選択の確認）、
 /// previewpause = 再生を一時停止、previewrelease = 再生中のファイルを手放させ、名前を変えて戻せるか（ロックが外れたか）を出力する。
 /// hoverplay:名前 = その項目にマウスを載せたときの ▶ を出す、playitem:名前 = 一覧の ▶ を押したのと同じ（選んで再生）、
-/// previewseek:秒 = 再生位置を移す、waveclick:比 = 波形のその位置（0〜1）をクリック、pdfscroll:比 = PDF をその位置（0〜1）までスクロール、folderfreeze = フォルダの合計の途中経過で表示を止める、previewhide = プレビューを隠す、previewstate = プレビューの状態を出力する。
+/// previewseek:秒 = 再生位置を移す、waveclick:比 = 波形のその位置（0〜1）をクリック、pdfscroll:比 = PDF をその位置（0〜1）までスクロール、textscroll:比 = テキストをその位置（0〜1）までスクロール、textselect = テキストをすべて選択、previewhide = プレビューを隠す、previewstate = プレビューの状態を出力する。
 /// クイックルック（DESIGN 4.15）: qlspace = 一覧で Space を押したのと同じ、qlspace:filter = 絞り込みの入力欄で Space（開かないこと）、
 /// previewspace = プレビュー パネルで Space（再生 / 一時停止）、qlkey:キー名 = クイックルックでそのキー（Right・Left・Space・Escape など）、
 /// qlstate = クイックルックとプレビュー パネルの状態を出力する。
@@ -56,6 +56,13 @@ public static partial class CaptureRunner
             await Task.Delay(1200);
             return true;
         }
+        if (state.StartsWith("textscroll:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (double.TryParse(state["textscroll:".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction))
+                window.PreviewPanel.ScrollTextForCapture(fraction);
+            await Task.Delay(300);
+            return true;
+        }
         if (state.StartsWith("previewseek:", StringComparison.OrdinalIgnoreCase))
         {
             if (double.TryParse(state["previewseek:".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
@@ -97,12 +104,14 @@ public static partial class CaptureRunner
                 window.HidePreviewForCapture();
                 await Task.Delay(300);
                 return true;
-            case "folderfreeze":
-                window.PreviewPanel.FreezeFolderProgressForCapture = true;
+            case "textselect":
+                window.PreviewPanel.SelectAllTextForCapture();
+                await Task.Delay(200);
                 return true;
             case "previewstate":
                 var panel = window.PreviewPanel;
-                Console.Out.WriteLine($"previewstate: playing={panel.IsPlaying} media={panel.MediaPath ?? "-"} waveform={panel.HasWaveform} pdfPages={panel.RenderedPdfPages} hubPlaying={MediaPlaybackHub.PlayingPath ?? "-"}");
+                Console.Out.WriteLine($"previewstate: playing={panel.IsPlaying} media={panel.MediaPath ?? "-"} waveform={panel.HasWaveform} pdfPages={panel.RenderedPdfPages} "
+                                      + $"textLines={panel.TextLineCount} thumbnail={panel.ThumbnailDescription} hubPlaying={MediaPlaybackHub.PlayingPath ?? "-"}");
                 return true;
             case "previewpause":
                 window.PreviewPanel.PausePlayback();

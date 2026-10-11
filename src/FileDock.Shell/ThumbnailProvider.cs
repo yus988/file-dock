@@ -7,6 +7,7 @@ namespace FileDock.Shell;
 public sealed class ThumbnailProvider : IThumbnailProvider, IDisposable
 {
     private const int SIIGBF_RESIZETOFIT = 0x0;
+    private const int SIIGBF_THUMBNAILONLY = 0x8;
 
     private readonly StaWorker _worker;
 
@@ -25,10 +26,17 @@ public sealed class ThumbnailProvider : IThumbnailProvider, IDisposable
     public Task<ImageSource?> GetThumbnailAsync(string path, int sizePx, CancellationToken cancellationToken = default)
     {
         if (sizePx <= 0) return Task.FromResult<ImageSource?>(null);
-        return _worker.InvokeAsync(() => Load(path, sizePx), cancellationToken);
+        return _worker.InvokeAsync(() => Load(path, sizePx, SIIGBF_RESIZETOFIT), cancellationToken);
     }
 
-    private static ImageSource? Load(string path, int sizePx)
+    public Task<ImageSource?> GetThumbnailOnlyAsync(string path, int sizePx, CancellationToken cancellationToken = default)
+    {
+        if (sizePx <= 0) return Task.FromResult<ImageSource?>(null);
+        // THUMBNAILONLY: サムネイルの無い種類は、アイコンを返さずに失敗する
+        return _worker.InvokeAsync(() => Load(path, sizePx, SIIGBF_RESIZETOFIT | SIIGBF_THUMBNAILONLY), cancellationToken);
+    }
+
+    private static ImageSource? Load(string path, int sizePx, int flags)
     {
         var iid = ComIids.IShellItemImageFactory;
         IntPtr ppv = IntPtr.Zero;
@@ -38,7 +46,7 @@ public sealed class ThumbnailProvider : IThumbnailProvider, IDisposable
         {
             if (NativeMethods.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out ppv) < 0 || ppv == IntPtr.Zero) return null;
             factory = (IShellItemImageFactory)Marshal.GetObjectForIUnknown(ppv);
-            if (factory.GetImage(new SIZE { cx = sizePx, cy = sizePx }, SIIGBF_RESIZETOFIT, out hbmp) < 0 || hbmp == IntPtr.Zero) return null;
+            if (factory.GetImage(new SIZE { cx = sizePx, cy = sizePx }, flags, out hbmp) < 0 || hbmp == IntPtr.Zero) return null;
 
             var bits = BitmapConverter.ReadBits(hbmp, out var w, out var h);
             if (bits == null) return null;

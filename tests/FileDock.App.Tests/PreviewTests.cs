@@ -272,3 +272,18 @@ public class LockReleasingFileOperationsTests
         Assert.Equal(0, finished);
     }
 }
+
+public class PreviewThumbnailSizeTests
+{
+    [Theory]
+    [InlineData(0, 256)]
+    [InlineData(double.NaN, 256)]
+    [InlineData(100, 256)]
+    [InlineData(256, 256)]
+    [InlineData(257, 512)]
+    [InlineData(700.5, 768)]
+    [InlineData(2048, 2048)]
+    [InlineData(5000, 2048)]
+    public void PreviewSize_RoundsUpTo256Steps(double longSide, int expected) =>
+        Assert.Equal(expected, ThumbnailCache.PreviewSize(longSide));
+}

@@ -48,12 +48,14 @@ public sealed class WindowTitleBar : Grid
 {
     public const double BarHeight = 32;
 
+    private const int WmWindowPosChanging = 0x0046;
     private const int WmNcCalcSize = 0x0083;
     private const int WmNcHitTest = 0x0084;
     private const int WmNcMouseMove = 0x00A0;
     private const int WmNcLButtonDown = 0x00A1;
     private const int WmNcLButtonUp = 0x00A2;
     private const int WmNcLButtonDblClk = 0x00A3;
+    private const int WmSizing = 0x0214;
     private const int WmNcMouseLeave = 0x02A2;
     private const int WmEnterSizeMove = 0x0231;
     private const int WmExitSizeMove = 0x0232;
@@ -69,6 +71,7 @@ public sealed class WindowTitleBar : Grid
     private Window? _window;
     private FrameworkElement? _root;
     private WindowChrome? _chrome;
+    private ResizeThrottle? _resizeThrottle;
 
     public WindowTitleBar()
     {
@@ -231,6 +234,7 @@ public sealed class WindowTitleBar : Grid
             var hwnd = new WindowInteropHelper(window).Handle;
             var preference = 2; // DWMWCP_ROUND
             _ = DwmSetWindowAttribute(hwnd, 33, ref preference, sizeof(int));
+            _resizeThrottle = new ResizeThrottle(hwnd, Dispatcher);
             HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
             UpdateState();
         };
@@ -391,9 +395,18 @@ public sealed class WindowTitleBar : Grid
                 }
                 break;
             case WmEnterSizeMove:
+                _resizeThrottle?.EnterSizeMove();
                 InteractiveResize.Begin();
                 break;
+            case WmSizing:
+                _resizeThrottle?.Sizing();
+                break;
+            case WmWindowPosChanging:
+                _resizeThrottle?.WindowPosChanging(lParam);
+                break;
             case WmExitSizeMove:
+                // 止めていた最後の大きさを当ててから、控えていた処理を最後の大きさで行う
+                _resizeThrottle?.ExitSizeMove();
                 InteractiveResize.End();
                 break;
             case WmNcHitTest:

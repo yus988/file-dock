@@ -3,6 +3,8 @@
 
     <FontFamily x:Key="UiFont">Segoe UI, Yu Gothic UI</FontFamily>
     <FontFamily x:Key="GlyphFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <!-- プレビューのテキスト（等幅。日本語は MS ゴシックで補う） -->
+    <FontFamily x:Key="MonoFont">Consolas, MS Gothic</FontFamily>
 
     <!-- 色のブラシは Light.xaml / Dark.xaml（テーマで差し替える。DESIGN 4.12） -->
 

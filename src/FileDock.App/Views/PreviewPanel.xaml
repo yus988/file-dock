@@ -22,6 +22,26 @@
             <StackPanel x:Name="PdfPages" Margin="10,10,10,4" />
         </ScrollViewer>
 
+        <!-- テキスト: 読み取り専用のエディター風（等幅・行番号・折り返しなし・見えている行だけ描く）。余白なしで端まで使う -->
+        <Grid x:Name="TextHost" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ScrollViewer x:Name="TextScroll" CanContentScroll="True" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <local:TextLinesView x:Name="TextView" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                     Background="{DynamicResource ContentBackgroundBrush}" Foreground="{DynamicResource TextBrush}"
+                                     LineNumberBrush="{DynamicResource HintTextBrush}" GutterLineBrush="{DynamicResource SeparatorBrush}"
+                                     SelectionBrush="{DynamicResource SelectedBrush}" />
+            </ScrollViewer>
+            <!-- 打ち切ったときだけ（「先頭の 20,000 行を表示」） -->
+            <Border x:Name="TextNoteBorder" Grid.Row="1" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0"
+                    Padding="10,4,10,5">
+                <TextBlock x:Name="TextNoteText" Foreground="{DynamicResource HintTextBrush}" TextTrimming="CharacterEllipsis" />
+            </Border>
+        </Grid>
+
         <Grid x:Name="ContentHost" Margin="10,10,10,10" ClipToBounds="True">
             <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly"
                    RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -32,15 +52,7 @@
             <!-- 音声の波形（クリック・ドラッグでその位置から再生） -->
             <local:WaveformView x:Name="Waveform" Visibility="Collapsed" VerticalAlignment="Center" Height="160"
                                 Cursor="Hand" ToolTip="クリック・ドラッグでその位置から再生" />
-            <!-- フォルダ: 合計サイズ・ファイル数・フォルダー数（3 行の高さは常に確保して、数え終わりで動かさない） -->
-            <StackPanel x:Name="FolderPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock x:Name="FolderSizeText" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock x:Name="FolderCountsText" Margin="0,6,0,0" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center"
-                           TextAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock x:Name="FolderNoteText" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource HintTextBrush}" HorizontalAlignment="Center"
-                           TextAlignment="Center" TextWrapping="Wrap" Text=" " />
-            </StackPanel>
-            <!-- クイックルックの、中身を出さない種類（フォルダ・テキスト・Office など）: 大きなアイコン + 名前 -->
+            <!-- クイックルックの、中身を出さない種類（フォルダ・サムネイルの無いファイルなど）: 大きなアイコン + 名前 -->
             <StackPanel x:Name="IconPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Image x:Name="IconImage" Width="160" Height="160" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="IconNameText" Margin="0,14,0,0" MaxWidth="560" FontSize="16" HorizontalAlignment="Center"

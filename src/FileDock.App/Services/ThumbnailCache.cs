@@ -16,15 +16,25 @@ public sealed class ThumbnailCache
     /// <summary>キャッシュのメモリ上限（デコード後のピクセルで概算）。</summary>
     public const long DefaultMemoryCapBytes = 160L * 1024 * 1024;
 
+    /// <summary>プレビュー パネルの大きなサムネイルのメモリ上限（アイコン表示のキャッシュとは別枠）。</summary>
+    public const long PreviewMemoryCapBytes = 64L * 1024 * 1024;
+
+    /// <summary>プレビュー パネルの大きなサムネイルの大きさの範囲（物理ピクセル）。</summary>
+    public const int MinPreviewSize = 256;
+    public const int MaxPreviewSize = 2048;
+    private const int PreviewSizeStep = 256;
+
     private readonly IThumbnailProvider _local;
     private readonly Lazy<ThumbnailProvider> _network;
     private readonly LruByteCache<string, ImageSource> _cache;
+    private readonly LruByteCache<string, ImageSource> _previewCache;
 
     public ThumbnailCache(IThumbnailProvider local, long memoryCapBytes = DefaultMemoryCapBytes)
     {
         _local = local;
         _network = new Lazy<ThumbnailProvider>(() => new ThumbnailProvider(lowPriority: true));
         _cache = new LruByteCache<string, ImageSource>(memoryCapBytes, EstimateBytes);
+        _previewCache = new LruByteCache<string, ImageSource>(PreviewMemoryCapBytes, EstimateBytes);
     }
 
     private static readonly ConditionalWeakTable<AppServices, ThumbnailCache> Instances = new();
@@ -57,11 +67,26 @@ public sealed class ThumbnailCache
     }
 
     /// <summary>
-    /// キャッシュに置かずに取る（プレビュー パネルの大きなサムネイル用。アイコン表示のキャッシュを押し出さない）。
-    /// ネットワーク上のパスの振り分けは GetAsync と同じ。取り消しは OperationCanceledException。
+    /// プレビュー パネルの大きなサムネイル（DESIGN 4.14）。実物のサムネイルだけ（アイコンしか無ければ null）。
+    /// アイコン表示のキャッシュを押し出さないよう別枠に置く。ネットワーク上のパスの振り分けは GetAsync と同じ。
+    /// sizePx は PreviewSize で丸めた値を渡す（パネルの大きさが少し変わっただけで取り直さない）。取り消しは OperationCanceledException。
     /// </summary>
-    public Task<ImageSource?> GetUncachedAsync(string path, int sizePx, CancellationToken ct)
-        => ProviderFor(path).GetThumbnailAsync(path, sizePx, ct);
+    public async Task<ImageSource?> GetPreviewAsync(string path, DateTime lastWrite, int sizePx, CancellationToken ct)
+    {
+        var key = Key(path, lastWrite, sizePx);
+        if (_previewCache.TryGet(key, out var cached)) return cached;
+        var image = await ProviderFor(path).GetThumbnailOnlyAsync(path, sizePx, ct);
+        if (image is not null && !ct.IsCancellationRequested) _previewCache.Add(key, image);
+        return image;
+    }
+
+    /// <summary>表示域の長辺（物理ピクセル）から、大きなサムネイルを頼む大きさ（256 刻みに切り上げ、256〜2048）。</summary>
+    public static int PreviewSize(double longSidePx)
+    {
+        if (double.IsNaN(longSidePx) || longSidePx <= 0) return MinPreviewSize;
+        var steps = (int)Math.Ceiling(Math.Min(longSidePx, MaxPreviewSize) / PreviewSizeStep);
+        return Math.Clamp(steps * PreviewSizeStep, MinPreviewSize, MaxPreviewSize);
+    }
 
     private IThumbnailProvider ProviderFor(string path) => PathUtil.IsNetworkPath(path) ? _network.Value : _local;
 

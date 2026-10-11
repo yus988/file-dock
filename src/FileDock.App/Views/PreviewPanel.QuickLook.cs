@@ -54,11 +54,10 @@ public partial class PreviewPanel
         }
     }
 
-    /// <summary>中身を出さない種類: パネルは「プレビューなし」、クイックルックは大きなアイコンと名前。</summary>
+    /// <summary>中身を出さない種類: パネルは何も出さない、クイックルックは大きなアイコンと名前。</summary>
     private async Task ShowNoPreviewAsync(FileItemViewModel item, int gen, CancellationToken ct)
     {
         if (_quickLook) await ShowIconAsync(item, gen, ct);
-        else ShowPlaceholder(NoPreviewText);
     }
 
     private async Task ShowIconAsync(FileItemViewModel item, int gen, CancellationToken ct)

@@ -24,8 +24,8 @@ public static class TextPreviewDecoder
     public static TextPreview ReadFile(string path, int maxBytes = DefaultMaxBytes)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan);
-        // 1 バイト余分に読んで、続きがあるか（打ち切ったか）を知る
-        var buffer = new byte[maxBytes + 1];
+        // 1 バイト余分に読んで、続きがあるか（打ち切ったか）を知る。小さなファイルに上限いっぱいの領域を取らない
+        var buffer = new byte[(int)Math.Min(maxBytes + 1L, Math.Max(0, stream.Length) + 1)];
         var read = 0;
         while (read < buffer.Length)
         {
@@ -33,8 +33,9 @@ public static class TextPreviewDecoder
             if (n == 0) break;
             read += n;
         }
-        var truncated = read > maxBytes;
-        return Decode(buffer.AsSpan(0, Math.Min(read, maxBytes)), truncated);
+        // 領域いっぱいまで読めた = 続きがある（読んでいる間に伸びたファイルも含む）
+        var truncated = read == buffer.Length;
+        return Decode(buffer.AsSpan(0, truncated ? read - 1 : read), truncated);
     }
 
     /// <summary>先頭のバイト列を復号する。truncated のときは末尾で切れた文字を捨てる。</summary>
