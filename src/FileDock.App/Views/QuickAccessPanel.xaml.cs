@@ -121,7 +121,7 @@ public partial class QuickAccessPanel : UserControl
     /// <summary>エクスプローラーのピン留め（取れなければ既知フォルダ）。変わったときだけ描き直す。</summary>
     private async Task LoadQuickAccessAsync()
     {
-        if (_quickLoading) return;
+        if (_quickLoading || QuickSection.Visibility != Visibility.Visible) return;
         _quickLoading = true;
         try
         {

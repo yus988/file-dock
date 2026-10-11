@@ -55,6 +55,8 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Margin="0,0,0,8">
+            <!-- エクスプローラーのピン留めの区分は使わない（2026-10-11 ユーザー指示: お気に入りが実質のクイックアクセス）。要るなら Visible に戻す -->
+            <StackPanel x:Name="QuickSection" Visibility="Collapsed">
             <Border x:Name="QuickHeader" Style="{StaticResource SectionHeaderButton}" Tag="quick"
                     MouseLeftButtonUp="OnSectionHeaderClick" ToolTip="エクスプローラーでピン留めしたフォルダー">
                 <StackPanel Orientation="Horizontal">
@@ -66,6 +68,7 @@
                 <ItemsControl x:Name="QuickList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
                 <TextBlock x:Name="QuickHint" Text="エクスプローラーでピン留めしたフォルダーはありません" Foreground="{DynamicResource HintTextBrush}"
                            Margin="31,2,8,2" TextWrapping="Wrap" Visibility="Collapsed" />
+            </StackPanel>
             </StackPanel>
 
             <Border x:Name="FavoriteHeader" Style="{StaticResource SectionHeaderButton}" Tag="favorites"
