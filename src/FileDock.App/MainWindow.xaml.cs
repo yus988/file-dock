@@ -74,11 +74,18 @@ public partial class MainWindow : Window
         // タブ・フローティングウィンドウの破棄より前に、終了中であることを知らせる（フローティングを閉じてもタブを閉じない）
         Closing += (_, _) => _dock.IsShuttingDown = true;
         Closed += (_, _) => _tabs.DisposeAll();
+        // 他のアプリの「エクスプローラーで表示」をタブで受ける（DESIGN 4.11。「フォルダを開くときに FileDock を使う」がオンの間だけ）
+        ShellWindows = new ShellWindowsBridge(this, _tabs, _dock);
+        if (!services.IsCaptureMode) ShellWindows.SetEnabled(ShellWindowsBridge.ReadFolderOpenerSetting());
+        Closed += (_, _) => ShellWindows.Dispose();
     }
 
     private const string PanelIconBrushKey = "PanelIconBrush";
 
     public ITabManager Tabs => _tabs;
+
+    /// <summary>フォルダのタブをシェルのウィンドウ一覧に載せる窓口（DESIGN 4.11）。</summary>
+    public ShellWindowsBridge ShellWindows { get; }
 
     internal TabManager TabManager => _tabs;
 

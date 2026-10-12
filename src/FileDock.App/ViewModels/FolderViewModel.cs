@@ -421,6 +421,12 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                     if (_byPath.TryGetValue(p, out var it)) toSelect.Add(it);
             }
             SelectionRequested?.Invoke(this, new SelectionRequestEventArgs(toSelect, focus: true, beginRename: false));
+            // 読み込み中に頼まれた選択（シェルからの「エクスプローラーで表示」など）。期限は読み込みの後から数える
+            if (_pendingSelect is not null)
+            {
+                _pendingSelectDeadline = DateTime.UtcNow.AddSeconds(5);
+                RaisePendingSelection();
+            }
 
             if (_rescanAfterLoad)
             {

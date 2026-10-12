@@ -273,12 +273,19 @@ file-dock/
 - `FileDock.exe [パス…]`。既に起動していれば名前付きパイプで既存インスタンスへパスを渡し、そのウィンドウで新しいタブとして開いて前面に出し、自分は終了する。
 - 引数のパスは `PathInput.TryParse` で解釈。
 - 起動時: `RestoreSessionOnStartup` ならセッション復元、無ければ `StartupFolder`（空ならユーザーフォルダ）。
+- 「フォルダを開くときに FileDock を使う」がオンのとき、他のアプリの「エクスプローラーで表示」で開かれたフォルダのタブは、開いた時点（一覧の読み込み前）で ShellWindows に載る（4.11）。選択は読み込み後に当たる。
 
 ### 4.11 設定画面（P1）
 
 - 起動時に前回のタブを復元 / 隠しファイル / 拡張子 / 空き部分のダブルクリックで上の階層へ / 既定の表示モード / プレビューで動画・音声を自動再生する / Space で大きなプレビュー（クイックルック、4.15）/ タブ名の最大幅 / 一覧のフォントサイズ / パスコピーの既定形式 / タグ DB の場所（表示と「フォルダを開く」）/ ポーリング間隔 / GPU で描画する（既定オフ。「表示が乱れる場合はオフ」。再起動で反映）。
 - 保存は `ISettingsStore.Save`。変更は即時に全タブへ反映。画面の高さは作業領域まで（中身はスクロール、「閉じる」は常に表示）。
-- **既定のアプリ**（2026-10-10）: 「フォルダを開くときに FileDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `filedock` にし、`filedock`（(既定) = 「FileDock で開く」）と `filedock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\FileDock\FileDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\FileDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。FileDock の「エクスプローラーで開く」は `explore` 動詞を明示して本物のエクスプローラーを開く（既定の動詞に従わない）。
+- **既定のアプリ**（2026-10-10）: 「フォルダを開くときに FileDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `filedock` にし、`filedock`（(既定) = 「FileDock で開く」）と `filedock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\FileDock\FileDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\FileDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。FileDock の「エクスプローラーで開く」「エクスプローラーで表示」は `explorer.exe "<フォルダ>"` / `explorer.exe /select,"<ファイル>"` で本物のエクスプローラーを開く（explorer.exe はコマンドラインを ExplorerLauncher に直接渡すので既定の動詞を使わず、既存のウィンドウも探さない。`explore` 動詞と `SHOpenFolderAndSelectItems` は同じフォルダを表示中の FileDock のタブを前に出すだけになるため使わない。2026-10-12 確認）。
+- **ShellWindows への登録**（2026-10-12）: オンの間、フォルダのタブを ShellWindows（`CLSID_ShellWindows`）に `SWC_BROWSER` で 1 タブ 1 件載せる（`ShellWindowsBridge` → `Shell/ShellWindowsRegistrar`）。他のアプリの「エクスプローラーで表示」（`SHOpenFolderAndSelectItems`。Claude Code・ブラウザーの「フォルダーに表示」・Electron の `showItemInFolder`）は FindWindowSW でフォルダの PIDL が一致するウィンドウを探し、`get_HWND` で前面に出し、`get_Document` → `QueryService(SID_SFolderView, IShellView)` → `SelectItem(子の PIDL, SVSI_*)` で選ぶ。見つからなければフォルダを既定の動詞で開き（= FileDock に新しいタブ）、WindowRegistered を 20 秒待つ（2026-10 の shell32 / windows.storage / explorerframe で確認）。登録しないと FileDock でフォルダは開くが選択されず、呼び出し元は E_ABORT で失敗を表示していた。
+  - 登録は `RegisterPending`（フォルダの PIDL 付き。スレッド ID は UI スレッド）→ `Register`（メインウィンドウの hwnd）の順。Register は hwnd のスレッドの保留を引き継ぐので、WindowRegistered の時点で PIDL が一致する。移動は `OnNavigate`、タブを閉じる・タグのタブになる・オフにする・終了で `Revoke`。explorer.exe の再起動（TaskbarCreated）や接続切れでは作り直して登録し直す。
+  - ShellWindows への呼び出しは専用の MTA スレッドで行い、登録したオブジェクトへの呼び出しも MTA に来る（エクスプローラーが応答しなくても UI を止めない）。選択・移動・閉じるは UI スレッドへ積んですぐ返す。選択はタブを手前に出し、項目が一覧に現れたら（読み込み中なら読み込み後に）選ぶ。続けて届いた複数の項目はまとめて選ぶ。`SVSI_EDIT` は名前の変更を始める。
+  - 登録するオブジェクトは IWebBrowser2（IDispatch は ieframe の型ライブラリと DispInvoke）。`Shell.Application().Windows()` の列挙では Name = "FileDock"、LocationURL = フォルダの file: URL、LocationName = フォルダ名、HWND = タブを表示しているウィンドウ、Document = IShellFolderViewDual（Folder・SelectItem・ViewOptions だけ実装）。Navigate はそのタブで移動、Quit はタブを閉じる（ロック中は閉じない）。ほかは E_NOTIMPL。
+  - オンの間は、エクスプローラーの「開く」（ExplorerLauncher）も同じフォルダを表示中の FileDock のタブを前に出す（エクスプローラーと同じ振る舞い）。
+  - 検証: `--capture-ui shellwindows[:x:y:w:h]`（6）。
 
 ### 4.12 見た目
 
@@ -374,6 +381,7 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - ウィンドウは画面外（仮想スクリーンの外）に `ShowActivated=false` で出し、ユーザーの作業を邪魔しない。
 - `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。`--theme light|dark` はその実行だけテーマを固定する（設定・システムより優先。保存しない。DESIGN 4.12）。
 - 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。枠のドラッグの計測は `resizesteps[:N[:x:y:w:h]]`（`ResizeCapture`。WM_ENTERSIZEMOVE → 左の辺を 10 px ずつ N 段動かす SetWindowPos → WM_EXITSIZEMOVE を送り、1 段ごとの WM_SIZE→LayoutUpdated と SetWindowPos 全体の時間を出す。マウスは使わない。x:y:w:h は物理ピクセルで、画面に出すときの置き場所）。間引き（4.1）の確認は `resizerate[:N[:x:y:w:h]]`（実際のループと同じ WM_SIZING → SetWindowPos を約 60 Hz で N 段送り、実際に大きさが変わった回数/秒、止まった後にタイマーで最後の矩形へ追いつくか、間隔内に WM_EXITSIZEMOVE を送ったときに最後の矩形がすぐ当たるかを出す。`resizesteps` は WM_SIZING を送らないので間引かれず、1 段の重さを測る）。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。
+- ShellWindows（4.11）の確認用の `--capture-ui shellwindows[:x:y:w:h]`: 設定に関係なくタブを ShellWindows に載せ、シェルから選択させられたら 1.5 秒後のそのタブの選択を標準出力へ出す。生かす時間は `--capture-delay-ms`。
 - クイックルック（4.15）の確認用の `--capture-ui`: `qlspace`（一覧で Space）、`qlspace:filter`（絞り込みの入力欄で Space）、`previewspace`（プレビュー パネルで Space）、`qlkey:キー名`、`qlstate`（状態を出力）。保存する絵には中身に重ねた表示（`AdornerLayer`）も含める。
 - 指定時間後に MainWindow を `RenderTargetBitmap` で PNG に保存して終了（終了コード 0。失敗は 1 と stderr）。
 

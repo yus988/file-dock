@@ -40,6 +40,8 @@ public sealed partial class SettingsWindow
                 {
                     registration.Disable();
                 }
+                // 他のアプリの「エクスプローラーで表示」をタブで受けるのも同じ設定に従う
+                if (Owner is MainWindow main) main.ShellWindows.SetEnabled(on);
             }
             catch (Exception ex)
             {

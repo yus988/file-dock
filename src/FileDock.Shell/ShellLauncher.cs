@@ -121,22 +121,21 @@ public sealed partial class ShellLauncher : IShellLauncher
     {
         try
         {
+            // 「フォルダを開くときに FileDock を使う」がオンだと FileDock のタブも ShellWindows に載る（DESIGN 4.11）。
+            // explore 動詞（ExplorerLauncher）と SHOpenFolderAndSelectItems は同じフォルダを表示中のウィンドウを探すので、
+            // FileDock のタブを前に出すだけになる。explorer.exe のコマンドラインは既存のウィンドウを探さず、既定の動詞も使わずに
+            // 新しいエクスプローラーのウィンドウを開く（2026-10 に確認）
             if (Directory.Exists(path))
             {
-                // 「フォルダを開くときに FileDock を使う」（Directory\shell の既定の動詞が FileDock）でも本物のエクスプローラーで開くよう、
-                // 既定の動詞ではなく explore 動詞（Folder\shell\explore。エクスプローラーのもの）を明示する
-                var info = new SHELLEXECUTEINFO
-                {
-                    cbSize = Marshal.SizeOf<SHELLEXECUTEINFO>(),
-                    fMask = NativeMethods.SEE_MASK_NOASYNC | NativeMethods.SEE_MASK_FLAG_NO_UI,
-                    lpVerb = "explore",
-                    lpFile = path,
-                    nShow = NativeMethods.SW_SHOWNORMAL,
-                };
-                if (NativeMethods.ShellExecuteEx(ref info)) return;
                 var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
                 psi.ArgumentList.Add(path);
                 Process.Start(psi)?.Dispose();
+                return;
+            }
+            if (File.Exists(path))
+            {
+                // /select, の後ろはパスだけを引用符で囲む（全体を囲むと解釈されない。パスの "," も引用符の中なら区切りにならない）
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
                 return;
             }
             var pidl = NativeMethods.ParsePidl(path);
@@ -148,7 +147,7 @@ public sealed partial class ShellLauncher : IShellLauncher
             }
             try
             {
-                // cidl=0 なら pidl の項目を親フォルダで選択した状態で開く
+                // ファイルシステム外の項目: cidl=0 なら pidl の項目を親フォルダで選択した状態で開く
                 NativeMethods.SHOpenFolderAndSelectItems(pidl, 0, IntPtr.Zero, 0);
             }
             finally
