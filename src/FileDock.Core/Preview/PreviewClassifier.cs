@@ -81,7 +81,10 @@ public static class PreviewClassifier
         return control * 50 < head.Length;
     }
 
-    private static string ExtensionOf(string path)
+    /// <summary>Markdown（.md .markdown）か。プレビューで「プレビュー | ソース」を切り替えられる。</summary>
+    public static bool IsMarkdown(string path) => ExtensionOf(path) is "md" or "markdown";
+
+    internal static string ExtensionOf(string path)
     {
         var name = Path.GetFileName(path);
         var dot = name.LastIndexOf('.');

@@ -77,6 +77,21 @@ public class ThemeTests
         Assert.True(Contrast(Over(colors["DropIndicatorFillBrush"], background), background) >= 1.4, $"{file} DropIndicatorFillBrush");
     }
 
+    /// <summary>テキストのプレビューの色付けは、地・Markdown のコードの地に対して AA（4.5:1）以上、選択の地に対して 3:1 以上（DESIGN 4.14）。</summary>
+    [Theory]
+    [InlineData("Light.xaml")]
+    [InlineData("Dark.xaml")]
+    public void SyntaxColors_HaveContrast(string file)
+    {
+        var colors = Colors(Path.Combine(RepoRoot(), "src", "FileDock.App", "Themes", file));
+        foreach (var key in new[] { "SyntaxCommentBrush", "SyntaxStringBrush", "SyntaxNumberBrush", "SyntaxKeywordBrush", "SyntaxTypeBrush", "SyntaxKeyBrush", "AccentBrush" })
+        {
+            Assert.True(Contrast(colors[key], colors["ContentBackgroundBrush"]) >= 4.5, $"{file} {key} / 地");
+            Assert.True(Contrast(colors[key], colors["MarkdownCodeBackgroundBrush"]) >= 4.5, $"{file} {key} / コードの地");
+            Assert.True(Contrast(colors[key], colors["SelectedBrush"]) >= 3.0, $"{file} {key} / 選択");
+        }
+    }
+
     private static Dictionary<string, Color> Colors(string path)
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

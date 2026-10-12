@@ -6,11 +6,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using FileDock.Core.Preview.Syntax;
 
 namespace FileDock.App.Views;
 
 /// <summary>
-/// プレビューのテキスト（DESIGN 4.14）: 読み取り専用のエディター風の表示。等幅・色付けなし・左に行番号・折り返しなし。
+/// プレビューのテキスト（DESIGN 4.14）: 読み取り専用のエディター風の表示。等幅・左に行番号・折り返しなし。
+/// 拡張子で分かる言語は色付けする（SyntaxHighlighter。描く行だけ字句に分け、範囲ごとに文字色を変える）。
 /// 見えている行だけを描く（ScrollViewer の中に置く IScrollInfo。ピクセル単位）。
 /// マウスで文字単位に選択（ダブルクリックで単語、トリプルクリックで行）、Ctrl+C でコピー、Ctrl+A ですべて選択。
 /// 行番号の列は横スクロールしない。横幅は最長行の文字数からの見込みと、描いた行の実際の幅の大きい方。
@@ -44,6 +46,16 @@ public sealed class TextLinesView : FrameworkElement, IScrollInfo
 
     public static readonly DependencyProperty SelectionBrushProperty = DependencyProperty.Register(nameof(SelectionBrush), typeof(Brush), typeof(TextLinesView),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty SyntaxCommentBrushProperty = RegisterSyntaxBrush(nameof(SyntaxCommentBrush));
+    public static readonly DependencyProperty SyntaxStringBrushProperty = RegisterSyntaxBrush(nameof(SyntaxStringBrush));
+    public static readonly DependencyProperty SyntaxNumberBrushProperty = RegisterSyntaxBrush(nameof(SyntaxNumberBrush));
+    public static readonly DependencyProperty SyntaxKeywordBrushProperty = RegisterSyntaxBrush(nameof(SyntaxKeywordBrush));
+    public static readonly DependencyProperty SyntaxTypeBrushProperty = RegisterSyntaxBrush(nameof(SyntaxTypeBrush));
+    public static readonly DependencyProperty SyntaxKeyBrushProperty = RegisterSyntaxBrush(nameof(SyntaxKeyBrush));
+
+    private static DependencyProperty RegisterSyntaxBrush(string name) => DependencyProperty.Register(name, typeof(Brush), typeof(TextLinesView),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnFontChanged));
 
     public FontFamily FontFamily
     {
@@ -87,11 +99,48 @@ public sealed class TextLinesView : FrameworkElement, IScrollInfo
         set => SetValue(SelectionBrushProperty, value);
     }
 
+    public Brush? SyntaxCommentBrush
+    {
+        get => (Brush?)GetValue(SyntaxCommentBrushProperty);
+        set => SetValue(SyntaxCommentBrushProperty, value);
+    }
+
+    public Brush? SyntaxStringBrush
+    {
+        get => (Brush?)GetValue(SyntaxStringBrushProperty);
+        set => SetValue(SyntaxStringBrushProperty, value);
+    }
+
+    public Brush? SyntaxNumberBrush
+    {
+        get => (Brush?)GetValue(SyntaxNumberBrushProperty);
+        set => SetValue(SyntaxNumberBrushProperty, value);
+    }
+
+    public Brush? SyntaxKeywordBrush
+    {
+        get => (Brush?)GetValue(SyntaxKeywordBrushProperty);
+        set => SetValue(SyntaxKeywordBrushProperty, value);
+    }
+
+    public Brush? SyntaxTypeBrush
+    {
+        get => (Brush?)GetValue(SyntaxTypeBrushProperty);
+        set => SetValue(SyntaxTypeBrushProperty, value);
+    }
+
+    public Brush? SyntaxKeyBrush
+    {
+        get => (Brush?)GetValue(SyntaxKeyBrushProperty);
+        set => SetValue(SyntaxKeyBrushProperty, value);
+    }
+
     /// <summary>コピーの書き込み先（クリップボード）。</summary>
     public Action<string>? CopyText { get; set; }
 
     private IReadOnlyList<string> _lines = [];
     private int _longestCells;
+    private SyntaxHighlighter? _highlighter;
     private readonly Dictionary<int, FormattedText> _texts = [];
     private readonly Dictionary<int, FormattedText> _numbers = [];
     private Typeface? _typeface;
@@ -130,11 +179,15 @@ public sealed class TextLinesView : FrameworkElement, IScrollInfo
         ContextMenu = menu;
     }
 
-    /// <summary>表示する行（longestCells は最長行の表示幅。半角 = 1、全角 = 2）。先頭へ戻し、選択を外す。</summary>
-    public void SetLines(IReadOnlyList<string> lines, int longestCells)
+    /// <summary>
+    /// 表示する行（longestCells は最長行の表示幅。半角 = 1、全角 = 2）。highlighter があれば色付けする（同じ lines から作ったもの）。
+    /// 先頭へ戻し、選択を外す。
+    /// </summary>
+    public void SetLines(IReadOnlyList<string> lines, int longestCells, SyntaxHighlighter? highlighter = null)
     {
         _lines = lines;
         _longestCells = longestCells;
+        _highlighter = highlighter;
         _texts.Clear();
         _numbers.Clear();
         _measuredWidth = 0;
@@ -220,6 +273,7 @@ public sealed class TextLinesView : FrameworkElement, IScrollInfo
     {
         if (_texts.TryGetValue(line, out var ft)) return ft;
         ft = MakeText(_lines[line], Foreground);
+        if (_highlighter is not null) ApplySyntax(ft, line);
         _texts[line] = ft;
         if (ft.WidthIncludingTrailingWhitespace > _measuredWidth)
         {
@@ -229,6 +283,25 @@ public sealed class TextLinesView : FrameworkElement, IScrollInfo
         }
         return ft;
     }
+
+    private void ApplySyntax(FormattedText ft, int line)
+    {
+        foreach (var span in _highlighter!.SpansOf(line))
+        {
+            if (BrushOf(span.Class) is { } brush) ft.SetForegroundBrush(brush, span.Start, span.Length);
+        }
+    }
+
+    private Brush? BrushOf(SyntaxClass cls) => cls switch
+    {
+        SyntaxClass.Comment => SyntaxCommentBrush,
+        SyntaxClass.String => SyntaxStringBrush,
+        SyntaxClass.Number => SyntaxNumberBrush,
+        SyntaxClass.Keyword => SyntaxKeywordBrush,
+        SyntaxClass.Type => SyntaxTypeBrush,
+        SyntaxClass.Key => SyntaxKeyBrush,
+        _ => null,
+    };
 
     private FormattedText NumberOf(int line)
     {

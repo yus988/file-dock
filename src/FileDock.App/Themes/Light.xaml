@@ -69,6 +69,18 @@
     <SolidColorBrush x:Key="WaveformPlayheadBrush" Color="#1F1F1F" />
     <SolidColorBrush x:Key="WaveformBaselineBrush" Color="#E2E5E9" />
 
+    <!-- テキストのプレビューの色付け（DESIGN 4.14。VS Code の Light+ / Dark+ に寄せ、地とコードブロックの地に対して 4.5:1 以上） -->
+    <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#007A00" />
+    <SolidColorBrush x:Key="SyntaxStringBrush" Color="#A31515" />
+    <SolidColorBrush x:Key="SyntaxNumberBrush" Color="#08784F" />
+    <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="#0000FF" />
+    <SolidColorBrush x:Key="SyntaxTypeBrush" Color="#1F6F87" />
+    <SolidColorBrush x:Key="SyntaxKeyBrush" Color="#0451A5" />
+    <!-- Markdown のプレビュー: コードの地・引用の線・表の見出し行 -->
+    <SolidColorBrush x:Key="MarkdownCodeBackgroundBrush" Color="#F3F3F3" />
+    <SolidColorBrush x:Key="MarkdownQuoteBorderBrush" Color="#D0D0D0" />
+    <SolidColorBrush x:Key="MarkdownTableHeaderBrush" Color="#F3F3F3" />
+
     <!-- クイックルック（DESIGN 4.15）: 背景を暗くする幕と枠 -->
     <SolidColorBrush x:Key="QuickLookDimBrush" Color="#73000000" />
     <SolidColorBrush x:Key="QuickLookFrameBorderBrush" Color="#C4C4C8" />

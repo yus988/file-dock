@@ -312,6 +312,34 @@
         <Setter Property="Margin" Value="9,8,8,3" />
     </Style>
 
+    <!-- 切り替えの片方（プレビューの「プレビュー | ソース」）。外側の枠は並べる側で付ける。選んでいる方を塗る。
+         幅は固定（選び替えで周りを動かさない）。フォーカスは取らない（Space はパネル・クイックルックの操作） -->
+    <Style x:Key="SegmentButton" TargetType="RadioButton">
+        <Setter Property="Width" Value="84" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="3" Margin="1">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 絞り込み行のタグのチップ（色の点だけ。名前はツールチップ）。オンで枠と塗り -->
     <Style x:Key="TagChip" TargetType="ToggleButton">
         <Setter Property="Width" Value="20" />

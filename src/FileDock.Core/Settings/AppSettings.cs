@@ -47,6 +47,9 @@ public sealed class AppSettings
 
     public bool PreviewMuted { get; set; }
 
+    /// <summary>Markdown のプレビューを描画した表示で出す（false ならソース。DESIGN 4.14）。最後に選んだ方を覚える。</summary>
+    public bool MarkdownPreviewRendered { get; set; } = true;
+
     /// <summary>一覧の Space で大きなプレビュー（クイックルック、DESIGN 4.15）を開く。オフなら Space は一覧の既定の動作。</summary>
     public bool QuickLookOnSpace { get; set; } = true;
 
