@@ -11,7 +11,10 @@ public enum SortColumn { Name, Date, Type, Size, Tags, Location, Created, Extens
 /// </summary>
 public readonly record struct SortKey(FileEntry Entry, string? Text);
 
-/// <summary>フォルダを常に先頭にし、その中で列ごとに並べる。同値は名前 → パスで決める（全順序にして二分探索を使えるようにする）。</summary>
+/// <summary>
+/// 列ごとに並べる。フォルダーとファイルは分けない（2026-10-15 ユーザー指示: 更新日時で並べたら区別なく混ざってほしい。分けたいときは種類で並べる）。
+/// 同値は名前 → パスで決める（全順序にして二分探索を使えるようにする）。
+/// </summary>
 public sealed class ItemComparer(SortColumn column, bool descending) : IComparer<FileItemViewModel>, IComparer<SortKey>
 {
     private static readonly NaturalStringComparer Natural = NaturalStringComparer.Instance;
@@ -41,8 +44,6 @@ public sealed class ItemComparer(SortColumn column, bool descending) : IComparer
     {
         var a = x.Entry;
         var b = y.Entry;
-        if (a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
-
         var c = Column switch
         {
             SortColumn.Date => a.LastWriteTime.CompareTo(b.LastWriteTime),

@@ -153,11 +153,11 @@ public sealed class ItemComparerColumnTests : IDisposable
     }
 
     [Fact]
-    public void Created_FoldersFirst_ThenByCreationTime()
+    public void Created_MixesFoldersAndFiles()
     {
         var items = new[] { Item("a.txt", createdDay: 3), Item("b.txt", createdDay: 1), Item("dir", dir: true, createdDay: 9), Item("c.txt", createdDay: 2) };
-        Assert.Equal("dir,b.txt,c.txt,a.txt", Sorted(items, SortColumn.Created));
-        // 降順でもフォルダは先頭
+        // フォルダーとファイルを分けない
+        Assert.Equal("b.txt,c.txt,a.txt,dir", Sorted(items, SortColumn.Created));
         Assert.Equal("dir,a.txt,c.txt,b.txt", Sorted(items, SortColumn.Created, desc: true));
     }
 
@@ -165,7 +165,7 @@ public sealed class ItemComparerColumnTests : IDisposable
     public void Extension_IgnoresCase_TiesByNaturalName()
     {
         var items = new[] { Item("file10.TXT"), Item("file2.txt"), Item("b.doc"), Item("noext"), Item("sub", dir: true) };
-        Assert.Equal("sub,noext,b.doc,file2.txt,file10.TXT", Sorted(items, SortColumn.Extension));
+        Assert.Equal("noext,sub,b.doc,file2.txt,file10.TXT", Sorted(items, SortColumn.Extension));
     }
 
     [Fact]

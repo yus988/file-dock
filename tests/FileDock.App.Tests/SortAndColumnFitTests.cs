@@ -135,9 +135,8 @@ public sealed class FolderSortTests : IDisposable
             Assert.Equal([NotifyCollectionChangedAction.Reset], events);
             Assert.Equal(0, settingsChanged);
             Assert.Equal(0, otherEvents);
-            // フォルダが先頭、続いてサイズの降順
-            Assert.True(vm.Items[0].IsDirectory);
-            var sizes = vm.Items.Skip(1).Select(i => i.Size).ToList();
+            // フォルダーとファイルを分けずにサイズの降順
+            var sizes = vm.Items.Select(i => i.Size).ToList();
             Assert.Equal(sizes.OrderByDescending(s => s), sizes);
             Assert.Equal(301, vm.Items.Count);
         });
