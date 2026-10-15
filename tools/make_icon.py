@@ -2,6 +2,7 @@
 
 背景なしのフォルダだけ（2026-10-10 ユーザー指示: タイル背景と赤い点をやめる）。
 色はエクスプローラーと同じ黄色系（2026-10-15 ユーザー指示: 青だと分かりにくい）。
+前面に区切り線を入れてドッキング（分割したペイン）を表す（同日: エクスプローラーと区別したい）。
 各サイズを個別に 8 倍で描いて縮小する。
 """
 from pathlib import Path
@@ -27,6 +28,11 @@ def render(size: int) -> Image.Image:
     # 前面（上端に細いハイライト）
     d.rounded_rectangle([12 * u, 92 * u, 244 * u, 226 * u], radius=20 * u, fill=EDGE)
     d.rounded_rectangle([12 * u, 100 * u, 244 * u, 226 * u], radius=20 * u, fill=FRONT)
+    # ドッキングの区切り（前面を左 1 : 右 2 に分け、右を上下に分ける。ただのフォルダーと見分けるため）。小さいサイズでは潰れるので省く
+    if size > 20:
+        w = max(8 * u, SS * 1.0)
+        d.rectangle([92 * u - w / 2, 100 * u, 92 * u + w / 2, 226 * u], fill=BACK)
+        d.rectangle([92 * u + w / 2, 163 * u - w / 2, 244 * u, 163 * u + w / 2], fill=BACK)
     return img.resize((size, size), Image.LANCZOS)
 
 
