@@ -35,4 +35,29 @@ public static class SizeFormatter
         return truncated.ToString(decimals switch { 2 => "0.##", 1 => "0.#", _ => "0" }, CultureInfo.InvariantCulture)
             + " " + Units[unit];
     }
+
+    /// <summary>
+    /// ドライブの空き容量の短い表記（"14.5/14.6 TB"、"0.97/7.3 TB"、"143/931 GB"）。単位は合計から 1 つだけ決めて末尾に付ける
+    /// （合計が 1 TB 以上なら TB、1 GB 以上なら GB、それ未満は MB。1024 進）。各数は 1 未満なら小数 2 桁、
+    /// TB は小数 1 桁、GB・MB は 10 以上なら整数（桁区切り付き）・10 未満なら小数 1 桁。四捨五入。
+    /// </summary>
+    public static string FormatFreeOfTotal(long freeBytes, long totalBytes)
+    {
+        if (freeBytes < 0) freeBytes = 0;
+        if (totalBytes < 0) totalBytes = 0;
+        const double Gb = 1024.0 * 1024 * 1024;
+        const double Tb = Gb * 1024;
+        var (divisor, unit) = totalBytes >= Tb ? (Tb, "TB") : totalBytes >= Gb ? (Gb, "GB") : (1024.0 * 1024, "MB");
+        var tera = unit == "TB";
+
+        string Number(long bytes)
+        {
+            var value = bytes / divisor;
+            if (value == 0) return "0";
+            var format = value < 1 ? "0.00" : tera || value < 10 ? "0.0" : "#,0";
+            return value.ToString(format, CultureInfo.InvariantCulture);
+        }
+
+        return $"{Number(freeBytes)}/{Number(totalBytes)} {unit}";
+    }
 }

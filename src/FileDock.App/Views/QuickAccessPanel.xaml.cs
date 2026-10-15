@@ -9,12 +9,13 @@ using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.App.Workspace;
 using FileDock.Core.Settings;
+using FileDock.Core.Text;
 using FileDock.Shell;
 
 namespace FileDock.App.Views;
 
-/// <summary>パネルの 1 行（クイックアクセス・お気に入り・ドライブ）。</summary>
-public sealed class LocationItem(string name, string path, string? detail, FavoriteFolder? favorite) : ObservableBase
+/// <summary>パネルの 1 行（クイックアクセス・お気に入り・ドライブ）。toolTip が無ければツールチップはパス。</summary>
+public sealed class LocationItem(string name, string path, string? detail, FavoriteFolder? favorite, string? toolTip = null) : ObservableBase
 {
     private ImageSource? _icon;
 
@@ -22,6 +23,7 @@ public sealed class LocationItem(string name, string path, string? detail, Favor
     public string Path { get; } = path;
     public string? Detail { get; } = detail;
     public FavoriteFolder? Favorite { get; } = favorite;
+    public string ToolTipText { get; } = toolTip ?? path;
 
     public ImageSource? Icon
     {
@@ -164,11 +166,11 @@ public partial class QuickAccessPanel : UserControl
         {
             // ネットワークドライブの確認はブロックしうるので UI スレッド外で
             var drives = await Task.Run(() => _services.KnownLocations.GetDrives());
-            var signature = string.Join("\n", drives.Select(d => $"{d.Path}|{d.DisplayName}|{d.Detail}"));
+            var signature = string.Join("\n", drives.Select(d => $"{d.Path}|{d.DisplayName}|{d.Space}"));
             if (signature == _driveSignature) return;
             _driveSignature = signature;
             _drives.Clear();
-            foreach (var d in drives) _drives.Add(WithIcon(new LocationItem(d.DisplayName, d.Path, d.Detail, null)));
+            foreach (var d in drives) _drives.Add(WithIcon(DriveItem(d)));
         }
         catch (Exception ex)
         {
@@ -178,6 +180,17 @@ public partial class QuickAccessPanel : UserControl
         {
             _driveCheckRunning = false;
         }
+    }
+
+    /// <summary>ドライブの行: 「C: ローカル ディスク」+ 右端に「143/931 GB」（空き/合計）。ツールチップに詳しい内容（DESIGN 4.8）。</summary>
+    internal static LocationItem DriveItem(LocationEntry d)
+    {
+        var name = DriveLabel.Build(d.Path, d.DisplayName);
+        if (d.Space is not { } space) return new LocationItem(name, d.Path, null, null);
+        var tip = $"{name}\n空き {SizeFormatter.FormatShort(space.FreeBytes)} / 合計 {SizeFormatter.FormatShort(space.TotalBytes)}";
+        if (space.FileSystem is { } fs) tip += $"\nファイル システム: {fs}";
+        tip += $"\n{d.Path}";
+        return new LocationItem(name, d.Path, SizeFormatter.FormatFreeOfTotal(space.FreeBytes, space.TotalBytes), null, tip);
     }
 
     private LocationItem WithIcon(LocationItem item)

@@ -26,6 +26,14 @@ public sealed class NavigatingEventArgs(string path, string? selectItem) : Event
     public bool Cancel { get; set; }
 }
 
+/// <summary>Items の Reset の後。ScrollToTop はユーザーが並べ替えを変えたとき（ビューは選択を保ったまま先頭へスクロールする。DESIGN 4.3）。</summary>
+public sealed class VisibleItemsResetEventArgs(bool scrollToTop) : EventArgs
+{
+    public static readonly VisibleItemsResetEventArgs KeepPosition = new(false);
+
+    public bool ScrollToTop { get; } = scrollToTop;
+}
+
 /// <summary>VM からビューへの選択要求（行の選択・フォーカス・インライン名前変更の開始）。</summary>
 public sealed class SelectionRequestEventArgs(IReadOnlyList<FileItemViewModel> items, bool focus, bool beginRename) : EventArgs
 {
@@ -72,6 +80,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// <summary>並べ替えの要求の通番（後の要求が来たら前の結果は捨てる）。</summary>
     private int _sortRequest;
     private Task _pendingSort = Task.CompletedTask;
+    /// <summary>ユーザーが選んだ並び（これを反映する Reset で先頭へスクロールさせる）。反映したら null。</summary>
+    private ItemComparer? _userSortComparer;
     private bool _showHidden;
     private string _filterText = string.Empty;
     private readonly HashSet<long> _tagFilter = [];
@@ -211,7 +221,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
 
     /// <summary>Items を Reset する直前・直後（ビューが選択とスクロール位置を退避・復元する）。</summary>
     public event EventHandler? VisibleItemsResetting;
-    public event EventHandler? VisibleItemsReset;
+    public event EventHandler<VisibleItemsResetEventArgs>? VisibleItemsReset;
 
     /// <summary>新しい場所の読み込みを始めた（ビューは絞り込み・名前変更の状態を戻す）。</summary>
     public event EventHandler? Navigated;
@@ -368,7 +378,7 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         _selectedItems = [];
         VisibleItemsResetting?.Invoke(this, EventArgs.Empty);
         Items.ReplaceAll([]);
-        VisibleItemsReset?.Invoke(this, EventArgs.Empty);
+        VisibleItemsReset?.Invoke(this, VisibleItemsResetEventArgs.KeepPosition);
         UpdateCounts();
         Navigated?.Invoke(this, EventArgs.Empty);
 
@@ -408,6 +418,8 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
             if (!sortInBackground) visible = comparer.SortCopy(visible);
             Items.ReplaceAll(visible);
             _itemsOrder = comparer;
+            // 読み込みの一覧は先頭から出るので、読み込み中に選んだ並べ替えの「先頭へ」は済んだものとする
+            _userSortComparer = null;
             IsLoading = false;
             UpdateCounts();
             if (stopwatch.ElapsedMilliseconds > 300 || _services.IsCaptureMode)
@@ -518,20 +530,23 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
                && (Tags is null ? other.Tags is null : other.Tags is not null && Tags.SetEquals(other.Tags));
     }
 
-    /// <summary>ヘッダークリック。同じ列なら昇順 ↔ 降順。</summary>
+    /// <summary>ヘッダークリック。同じ列なら昇順 ↔ 降順。ユーザーの並べ替えとして先頭へスクロールさせる。</summary>
     public void SortBy(SortColumn column)
     {
         var desc = _comparer.Column == column && !_comparer.Descending;
-        SetSort(column, desc);
+        SetSort(column, desc, userRequest: true);
     }
 
     /// <summary>
     /// 並びを変える。SortColumn・SortDescending はすぐ変わり、Items は並べ終えてから 1 回の Reset で入れ替える
     /// （キーは UI スレッドで取り出し、比較はバックグラウンド。1 万件でも UI を止めない）。
+    /// userRequest はユーザーが並べ替えを選んだとき（見出し・メニュー）。反映の Reset でビューを先頭へスクロールさせる
+    /// （復元・列を隠したときの戻しなどはスクロール位置を保つ）。
     /// </summary>
-    public void SetSort(SortColumn column, bool descending)
+    public void SetSort(SortColumn column, bool descending, bool userRequest = false)
     {
         _comparer = new ItemComparer(column, descending);
+        _userSortComparer = userRequest ? _comparer : null;
         OnPropertyChanged(nameof(SortColumn));
         OnPropertyChanged(nameof(SortDescending));
         _pendingSort = SortItemsAsync(++_sortRequest);
@@ -575,7 +590,9 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
         VisibleItemsResetting?.Invoke(this, EventArgs.Empty);
         Items.ReplaceAll(visible);
         _itemsOrder = order;
-        VisibleItemsReset?.Invoke(this, EventArgs.Empty);
+        var toTop = _userSortComparer is not null && ReferenceEquals(order, _userSortComparer);
+        if (toTop) _userSortComparer = null;
+        VisibleItemsReset?.Invoke(this, toTop ? new VisibleItemsResetEventArgs(true) : VisibleItemsResetEventArgs.KeepPosition);
         UpdateCounts();
     }
 

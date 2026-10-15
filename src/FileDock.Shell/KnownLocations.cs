@@ -68,16 +68,16 @@ public sealed partial class KnownLocations : IKnownLocations
                 if (!d.IsReady) continue;
                 var root = d.RootDirectory.FullName;
                 var name = NativeMethods.GetShellDisplayName(root) ?? root;
-                string? detail = null;
+                DriveSpace? space = null;
                 try
                 {
-                    detail = $"空き {FormatBytes(d.AvailableFreeSpace)} / {FormatBytes(d.TotalSize)}";
+                    space = new DriveSpace(d.AvailableFreeSpace, d.TotalSize, string.IsNullOrEmpty(d.DriveFormat) ? null : d.DriveFormat);
                 }
                 catch
                 {
-                    // 容量が取れないドライブは Detail なし
+                    // 容量が取れないドライブは Space なし
                 }
-                result.Add(new LocationEntry(name, root, LocationKind.Drive, detail));
+                result.Add(new LocationEntry(name, root, LocationKind.Drive, Space: space));
             }
             catch
             {
@@ -155,13 +155,5 @@ public sealed partial class KnownLocations : IKnownLocations
             }
         }
         return results;
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        double gb = bytes / (1024.0 * 1024 * 1024);
-        if (gb >= 1024) return $"{gb / 1024:0.0} TB";
-        if (gb >= 10) return $"{gb:0} GB";
-        return $"{gb:0.0} GB";
     }
 }

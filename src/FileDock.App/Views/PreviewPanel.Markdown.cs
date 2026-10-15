@@ -92,7 +92,10 @@ public partial class PreviewPanel
         }
     }
 
-    /// <summary>リンク: http・https・mailto は既定のアプリで開く。ローカルのファイル・フォルダは FileDock のタブで開く（ファイルは選んだ状態）。</summary>
+    /// <summary>
+    /// リンク: http・https・mailto は既定のアプリで開く。ローカルのファイル・フォルダは FileDock のタブで開く（ファイルは選んだ状態。
+    /// 同じフォルダのタブが開いていればそれを使う。DESIGN 4.10）。
+    /// </summary>
     private void OpenMarkdownLink(string url)
     {
         var (kind, target) = MarkdownLinks.Resolve(url, _markdownDirectory ?? string.Empty);
@@ -109,10 +112,10 @@ public partial class PreviewPanel
                 }
                 break;
             case MarkdownLinkKind.LocalFile when Path.GetDirectoryName(target) is { } folder:
-                _tabs.OpenFolderTab(folder, activate: true, selectItem: target);
+                _tabs.OpenOrReuseFolderTab(folder, activate: true, selectItem: target);
                 break;
             case MarkdownLinkKind.LocalFolder:
-                _tabs.OpenFolderTab(target, activate: true);
+                _tabs.OpenOrReuseFolderTab(target, activate: true);
                 break;
         }
     }

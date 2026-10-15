@@ -159,4 +159,30 @@ public sealed class FolderSortTests : IDisposable
             var expected = new ItemComparer(SortColumn.Type, true).SortCopy(vm.Items.ToList());
             Assert.Equal(expected, vm.Items);
         });
+
+    /// <summary>ユーザーの並べ替え（見出し・メニュー）の Reset だけが先頭へのスクロールを求める（DESIGN 4.3）。</summary>
+    [Fact]
+    public void UserSort_AsksViewToScrollToTop_OthersKeepPosition()
+        => WithFolder(async (_, vm, _) =>
+        {
+            var resets = new List<bool>();
+            vm.VisibleItemsReset += (_, e) => resets.Add(e.ScrollToTop);
+
+            vm.SortBy(SortColumn.Date);
+            await vm.WhenSorted;
+            Assert.Equal([true], resets);
+
+            // 復元・列を隠したときの戻しなど（userRequest なし）はスクロール位置を保つ
+            vm.SetSort(SortColumn.Size, descending: false);
+            await vm.WhenSorted;
+            Assert.Equal([true, false], resets);
+
+            vm.SetSort(SortColumn.Name, descending: true, userRequest: true);
+            await vm.WhenSorted;
+            // 反映した後の絞り込みの作り直しは先頭へ戻さない
+            vm.FilterText = "f1";
+            vm.FilterText = string.Empty;
+            Assert.True(resets[2]);
+            Assert.DoesNotContain(true, resets.Skip(3));
+        });
 }

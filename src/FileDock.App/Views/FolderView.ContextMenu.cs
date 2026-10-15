@@ -166,7 +166,7 @@ public partial class FolderView
             list.Add(new ShellMenuItem("場所を開く", () =>
             {
                 var parent = Path.GetDirectoryName(it.FullPath);
-                if (parent is not null) _tabs.OpenFolderTab(parent, activate: true, selectItem: it.FullPath);
+                if (parent is not null) _tabs.OpenOrReuseFolderTab(parent, activate: true, selectItem: it.FullPath);
             }));
         }
         if (live.Count > 0)
@@ -210,7 +210,8 @@ public partial class FolderView
                     Dispatcher.InvokeAsync(() =>
                     {
                         if (ViewModel.Mode == ItemSourceKind.Folder) _ = ViewModel.NavigateTo(folder);
-                        else _tabs.OpenFolderTab(folder);
+                        else if (verb.Equals("opennewwindow", StringComparison.OrdinalIgnoreCase)) _tabs.OpenFolderTab(folder);
+                        else _tabs.OpenOrReuseFolderTab(folder);
                     });
                     return true;
                 }

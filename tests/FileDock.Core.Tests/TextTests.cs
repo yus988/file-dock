@@ -185,4 +185,35 @@ public class SizeFormatterTests
     [InlineData(1048576, "1 MB")]
     public void Short(long bytes, string expected)
         => Assert.Equal(expected, SizeFormatter.FormatShort(bytes));
+
+    private const long Gb = 1024L * 1024 * 1024;
+    private const long Tb = Gb * 1024;
+
+    [Theory]
+    [InlineData(15_990_000_000_000, 16_000_000_000_000, "14.5/14.6 TB")] // 16 TB の HDD
+    [InlineData(1_066_000_000_000, 8_001_000_000_000, "0.97/7.3 TB")]
+    [InlineData(143 * Gb, 931 * Gb, "143/931 GB")]
+    [InlineData(143 * Gb, 1_863 * Gb, "0.14/1.8 TB")] // 1 TB 以上は TB
+    [InlineData(5 * Gb / 2, 59 * Gb, "2.5/59 GB")]
+    [InlineData(Gb / 2, 7 * Gb, "0.50/7.0 GB")]
+    [InlineData(0, 2 * Tb, "0/2.0 TB")]
+    [InlineData(300L * 1024 * 1024, 900L * 1024 * 1024, "300/900 MB")]
+    [InlineData(-1, -1, "0/0 MB")]
+    public void FreeOfTotal(long free, long total, string expected)
+        => Assert.Equal(expected, SizeFormatter.FormatFreeOfTotal(free, total));
+}
+
+public class DriveLabelTests
+{
+    [Theory]
+    [InlineData(@"C:\", "ローカル ディスク (C:)", "C: ローカル ディスク")]
+    [InlineData(@"B:\", "HDD_16TB (B:)", "B: HDD_16TB")]
+    [InlineData(@"y:\", @"backup (\\nas) (Y:)", "Y: backup")]
+    [InlineData(@"Z:\", @"share (\\server\path) (Z:)", "Z: share")]
+    [InlineData(@"D:\", "Data (old) (D:)", "D: Data (old)")]
+    [InlineData(@"E:\", null, "E:")]
+    [InlineData(@"E:\", "(E:)", "E:")]
+    [InlineData(@"\\server\share", "share", "share")]
+    public void Build(string root, string? shellName, string expected)
+        => Assert.Equal(expected, DriveLabel.Build(root, shellName));
 }

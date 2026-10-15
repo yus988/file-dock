@@ -114,7 +114,7 @@ internal static class Program
             && quick.Select(e => e.Path.ToUpperInvariant()).Distinct().Count() == quick.Count, $"{quick.Count} entries");
 
         var drives = known.GetDrives();
-        foreach (var d in drives) Console.WriteLine($"  drive: {d.DisplayName} = {d.Path} ({d.Detail})");
+        foreach (var d in drives) Console.WriteLine($"  drive: {d.DisplayName} = {d.Path} ({d.Space})");
         Check("drives", drives.Count > 0 && drives.All(d => !string.IsNullOrWhiteSpace(d.DisplayName)), $"{drives.Count} drives");
 
         var downloads = known.ResolveShellPath("shell:Downloads");

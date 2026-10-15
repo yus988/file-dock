@@ -419,7 +419,7 @@ public partial class FolderView : UserControl, IDisposable
         }
     }
 
-    private void OnVisibleItemsReset(object? sender, EventArgs e)
+    private void OnVisibleItemsReset(object? sender, VisibleItemsResetEventArgs e)
     {
         var selection = _savedSelection;
         _savedSelection = null;
@@ -433,7 +433,8 @@ public partial class FolderView : UserControl, IDisposable
             SelectOnly(selection);
         }
 
-        var top = _savedTopItem;
+        // ユーザーの並べ替え: 選択は保つが、選択へはスクロールせず先頭を出す（DESIGN 4.3）
+        var top = e.ScrollToTop ? List.Items[0] as FileItemViewModel : _savedTopItem;
         _savedTopItem = null;
         Dispatcher.InvokeAsync(() =>
         {
@@ -710,7 +711,9 @@ public partial class FolderView : UserControl, IDisposable
         var folder = ResolveFolderTarget(item);
         if (folder is not null)
         {
-            if (newTab || ViewModel.Mode != ItemSourceKind.Folder) _tabs.OpenFolderTab(folder, activate: !newTab || ViewModel.Mode != ItemSourceKind.Folder);
+            // 新しいタブの明示（Ctrl）は常に新しいタブ。タグのタブからは同じフォルダのタブがあればそれを使う（DESIGN 4.10）
+            if (newTab) _tabs.OpenFolderTab(folder, activate: ViewModel.Mode != ItemSourceKind.Folder);
+            else if (ViewModel.Mode != ItemSourceKind.Folder) _tabs.OpenOrReuseFolderTab(folder);
             else _ = ViewModel.NavigateTo(folder);
             return;
         }
@@ -738,7 +741,9 @@ public partial class FolderView : UserControl, IDisposable
         foreach (var item in sel.Take(32))
         {
             var folder = ResolveFolderTarget(item);
-            if (folder is not null) _tabs.OpenFolderTab(folder, activate: false);
+            // 複数のフォルダを一度に開く: Ctrl+Enter は新しいタブ、Enter は同じフォルダのタブがあればそれを使う（DESIGN 4.10）
+            if (folder is not null && newTab) _tabs.OpenFolderTab(folder, activate: false);
+            else if (folder is not null) _tabs.OpenOrReuseFolderTab(folder, activate: false);
             else if (!item.IsMissing && OwnerWindow is { } w) _services.Launcher.Open(w, item.FullPath);
         }
     }
@@ -823,7 +828,7 @@ public partial class FolderView : UserControl, IDisposable
             ShowToast($"見つからないため、{PathUtil.GetDisplayName(target.FolderPath)} を開きました", isError: true);
 
         if (ViewModel.Mode == ItemSourceKind.Folder) _ = ViewModel.NavigateTo(target.FolderPath, target.ItemToSelect);
-        else _tabs.OpenFolderTab(target.FolderPath, activate: true, target.ItemToSelect);
+        else _tabs.OpenOrReuseFolderTab(target.FolderPath, activate: true, target.ItemToSelect);
     }
 
     private void OnCrumbClick(object sender, RoutedEventArgs e)

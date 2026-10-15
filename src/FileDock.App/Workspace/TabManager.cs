@@ -316,11 +316,19 @@ public sealed partial class TabManager : ITabManager
         if (_items.TryGetValue(view, out var item)) item.IsLocked = locked;
     }
 
-    /// <summary>ロック中のタブが別のフォルダへ移ろうとした: このタブは動かさず、右隣の新しいタブで開いてアクティブにする（Tablacus と同じ）。</summary>
+    /// <summary>
+    /// ロック中のタブが別のフォルダへ移ろうとした: このタブは動かさず、右隣の新しいタブで開いてアクティブにする（Tablacus と同じ）。
+    /// 設定 ReuseOpenFolderTab がオンで移り先のフォルダのタブが開いていれば、新しく作らずにそれを使う（DESIGN 4.10）。
+    /// </summary>
     private void OnViewNavigating(FolderView view, NavigatingEventArgs e)
     {
         if (!_items.TryGetValue(view, out var item) || !item.IsLocked) return;
         e.Cancel = true;
+        if (_services.Settings.ReuseOpenFolderTab && FindFolderTab(e.Path) is not null)
+        {
+            OpenOrReuseFolderTab(e.Path, activate: true, e.SelectItem);
+            return;
+        }
         var copy = CreateDetachedView(null);
         var copyItem = new DockItem(copy.TabId, DockItemKind.Folder, copy);
         Register(copy, copyItem);
@@ -341,7 +349,8 @@ public sealed partial class TabManager : ITabManager
         if (!_items.TryGetValue(view, out var item)) return;
         _dock.Activate(item, focus: true);
         SetActive(view);
-        if (_dock.WindowOf(item) is FloatingDockWindow w && !w.IsActive)
+        // タブのあるウィンドウを前面に出す（メイン・フローティングとも。キャプチャの見えないウィンドウはアクティブにしない）
+        if (_dock.WindowOf(item) is { IsActive: false, ShowActivated: true } w)
         {
             if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
             w.Activate();

@@ -5,15 +5,15 @@ using System.Windows.Media;
 namespace FileDock.App.Docking;
 
 /// <summary>
-/// パネル項目のドラッグで渡すもの（DESIGN 4.1）。Existing は既に開いているタブ（タグのタブ。あればそれを移す）。
-/// Drop は離した行き先を受け取って開く（開けたら true）。ファイルとしてのドラッグではない（OLE を使わない）。
+/// パネル項目のドラッグで渡すもの（DESIGN 4.1）。Existing は既に開いているタブ（あれば行き先を無視して、そのタブをアクティブにするだけ）。
+/// Drop は離した行き先を受け取って開く（開けたら true）。Existing があるときの行き先は null。ファイルとしてのドラッグではない（OLE を使わない）。
 /// </summary>
 internal sealed record DockExternalPayload(
     string Title,
     ImageSource? Icon,
     DockItemKind Kind,
     DockItem? Existing,
-    Func<DockDropTarget, DockLayout?, Point, bool> Drop);
+    Func<DockDropTarget?, DockLayout?, Point, bool> Drop);
 
 /// <summary>
 /// パネル項目（クイックアクセス・お気に入り・ドライブ・タグ）のドラッグ（DESIGN 4.1「パネル項目のドラッグで開く」）。
@@ -36,6 +36,12 @@ internal sealed partial class DockDragManager
     private Window? _extWindow;
 
     public bool IsExternalDragging => _extDragging;
+
+    internal const string ExistingTabHint = "既存のタブを表示";
+
+    /// <summary>既に開いているタブのドラッグ中の表示（行き先の強調なし。見出しに「既存のタブを表示」）。</summary>
+    internal static DockPreview ExistingTabPreview(Point cursor, DockItem existing) =>
+        new(Rect.Empty, Rect.Empty, cursor, $"{ExistingTabHint}: {existing.Title}", existing.Icon);
 
     /// <summary>ゴースト・判定に使う木の外のアイテム（既に開いているタブがあればそれ）。</summary>
     internal static DockItem DraggedItemOf(DockExternalPayload payload) =>
@@ -136,7 +142,7 @@ internal sealed partial class DockDragManager
         var layout = _targetLayout;
         var screen = _screen;
         EndExternal();
-        if (payload is null || target is null) return;
+        if (payload is null || (target is null && payload.Existing is null)) return;
         try
         {
             payload.Drop(target, layout, screen);
@@ -270,8 +276,15 @@ internal sealed partial class DockDragManager
             return;
         }
         var p = host.Surface.PointFromScreen(screen);
-        // 既に開いているタブ（タグ）: 何も変わらない場所でも、そのタブのグループを「アクティブにするだけ」の行き先にする（DESIGN 4.1）
-        var resolved = host.Resolve(p, dragged, isNew: _ext!.Existing is null, noOpActivates: _ext.Existing is not null);
+        if (_ext!.Existing is not null)
+        {
+            // 既に開いているタブ: どこで離してもそのタブをアクティブにするだけなので、行き先は出さずに見出しで知らせる（DESIGN 4.1）
+            _target = null;
+            _targetLayout = null;
+            host.ShowPreview(ExistingTabPreview(p, dragged));
+            return;
+        }
+        var resolved = host.Resolve(p, dragged, isNew: true);
         _target = resolved?.Target;
         _targetLayout = resolved is null ? null : host.Layout;
         host.ShowPreview(resolved?.Preview ?? new DockPreview(Rect.Empty, Rect.Empty, p, dragged.Title, dragged.Icon));

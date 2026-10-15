@@ -9,19 +9,19 @@
     <UserControl.Resources>
         <!-- 1 行: アイコン + 名前 + 補足（空き容量など） -->
         <DataTemplate x:Key="LocationRow">
-            <Border Style="{StaticResource PanelRow}" ToolTip="{Binding Path}"
+            <Border Style="{StaticResource PanelRow}" ToolTip="{Binding ToolTipText}"
                     MouseLeftButtonUp="OnRowLeftButtonUp" MouseUp="OnRowMouseUp" MouseRightButtonUp="OnRowRightButtonUp">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="22" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="LocationDetail" />
                     </Grid.ColumnDefinitions>
                     <Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                            RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{Binding Detail}" VerticalAlignment="Center" Foreground="{DynamicResource DetailTextBrush}"
-                               Margin="8,0,0,0" FontSize="11" />
+                               Margin="6,0,0,0" FontSize="11" TextAlignment="Right" />
                 </Grid>
             </Border>
         </DataTemplate>
@@ -92,7 +92,8 @@
                 </StackPanel>
             </Border>
             <StackPanel x:Name="DriveBody">
-                <ItemsControl x:Name="DriveList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" />
+                <!-- 空き容量の列を全行で同じ幅にして右端をそろえる -->
+                <ItemsControl x:Name="DriveList" ItemTemplate="{StaticResource LocationRow}" Focusable="False" Grid.IsSharedSizeScope="True" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

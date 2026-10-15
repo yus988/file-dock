@@ -22,8 +22,8 @@ public interface IPanelItemDragHost
 
 /// <summary>
 /// パネル項目のドラッグで開く（DESIGN 4.1）。
-/// タグは、そのタグのタブが既に開いていればそのタブを行き先へ移す（タグのタブは 1 つだけにする方針。クリックで開いたときと同じ）。
-/// フォルダも、設定 ReuseOpenFolderTab がオンで同じフォルダのタブが開いていれば、タグと同じくそのタブを移す（DESIGN 4.10）。
+/// タグは、そのタグのタブが既に開いていれば、離した場所に関係なくそのタブをアクティブにするだけ（タグのタブは 1 つだけにする方針）。
+/// フォルダも、設定 ReuseOpenFolderTab がオンで同じフォルダのタブが開いていれば、タグと同じくそのタブをアクティブにするだけ（DESIGN 4.10）。
 /// </summary>
 public sealed partial class TabManager : IPanelItemDragHost
 {
@@ -51,16 +51,18 @@ public sealed partial class TabManager : IPanelItemDragHost
             (target, layout, screen) => DropPanelItem(p, target, layout, screen));
     }
 
-    /// <summary>離した行き先に開く。開けたら（既存のタグのタブを移した・アクティブにしたときも）true。</summary>
-    internal bool DropPanelItem(PanelItemPayload p, DockDropTarget target, DockLayout? layout, Point screen)
+    /// <summary>
+    /// 離した行き先に開く。開けたら（既に開いているタブをアクティブにしたときも）true。
+    /// 既に開いているタブがあれば target（null のこともある）は使わず、そのタブをアクティブにしてウィンドウを前面に出す。
+    /// </summary>
+    internal bool DropPanelItem(PanelItemPayload p, DockDropTarget? target, DockLayout? layout, Point screen)
     {
         if (p.TagId is { } tagId)
         {
             if (_services.TagStore.FindTag(tagId) is null) return false;
-            if (FindTagView(tagId) is { } existing && GetItem(existing) is { } existingItem)
+            if (FindTagView(tagId) is { } existing)
             {
-                // 同じ場所へ落とした（何も変わらない）ときもアクティブにする
-                if (!_dock.Drop(existingItem, target, layout, screen)) ActivateTab(existing);
+                ActivateTab(existing);
                 return true;
             }
         }
@@ -68,11 +70,12 @@ public sealed partial class TabManager : IPanelItemDragHost
         {
             return false;
         }
-        else if (ReusableFolderTab(p.FolderPath) is { } reused && GetItem(reused) is { } reusedItem)
+        else if (ReusableFolderTab(p.FolderPath) is { } reused)
         {
-            if (!_dock.Drop(reusedItem, target, layout, screen)) ActivateTab(reused);
+            ActivateTab(reused);
             return true;
         }
+        if (target is null) return false;
 
         var view = CreateDetachedView(null);
         var item = new DockItem(view.TabId, p.TagId is null ? DockItemKind.Folder : DockItemKind.Tag, view) { Title = p.Title, Icon = p.Icon };

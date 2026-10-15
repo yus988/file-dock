@@ -186,14 +186,18 @@ public enum LocationKind
     Pinned,
 }
 
-public sealed record LocationEntry(string DisplayName, string Path, LocationKind Kind, string? Detail = null);
+/// <summary>Space はドライブの容量（取れないドライブ・ドライブ以外は null）。</summary>
+public sealed record LocationEntry(string DisplayName, string Path, LocationKind Kind, string? Detail = null, DriveSpace? Space = null);
+
+/// <summary>ドライブの空き容量・合計（バイト）とファイル システム名（"NTFS" など。取れなければ null）。</summary>
+public sealed record DriveSpace(long FreeBytes, long TotalBytes, string? FileSystem);
 
 public interface IKnownLocations
 {
     /// <summary>デスクトップ・ダウンロード・ドキュメント・ピクチャ・ビデオ・ミュージック・ユーザーフォルダ・Dropbox・OneDrive（存在するものだけ）。</summary>
     IReadOnlyList<LocationEntry> GetQuickAccess();
 
-    /// <summary>準備できているドライブ。DisplayName はシェル表示名（"ローカル ディスク (C:)"）、Detail は空き容量。</summary>
+    /// <summary>準備できているドライブ。DisplayName はシェル表示名（"ローカル ディスク (C:)"）、Space は容量（表示の整形は呼び出し側）。</summary>
     IReadOnlyList<LocationEntry> GetDrives();
 
     /// <summary>"shell:Downloads" "shell:Desktop" 等を実パスへ。未対応・失敗は null。</summary>

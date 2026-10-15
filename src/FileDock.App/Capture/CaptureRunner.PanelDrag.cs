@@ -50,7 +50,23 @@ public static partial class CaptureRunner
             var (zone, tabIndex) = ParseZone(zoneText, spec);
             var dragged = DockDragManager.DraggedItemOf(payload);
             var point = host.PointFor(zone, group, tabIndex) ?? throw new ArgumentException($"--capture-panel-drag の行き先を求められません: {spec}");
-            var resolved = host.Resolve(point, dragged, isNew: payload.Existing is null, noOpActivates: payload.Existing is not null);
+            if (payload.Existing is not null)
+            {
+                // 既に開いているタブ: 行き先は使わず、そのタブをアクティブにするだけ（DESIGN 4.1）
+                if (o.CaptureDrop)
+                {
+                    var activated = payload.Drop(null, null, default);
+                    Console.Out.WriteLine($"--capture-drop {spec}: {(activated ? "既存のタブをアクティブにしました" : "変化なし")}");
+                    await Idle(window);
+                }
+                else if (n == o.CapturePanelDrags.Count - 1)
+                {
+                    host.ShowPreview(DockDragManager.ExistingTabPreview(point, dragged));
+                    Console.Out.WriteLine($"--capture-panel-drag {spec}: {DockDragManager.ExistingTabHint}");
+                }
+                continue;
+            }
+            var resolved = host.Resolve(point, dragged, isNew: true);
             if (resolved is not { } r)
             {
                 Console.Error.WriteLine($"--capture-panel-drag {spec}: 行き先なし（何も変わらない組み合わせ）");

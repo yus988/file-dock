@@ -413,14 +413,14 @@ public partial class FolderView
         {
             var mi = new MenuItem { Header = label, IsCheckable = true, IsChecked = ViewModel.SortColumn == column };
             var c = column;
-            mi.Click += (_, _) => ViewModel.SetSort(c, ViewModel.SortDescending);
+            mi.Click += (_, _) => ViewModel.SetSort(c, ViewModel.SortDescending, userRequest: true);
             sort.Items.Add(mi);
         }
         sort.Items.Add(new Separator());
         var asc = new MenuItem { Header = "昇順", IsCheckable = true, IsChecked = !ViewModel.SortDescending };
-        asc.Click += (_, _) => ViewModel.SetSort(ViewModel.SortColumn, false);
+        asc.Click += (_, _) => ViewModel.SetSort(ViewModel.SortColumn, false, userRequest: true);
         var desc = new MenuItem { Header = "降順", IsCheckable = true, IsChecked = ViewModel.SortDescending };
-        desc.Click += (_, _) => ViewModel.SetSort(ViewModel.SortColumn, true);
+        desc.Click += (_, _) => ViewModel.SetSort(ViewModel.SortColumn, true, userRequest: true);
         sort.Items.Add(asc);
         sort.Items.Add(desc);
         items.Add(sort);
