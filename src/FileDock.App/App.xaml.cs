@@ -88,7 +88,7 @@ public partial class App : Application
         var restored = false;
         if (_services.Settings.RestoreSessionOnStartup) restored = window.RestoreSession();
 
-        foreach (var (folder, select) in targets) window.Tabs.OpenFolderTab(folder, activate: true, select);
+        foreach (var (folder, select) in targets) window.Tabs.OpenOrReuseFolderTab(folder, activate: true, select);
         if (!restored && targets.Count == 0)
         {
             var start = _services.Settings.StartupFolder;

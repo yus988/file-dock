@@ -234,6 +234,7 @@ public static partial class CaptureRunner
                     if (await PerfCapture.TryApply(window, view, state)) break;
                     if (await ResizeCapture.TryApply(window, state)) break;
                     if (await ShellWindowsCapture.TryApply(window, state)) break;
+                    if (await TabStripCapture.TryApply(window, state, _output!)) break;
                     if (await DiagnoseCapture.TryApply(window, view, state, _output!)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;

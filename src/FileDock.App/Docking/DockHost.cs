@@ -192,9 +192,9 @@ internal sealed class DockHost : Border
             var strip = control.StripBoundsIn(Surface);
             if (!strip.Contains(p)) continue;
             var tabs = control.TabBoundsIn(Surface);
-            var index = DockZoneMath.TabInsertIndex(tabs, p.X);
-            var x = Math.Clamp(DockZoneMath.TabMarkerX(tabs, index, strip), strip.Left + 1, strip.Right - 1);
-            var marker = new Rect(x - 1, strip.Top + 3, 2, strip.Height - 6);
+            // 折り返したタブ帯では点の行で決める（DESIGN 4.1）
+            var index = DockZoneMath.TabInsertIndex(tabs, p);
+            var marker = DockZoneMath.TabMarkerRect(tabs, index, strip, p);
             return Result(new DockDropTarget(DockZone.Tab, control.Group, index), strip, marker);
         }
 
@@ -228,11 +228,13 @@ internal sealed class DockHost : Border
         {
             var strip = control.StripBoundsIn(Surface);
             var tabs = control.TabBoundsIn(Surface);
-            var x = tabs.Count == 0 ? strip.Left + 20
-                : tabIndex <= 0 ? tabs[0].Left + 4
-                : tabIndex >= tabs.Count ? tabs[^1].Right + 8
-                : tabs[tabIndex].Left + 4;
-            return new Point(Math.Min(x, strip.Right - 26), strip.Top + strip.Height / 2);
+            if (tabs.Count == 0) return new Point(strip.Left + 20, strip.Top + strip.Height / 2);
+            // 末尾は最後のタブの行の右（行が埋まっていれば最後のタブの右半分）
+            var tab = tabs[Math.Clamp(tabIndex, 0, tabs.Count - 1)];
+            var x = tabIndex < tabs.Count ? tab.Left + 4
+                : tab.Right + 8 <= strip.Right - 26 ? tab.Right + 8
+                : tab.Right - 4;
+            return new Point(x, tab.Top + tab.Height / 2);
         }
         var c = control.ContentBoundsIn(Surface);
         // ルートの帯（24px）にかからないよう、端から 10% かつ 30px 以上内側

@@ -33,6 +33,12 @@ public interface ITabManager
     /// </summary>
     FolderView OpenFolderTab(string path, bool activate = true, string? selectItem = null);
 
+    /// <summary>
+    /// 外から渡されたフォルダ・パネルのクリックで新しいタブになるとき（DESIGN 4.10）。設定 ReuseOpenFolderTab がオンで、
+    /// 同じフォルダのタブ（フローティングを含む）があれば、新しく作らずにそれをアクティブにして selectItem を選ぶ。無ければ OpenFolderTab。
+    /// </summary>
+    FolderView OpenOrReuseFolderTab(string path, bool activate = true, string? selectItem = null);
+
     /// <summary>フォルダ以外の供給元（タグ結果など）のタブを開く。</summary>
     FolderView OpenSourceTab(IItemSource source, bool activate = true);
 
@@ -156,6 +162,23 @@ public sealed partial class TabManager : ITabManager
         _ = view.ViewModel.NavigateTo(path, selectItem);
         return view;
     }
+
+    public FolderView OpenOrReuseFolderTab(string path, bool activate = true, string? selectItem = null)
+    {
+        if (!_services.Settings.ReuseOpenFolderTab || FindFolderTab(path) is not { } existing) return OpenFolderTab(path, activate, selectItem);
+        if (activate)
+        {
+            ActivateTab(existing);
+            if (selectItem is not null) existing.ViewModel.SelectWhenAvailable([selectItem]);
+        }
+        return existing;
+    }
+
+    /// <summary>path を表示しているフォルダのタブ（アクティブなタブを優先、無ければ木の順で最初）。</summary>
+    internal FolderView? FindFolderTab(string path) =>
+        FolderTabMatch.Find(
+            DocumentItems.Select(i => i.Content).OfType<FolderView>().Where(v => v.ViewModel.Mode == ItemSourceKind.Folder),
+            v => v.ViewModel.CurrentPath, path, ActiveFolderView);
 
     public FolderView OpenSourceTab(IItemSource source, bool activate = true)
     {

@@ -223,13 +223,21 @@ public partial class QuickAccessPanel : UserControl
         e.Handled = true;
     }
 
-    /// <summary>現在のタブで開く（タグのタブ・タブが無いときは新しいタブ）。</summary>
+    /// <summary>
+    /// 現在のタブで開く（タグのタブ・タブが無いときは新しいタブ。同じフォルダのタブがあればそれを使う。DESIGN 4.10）。
+    /// newTab（中クリック・Ctrl+クリック・メニュー）は常に新しいタブ。
+    /// </summary>
     private void Open(string path, bool newTab, bool activate)
     {
-        var active = _tabs.ActiveFolderView;
-        if (newTab || active is null || active.ViewModel.Mode != ItemSourceKind.Folder)
+        if (newTab)
         {
             _tabs.OpenFolderTab(path, activate);
+            return;
+        }
+        var active = _tabs.ActiveFolderView;
+        if (active is null || active.ViewModel.Mode != ItemSourceKind.Folder)
+        {
+            _tabs.OpenOrReuseFolderTab(path, activate);
             return;
         }
         _ = active.NavigateTo(path);

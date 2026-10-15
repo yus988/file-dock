@@ -137,7 +137,7 @@ internal static class PerfCapture
             if (menu is null) continue;
             // 切替: メニューの項目を順にクリックする（最後にアクティブを元へ戻す）
             var original = group.Group.ActiveItem;
-            foreach (var mi in menu.Items.OfType<MenuItem>().ToList())
+            foreach (var mi in menu.Items.OfType<MenuItem>().Where(m => m.Header is string && m.IsEnabled).ToList())
             {
                 before = Snapshot(counters);
                 (sync, settled, gap) = await Measure(window, () => mi.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, mi)));

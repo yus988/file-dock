@@ -69,6 +69,50 @@ public static class DockZoneMath
         return tabs[index].Left;
     }
 
+    /// <summary>
+    /// 折り返したタブ帯（DockTabPanel）の点 → 挿入位置。点の行（無ければ近い行）のタブのうち、中央より左ならその前、
+    /// 行の最後のタブより右ならその後ろ。tabs はタブの並び順（行ごとに左から）。
+    /// </summary>
+    public static int TabInsertIndex(IReadOnlyList<Rect> tabs, Point p)
+    {
+        if (tabs.Count == 0) return 0;
+        var (first, last) = RowAt(tabs, p.Y);
+        for (var i = first; i <= last; i++)
+        {
+            if (p.X < tabs[i].Left + tabs[i].Width / 2) return i;
+        }
+        return last + 1;
+    }
+
+    /// <summary>挿入位置の縦線（点の行の中。行の末尾なら行の最後のタブの右端、タブが無ければ帯の左端）。</summary>
+    public static Rect TabMarkerRect(IReadOnlyList<Rect> tabs, int index, Rect strip, Point p)
+    {
+        if (tabs.Count == 0) return new Rect(strip.Left + 1, strip.Top + 3, 2, Math.Max(0, strip.Height - 6));
+        var (first, last) = RowAt(tabs, p.Y);
+        var row = tabs[first];
+        var x = index >= first && index <= last ? tabs[index].Left : tabs[last].Right;
+        x = Math.Clamp(x, strip.Left + 1, strip.Right - 1);
+        return new Rect(x - 1, row.Top + 3, 2, Math.Max(0, row.Height - 6));
+    }
+
+    /// <summary>y の行（上端が同じタブの範囲）。どの行にも無ければ近い行。</summary>
+    private static (int First, int Last) RowAt(IReadOnlyList<Rect> tabs, double y)
+    {
+        var rows = new List<(int First, int Last)>();
+        var start = 0;
+        for (var i = 1; i <= tabs.Count; i++)
+        {
+            if (i < tabs.Count && Math.Abs(tabs[i].Top - tabs[start].Top) < 0.5) continue;
+            rows.Add((start, i - 1));
+            start = i;
+        }
+        foreach (var r in rows)
+        {
+            if (y >= tabs[r.First].Top && y < tabs[r.First].Bottom) return r;
+        }
+        return y < tabs[rows[0].First].Top ? rows[0] : rows[^1];
+    }
+
     /// <summary>プレビューの矩形。group はグループ全体（タブ帯 + 中身）、host はドッキング領域全体。</summary>
     public static Rect PreviewRect(DockZone zone, Rect group, Rect host) => zone switch
     {

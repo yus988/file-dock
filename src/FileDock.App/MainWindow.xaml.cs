@@ -35,6 +35,9 @@ public partial class MainWindow : Window
         TitleBar.Attach(this, RootBorder);
 
         _dock = new DockManager(this);
+        _dock.SetTabStripOptions(services.Settings.WrapTabs, services.Settings.MaxTabRows);
+        services.SettingsChanged += OnSettingsChangedForTabStrip;
+        Closed += (_, _) => services.SettingsChanged -= OnSettingsChangedForTabStrip;
         DockArea.Child = _dock.MainHost;
         _tabs = new TabManager(_dock, services);
         _quickAccess = new QuickAccessPanel(services, _tabs);
@@ -113,6 +116,9 @@ public partial class MainWindow : Window
         var brush = ThemeManager.FindBrush(this, PanelIconBrushKey);
         foreach (var item in new[] { _quickAccessItem, _tagsItem, _previewItem }) item.Icon = DefaultLayout.PanelIcon(item.Id, brush);
     }
+
+    private void OnSettingsChangedForTabStrip(object? sender, EventArgs e) =>
+        _dock.SetTabStripOptions(_services.Settings.WrapTabs, _services.Settings.MaxTabRows);
 
     // ---- レイアウト ----
 
@@ -353,24 +359,39 @@ public partial class MainWindow : Window
 
     // ---- 外部（単一インスタンス）からの要求 ----
 
-    /// <summary>2 つ目の起動から渡されたパスを新しいタブで開き、ウィンドウを前面に出す。</summary>
+    /// <summary>
+    /// 2 つ目の起動から渡されたパスを新しいタブで開き（同じフォルダのタブがあればそれを使う。DESIGN 4.10）、
+    /// そのタブのウィンドウ（フローティングを含む）を前面に出す。
+    /// </summary>
     public void OpenFromOtherInstance(IReadOnlyList<(string Folder, string? Select)> targets)
     {
         FolderView? last = null;
-        foreach (var (folder, select) in targets) last = _tabs.OpenFolderTab(folder, activate: true, select);
-        BringToFront();
+        foreach (var (folder, select) in targets) last = _tabs.OpenOrReuseFolderTab(folder, activate: true, select);
+        var window = last is not null && _tabs.GetItem(last) is { } item ? _dock.WindowOf(item) : null;
+        if (window is not null && !ReferenceEquals(window, this))
+        {
+            // フローティングのタブ: メインを先に出してから、その上にフローティングを出す
+            BringToFront(this);
+            BringToFront(window);
+        }
+        else
+        {
+            BringToFront();
+        }
         last?.FocusList();
     }
 
-    public void BringToFront()
+    public void BringToFront() => BringToFront(this);
+
+    private static void BringToFront(Window window)
     {
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Show();
-        Activate();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Show();
+        window.Activate();
         // 別プロセスからの前面化は拒否されることがあるので、一瞬だけ最前面にする
-        Topmost = true;
-        Topmost = false;
-        Focus();
+        window.Topmost = true;
+        window.Topmost = false;
+        window.Focus();
     }
 
     // ---- キー ----
@@ -387,6 +408,12 @@ public partial class MainWindow : Window
         else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             _tabs.ReopenClosedTab();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.E && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            // タブの検索（DESIGN 4.1）。押したウィンドウ（フローティングを含む）に出す
+            ToggleTabSearch(sender as Window ?? this);
             e.Handled = true;
         }
     }

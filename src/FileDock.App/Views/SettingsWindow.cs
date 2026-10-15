@@ -99,6 +99,18 @@ public sealed partial class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
         }));
 
+        root.Children.Add(Section("タブ"));
+        root.Children.Add(Row("タブの並べ方（タブ帯に収まらないとき）", TabRowsChoice()));
+        root.Children.Add(Row("最大行数（超えたらその行数のまま横スクロール）",
+            Number(S.MaxTabRows, 1, 5, v => Update(s => s.MaxTabRows = v))));
+        root.Children.Add(Check("同じフォルダーが開いていれば、そのタブを使う", S.ReuseOpenFolderTab, v => Update(s => s.ReuseOpenFolderTab = v)));
+        root.Children.Add(Subtle(new TextBlock
+        {
+            Text = "他のアプリ・2 つ目の起動から開いたフォルダー、クイックアクセスなどのクリック・ドラッグが対象です。Ctrl+T・中クリック・「新しいタブで開く」は常に新しいタブです。",
+            Margin = new Thickness(22, 0, 0, 4),
+            TextWrapping = TextWrapping.Wrap,
+        }));
+
         root.Children.Add(BuildDefaultAppSection());
 
         root.Children.Add(Section("プレビュー"));
@@ -181,6 +193,19 @@ public sealed partial class SettingsWindow : Window
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is ComboBoxItem { Tag: ViewMode m }) Update(s => s.DefaultViewMode = m);
+        };
+        return combo;
+    }
+
+    /// <summary>タブの並べ方（DESIGN 4.1）。</summary>
+    private ComboBox TabRowsChoice()
+    {
+        var combo = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        combo.Items.Add(new ComboBoxItem { Content = "1 行（スクロール）", Tag = false, IsSelected = !S.WrapTabs });
+        combo.Items.Add(new ComboBoxItem { Content = "複数行に折り返す", Tag = true, IsSelected = S.WrapTabs });
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: bool wrap }) Update(s => s.WrapTabs = wrap);
         };
         return combo;
     }

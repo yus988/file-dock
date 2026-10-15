@@ -33,8 +33,9 @@ internal sealed class DockTabHeader : Border
         SnapsToDevicePixels = true;
 
         var grid = new Grid();
+        // 名前の列だけが縮む（タブ帯に収まらず同じ幅に縮めたとき。DockTabPanel）
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -42,7 +43,7 @@ internal sealed class DockTabHeader : Border
         icon.SetBinding(Image.SourceProperty, new Binding(nameof(DockItem.Icon)) { Source = item });
         grid.Children.Add(icon);
 
-        _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.SetBinding(TextBlock.TextProperty, new Binding(nameof(DockItem.Title)) { Source = item });
         Grid.SetColumn(_text, 1);
         grid.Children.Add(_text);
@@ -117,7 +118,7 @@ internal sealed class DockTabHeader : Border
 }
 
 /// <summary>
-/// グループ 1 つ（DESIGN 4.1）: タブ帯（30px、あふれたらホイールで横スクロール + 右端の「▾」）+ 中身。
+/// グループ 1 つ（DESIGN 4.1）: タブ帯（1 行 30px。収まらなければ同じ幅に縮め、折り返し、最大行数を超えたらホイールで横スクロール + 右端の「▾」）+ 中身。
 /// 中身は全タブの View を子に持ち、アクティブ以外は Collapsed にする（作り直さない）。
 /// </summary>
 internal sealed class DockGroupControl : Grid
@@ -125,8 +126,7 @@ internal sealed class DockGroupControl : Grid
     public const double StripHeight = 30;
 
     private readonly Grid _strip;
-    private readonly ScrollViewer _scroller;
-    private readonly StackPanel _tabs;
+    private readonly DockTabPanel _tabs;
     private readonly Button _overflow;
     private readonly Grid _content;
     private readonly Dictionary<DockItem, DockTabHeader> _headers = new();
@@ -135,7 +135,8 @@ internal sealed class DockGroupControl : Grid
     {
         Manager = manager;
         Group = group;
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(StripHeight) });
+        // タブ帯の高さは行数で変わる（DockTabPanel。行数は幅だけで決まる）
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         _strip = new Grid();
@@ -148,20 +149,12 @@ internal sealed class DockGroupControl : Grid
         SetColumnSpan(baseLine, 2);
         _strip.Children.Add(baseLine);
 
-        _tabs = new StackPanel { Orientation = Orientation.Horizontal };
-        _scroller = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            CanContentScroll = false,
-            Focusable = false,
-            Content = _tabs,
-        };
-        _scroller.PreviewMouseWheel += OnStripWheel;
-        _scroller.ScrollChanged += (_, _) => UpdateOverflow();
-        _strip.Children.Add(_scroller);
+        _tabs = new DockTabPanel { Wrap = manager.WrapTabs, MaxRows = manager.MaxTabRows, MinHeight = StripHeight };
+        _tabs.PreviewMouseWheel += OnStripWheel;
+        _tabs.Arranged += (_, _) => UpdateOverflow();
+        _strip.Children.Add(_tabs);
 
-        _overflow = new Button { Visibility = Visibility.Hidden };
+        _overflow = new Button { Visibility = Visibility.Hidden, Height = StripHeight, VerticalAlignment = VerticalAlignment.Top };
         _overflow.SetResourceReference(StyleProperty, "DockOverflowButton");
         _overflow.Click += OnOverflowClick;
         SetColumn(_overflow, 1);
@@ -227,7 +220,13 @@ internal sealed class DockGroupControl : Grid
             _content.Children.Add(element);
         }
         UpdateState();
-        Dispatcher.InvokeAsync(UpdateOverflow, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>タブの並べ方の設定（DockManager.SetTabStripOptions）を反映する。</summary>
+    public void ApplyTabStripOptions()
+    {
+        _tabs.Wrap = Manager.WrapTabs;
+        _tabs.MaxRows = Manager.MaxTabRows;
     }
 
     /// <summary>中身をこのコントロールから外す（グループが消えたとき）。</summary>
@@ -256,17 +255,17 @@ internal sealed class DockGroupControl : Grid
             if (item.Content is UIElement element && ReferenceEquals(VisualTreeHelper.GetParent(element), _content))
                 element.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         }
-        if (Group.ActiveItem is { } a && _headers.TryGetValue(a, out var h) && h.IsLoaded) h.BringIntoView();
+        if (Group.ActiveItem is { } a && _headers.TryGetValue(a, out var h)) _tabs.KeepVisible(h);
     }
 
     private void UpdateOverflow()
     {
-        _overflow.Visibility = _tabs.ActualWidth > _scroller.ViewportWidth + 0.5 ? Visibility.Visible : Visibility.Hidden;
+        _overflow.Visibility = _tabs.IsOverflowing ? Visibility.Visible : Visibility.Hidden;
     }
 
     private void OnStripWheel(object sender, MouseWheelEventArgs e)
     {
-        _scroller.ScrollToHorizontalOffset(_scroller.HorizontalOffset - e.Delta / 2.0);
+        _tabs.ScrollBy(-e.Delta / 2.0);
         e.Handled = true;
     }
 
@@ -292,12 +291,33 @@ internal sealed class DockGroupControl : Grid
 
     private void OnOverflowClick(object sender, RoutedEventArgs e) => OpenOverflowMenu();
 
-    /// <summary>確認用（キャプチャモード）: 「▾」と同じ全タブの一覧を開く。</summary>
-    internal ContextMenu OpenOverflowMenuForCapture() => OpenOverflowMenu();
+    /// <summary>
+    /// 確認用（キャプチャモード）: 「▾」と同じ全タブの一覧を開く。filter は絞り込み欄に入れる文字、
+    /// screen は出す位置（画面の座標。DIP。省略時は「▾」の下）。
+    /// </summary>
+    internal ContextMenu OpenOverflowMenuForCapture(string? filter = null, Point? screen = null)
+    {
+        var menu = OpenOverflowMenu(screen);
+        if (filter is not null && menu.Items.Count > 0 && menu.Items[0] is MenuItem { Header: TextBox box }) box.Text = filter;
+        return menu;
+    }
 
-    private ContextMenu OpenOverflowMenu()
+    private ContextMenu OpenOverflowMenu(Point? screen = null)
     {
         var menu = new ContextMenu { PlacementTarget = _overflow, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        if (screen is { } at)
+        {
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint;
+            menu.HorizontalOffset = at.X;
+            menu.VerticalOffset = at.Y;
+        }
+
+        // 先頭に絞り込み欄（タブ名・パスの部分一致。DESIGN 4.1）。項目としては選べない入れ物に入れる
+        var filter = new TextBox { Width = 260, Padding = new Thickness(4, 2, 4, 2), ToolTip = "タブ名・パスで絞り込み" };
+        var filterHost = new MenuItem { Header = filter, StaysOpenOnClick = true, Focusable = false, Template = FilterHostTemplate };
+        menu.Items.Add(filterHost);
+
+        var entries = new List<(DockItem Item, MenuItem MenuItem)>();
         foreach (var item in Group.Items)
         {
             var mi = new MenuItem
@@ -309,9 +329,54 @@ internal sealed class DockGroupControl : Grid
             };
             mi.Click += (_, _) => Manager.Activate(item, focus: true);
             menu.Items.Add(mi);
+            entries.Add((item, mi));
         }
+        var none = new MenuItem { Header = "一致するタブはありません", IsEnabled = false, Visibility = Visibility.Collapsed };
+        menu.Items.Add(none);
+
+        filter.TextChanged += (_, _) =>
+        {
+            var any = false;
+            foreach (var (item, mi) in entries)
+            {
+                var match = TabFilter.Matches(item.Title, item.ToolTip, filter.Text);
+                mi.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                any |= match;
+            }
+            none.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        };
+        filter.PreviewKeyDown += (_, e) =>
+        {
+            var first = entries.Select(x => x.MenuItem).FirstOrDefault(m => m.Visibility == Visibility.Visible);
+            if (e.Key == Key.Down && first is not null)
+            {
+                first.Focus();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter && first is not null)
+            {
+                var item = entries.First(x => ReferenceEquals(x.MenuItem, first)).Item;
+                menu.IsOpen = false;
+                Manager.Activate(item, focus: true);
+                e.Handled = true;
+            }
+        };
+        menu.Opened += (_, _) => menu.Dispatcher.InvokeAsync(() => Keyboard.Focus(filter), System.Windows.Threading.DispatcherPriority.Input);
         menu.IsOpen = true;
         return menu;
+    }
+
+    /// <summary>絞り込み欄の入れ物（メニュー項目の見た目・ハイライトを出さない）。</summary>
+    private static readonly ControlTemplate FilterHostTemplate = CreateFilterHostTemplate();
+
+    private static ControlTemplate CreateFilterHostTemplate()
+    {
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.ContentProperty, new TemplateBindingExtension(HeaderedItemsControl.HeaderProperty));
+        presenter.SetValue(MarginProperty, new Thickness(4, 1, 4, 4));
+        var template = new ControlTemplate(typeof(MenuItem)) { VisualTree = presenter };
+        template.Seal();
+        return template;
     }
 
     // ---- ヒットテスト（ドラッグ）用の矩形 ----

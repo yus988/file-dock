@@ -21,8 +21,9 @@ public interface IPanelItemDragHost
 }
 
 /// <summary>
-/// パネル項目のドラッグで開く（DESIGN 4.1）。フォルダは常に新しいタブ。
+/// パネル項目のドラッグで開く（DESIGN 4.1）。
 /// タグは、そのタグのタブが既に開いていればそのタブを行き先へ移す（タグのタブは 1 つだけにする方針。クリックで開いたときと同じ）。
+/// フォルダも、設定 ReuseOpenFolderTab がオンで同じフォルダのタブが開いていれば、タグと同じくそのタブを移す（DESIGN 4.10）。
 /// </summary>
 public sealed partial class TabManager : IPanelItemDragHost
 {
@@ -31,6 +32,8 @@ public sealed partial class TabManager : IPanelItemDragHost
 
     private FolderView? FindTagView(long tagId) =>
         _views.FirstOrDefault(v => v.ViewModel.Source is TagItemSource t && t.TagId == tagId);
+
+    private FolderView? ReusableFolderTab(string path) => _services.Settings.ReuseOpenFolderTab ? FindFolderTab(path) : null;
 
     /// <summary>ドラッグで渡すもの（消えたタグ・パスの無い項目は null）。</summary>
     internal DockExternalPayload? CreateExternalPayload(PanelItemPayload p)
@@ -43,7 +46,8 @@ public sealed partial class TabManager : IPanelItemDragHost
                 (target, layout, screen) => DropPanelItem(p, target, layout, screen));
         }
         if (string.IsNullOrEmpty(p.FolderPath)) return null;
-        return new DockExternalPayload(p.Title, p.Icon, DockItemKind.Folder, null,
+        var reused = ReusableFolderTab(p.FolderPath) is { } r ? GetItem(r) : null;
+        return new DockExternalPayload(p.Title, p.Icon, DockItemKind.Folder, reused,
             (target, layout, screen) => DropPanelItem(p, target, layout, screen));
     }
 
@@ -63,6 +67,11 @@ public sealed partial class TabManager : IPanelItemDragHost
         else if (string.IsNullOrEmpty(p.FolderPath))
         {
             return false;
+        }
+        else if (ReusableFolderTab(p.FolderPath) is { } reused && GetItem(reused) is { } reusedItem)
+        {
+            if (!_dock.Drop(reusedItem, target, layout, screen)) ActivateTab(reused);
+            return true;
         }
 
         var view = CreateDetachedView(null);

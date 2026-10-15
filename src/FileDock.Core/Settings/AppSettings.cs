@@ -14,6 +14,15 @@ public sealed class AppSettings
     /// <summary>タブ名の最大幅（半角換算の文字数。全角は 2）。超えたら中央を「…」で省略。</summary>
     public int TabTitleMaxUnits { get; set; } = 24;
 
+    /// <summary>タブ帯に収まらないとき、複数行に折り返す（false なら 1 行で横スクロール。DESIGN 4.1）。</summary>
+    public bool WrapTabs { get; set; } = true;
+
+    /// <summary>折り返すときの最大行数（1〜5）。超えたらその行数のまま横スクロール。</summary>
+    public int MaxTabRows { get; set; } = 3;
+
+    /// <summary>外から渡されたフォルダ・パネルのクリックで新しいタブになるとき、同じフォルダのタブが開いていればそれを使う（DESIGN 4.10）。</summary>
+    public bool ReuseOpenFolderTab { get; set; } = true;
+
     /// <summary>一覧のフォントサイズ（WPF の DIP）。</summary>
     public double ListFontSize { get; set; } = 13;
 

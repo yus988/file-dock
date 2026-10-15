@@ -56,6 +56,25 @@ internal sealed partial class DockManager
     /// </summary>
     public bool TabWheelSwitchedWhileRightDown { get; set; }
 
+    /// <summary>タブ帯に収まらないとき折り返す（false なら 1 行で横スクロール。DESIGN 4.1）。</summary>
+    public bool WrapTabs { get; private set; } = true;
+
+    /// <summary>折り返すときの最大行数。</summary>
+    public int MaxTabRows { get; private set; } = 3;
+
+    /// <summary>タブの並べ方を変えて、すべてのグループ（フローティングを含む）へ反映する。</summary>
+    public void SetTabStripOptions(bool wrap, int maxRows)
+    {
+        maxRows = Math.Clamp(maxRows, 1, TabStripLayout.MaxRowsLimit);
+        if (WrapTabs == wrap && MaxTabRows == maxRows) return;
+        WrapTabs = wrap;
+        MaxTabRows = maxRows;
+        foreach (var (_, host) in Hosts)
+        {
+            foreach (var control in host.GroupControls) control.ApplyTabStripOptions();
+        }
+    }
+
     /// <summary>タブの右クリックメニュー。</summary>
     public Func<DockItem, ContextMenu?>? ContextMenuProvider { get; set; }
 
