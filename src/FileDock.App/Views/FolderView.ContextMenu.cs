@@ -28,7 +28,8 @@ public partial class FolderView
             return;
         }
 
-        var item = ItemFromSource(source);
+        // 詳細表示の名前以外の列は空き部分と同じ（背景のメニュー。2026-10-18 ユーザー指示: 何も無いところの右クリックで新規作成）
+        var item = IsOutsideNameInRow(source) ? null : ItemFromSource(source);
         var screen = List.PointToScreen(Mouse.GetPosition(List));
         // Shift+右クリックだけが拡張メニュー（整理しない。DESIGN 4.6.1）
         var extended = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;

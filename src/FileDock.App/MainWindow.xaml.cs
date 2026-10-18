@@ -413,23 +413,23 @@ public partial class MainWindow : Window
                 _tabs.SelectAdjacentTab(origin, forward: (Keyboard.Modifiers & ModifierKeys.Shift) == 0);
             e.Handled = true;
         }
-        else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        else if (FolderView.RealKey(e) == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             _tabs.ReopenClosedTab();
             e.Handled = true;
         }
-        else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && DockGroupControl.StripUnderMouse() is { } stripGroup)
+        else if (FolderView.RealKey(e) == Key.V && Keyboard.Modifiers == ModifierKeys.Control && DockGroupControl.StripUnderMouse() is { } stripGroup)
         {
             // タブ帯の上での Ctrl+V: クリップボードのパスを新しいタブで開く（DESIGN 4.5）
             _dock.PasteOnStripRequested?.Invoke(stripGroup.Group);
             e.Handled = true;
         }
-        else if (e.Key == Key.V && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
+        else if (FolderView.RealKey(e) == Key.V && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
         {
             _tabs.OpenClipboardPathInNewTab(null);
             e.Handled = true;
         }
-        else if (e.Key == Key.E && Keyboard.Modifiers == ModifierKeys.Control)
+        else if (FolderView.RealKey(e) == Key.E && Keyboard.Modifiers == ModifierKeys.Control)
         {
             // タブの検索（DESIGN 4.1）。押したウィンドウ（フローティングを含む）に出す
             ToggleTabSearch(sender as Window ?? this);
@@ -441,12 +441,13 @@ public partial class MainWindow : Window
     {
         // FolderView 外（パネル・空のグループ）にフォーカスがあるときのタブ操作
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
-        if (e.Key == Key.T)
+        var key = FolderView.RealKey(e);
+        if (key == Key.T)
         {
             _tabs.OpenFolderTab(DefaultFolder);
             e.Handled = true;
         }
-        else if (e.Key == Key.W && _tabs.ActiveFolderView is { } v)
+        else if (key == Key.W && _tabs.ActiveFolderView is { } v)
         {
             _tabs.RequestCloseTab(v);
             e.Handled = true;

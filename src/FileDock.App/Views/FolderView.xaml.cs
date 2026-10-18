@@ -455,7 +455,7 @@ public partial class FolderView : UserControl, IDisposable
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var key = RealKey(e);
         var mods = Keyboard.Modifiers;
         var ctrl = mods == ModifierKeys.Control;
         var ctrlShift = mods == (ModifierKeys.Control | ModifierKeys.Shift);
@@ -484,6 +484,7 @@ public partial class FolderView : UserControl, IDisposable
                 e.Handled = true;
                 return;
             case Key.F when ctrl:
+            case Key.F3 when mods == ModifierKeys.None:
                 FocusFilter();
                 e.Handled = true;
                 return;
@@ -552,12 +553,22 @@ public partial class FolderView : UserControl, IDisposable
                     e.Handled = true;
                 }
                 break;
+            case Key.Enter when alt:
+                // プロパティ（エクスプローラーと同じ。未選択なら今のフォルダー）
+                ShowPropertiesForSelection();
+                e.Handled = true;
+                break;
             case Key.Enter when mods == ModifierKeys.None || ctrl:
                 OpenSelection(newTab: ctrl);
                 e.Handled = true;
                 break;
             case Key.Delete when mods == ModifierKeys.None || mods == ModifierKeys.Shift:
                 DeleteSelection(permanent: mods == ModifierKeys.Shift);
+                e.Handled = true;
+                break;
+            case Key.D when ctrl:
+                // エクスプローラーと同じく、ごみ箱へ
+                DeleteSelection(permanent: false);
                 e.Handled = true;
                 break;
             case Key.F2 when mods == ModifierKeys.None:
@@ -594,6 +605,25 @@ public partial class FolderView : UserControl, IDisposable
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// 押されたキー。Alt との組み合わせは SystemKey、日本語入力（IME）がオンのときは ImeProcessedKey に本当のキーが入る
+    /// （IME がオンのままだと Ctrl+Shift+N などが ImeProcessed になって効かない）。
+    /// </summary>
+    internal static Key RealKey(KeyEventArgs e) => e.Key switch
+    {
+        Key.System => e.SystemKey,
+        Key.ImeProcessed => e.ImeProcessedKey,
+        _ => e.Key,
+    };
+
+    private void ShowPropertiesForSelection()
+    {
+        if (OwnerWindow is not { } w) return;
+        var paths = SelectedItems.Where(i => !i.IsMissing).Select(i => i.FullPath).ToList();
+        if (paths.Count == 0 && ViewModel.CurrentPath is { } folder) paths.Add(folder);
+        if (paths.Count > 0) _services.Launcher.ShowProperties(w, paths);
     }
 
     private void OnListTextInput(object sender, TextCompositionEventArgs e)

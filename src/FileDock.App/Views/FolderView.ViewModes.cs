@@ -58,6 +58,8 @@ public partial class FolderView
         List.MouseDoubleClick += OnListBackgroundDoubleClick;
         // 詳細表示では名前の列だけを項目として扱う（日時・種類などの列のクリックは空き部分と同じ。DESIGN 4.3）
         List.PreviewMouseLeftButtonDown += OnListPreviewOutsideNameDown;
+        // 右ボタンも同じ（行を選ばない。メニューは背景のもの）
+        List.PreviewMouseRightButtonDown += OnListPreviewOutsideNameRightDown;
         // クリックした項目を範囲選択の起点にする（Shift なしのクリック）
         List.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) =>
         {
@@ -348,6 +350,14 @@ public partial class FolderView
             e.Handled = true;
             return;
         }
+        if (Keyboard.Modifiers == ModifierKeys.None && List.SelectedItems.Count > 0) List.SelectedItems.Clear();
+        List.Focus();
+        e.Handled = true;
+    }
+
+    private void OnListPreviewOutsideNameRightDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsOutsideNameInRow(e.OriginalSource as DependencyObject)) return;
         if (Keyboard.Modifiers == ModifierKeys.None && List.SelectedItems.Count > 0) List.SelectedItems.Clear();
         List.Focus();
         e.Handled = true;

@@ -232,7 +232,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
-                <local:FileListView x:Name="List" Grid.Row="1"
+                <local:FileListView x:Name="List" Grid.Row="1" InputMethod.IsInputMethodEnabled="False"
                           ItemsSource="{Binding Items}"
                           SelectionMode="Extended"
                           BorderThickness="0,1,0,0"

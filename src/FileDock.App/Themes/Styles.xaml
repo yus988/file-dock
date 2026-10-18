@@ -2,6 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <FontFamily x:Key="UiFont">Segoe UI, Yu Gothic UI</FontFamily>
+    <!-- 入力欄（TextBox）用。日本語入力が遅い（2026-10-18）ため日本語のフォントを先にする（Controls.xaml の TextBox） -->
+    <FontFamily x:Key="InputFont">Yu Gothic UI, Segoe UI</FontFamily>
     <FontFamily x:Key="GlyphFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <!-- プレビューのテキスト（等幅。日本語は MS ゴシックで補う） -->
     <FontFamily x:Key="MonoFont">Consolas, MS Gothic</FontFamily>

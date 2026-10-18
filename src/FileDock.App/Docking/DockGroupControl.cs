@@ -110,6 +110,8 @@ internal sealed class DockTabHeader : Border
 
         if (_isActive) _topLine.SetResourceReference(Shape.FillProperty, _isGroupActive ? "DockAccentBrush" : "DockInactiveLineBrush");
         else _topLine.Fill = Brushes.Transparent;
+        // アクティブなグループの枠（2px）の上端と重ならないよう、その内側に引く
+        _topLine.Margin = new Thickness(-10, _isActive && _isGroupActive ? 2 : 0, -4, 0);
 
         _text.SetResourceReference(TextBlock.ForegroundProperty, _isActive ? "DockTabActiveTextBrush" : "DockTabTextBrush");
         _lock.Visibility = Item.IsLocked ? Visibility.Visible : Visibility.Hidden;

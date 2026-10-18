@@ -17,7 +17,8 @@ public partial class FolderView
 
     private void InitializeGestures()
     {
-        List.PreviewMouseRightButtonDown += OnGestureRightDown;
+        // 名前以外の列の押し下げは OnListPreviewOutsideNameRightDown が止めるので、止めた後も受け取る
+        List.AddHandler(PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler(OnGestureRightDown), handledEventsToo: true);
         List.PreviewMouseMove += OnGestureMove;
         // 右ボタン + ホイールのタブ切り替え（DockGroupControl）が離しを止めたときも、捕まえたマウスを放す
         List.AddHandler(PreviewMouseRightButtonUpEvent, new MouseButtonEventHandler(OnGestureRightUp), handledEventsToo: true);
