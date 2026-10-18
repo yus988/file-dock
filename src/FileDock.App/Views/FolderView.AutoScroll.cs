@@ -76,12 +76,16 @@ public partial class FolderView
     {
         if (ItemFromSource(source) is null) return false;
         if (IsIconMode) return true;
-        // 行（GridViewRowPresenter）の直下のセル（ContentPresenter）が名前の列のテンプレートか
-        DependencyObject? child = null;
-        for (var d = source; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        // 名前の列の幅の中か（文字の上でなくてよい。2026-10-18 ユーザー指示: 文字の右の空きでも選べるように）。
+        // 列は並べ替えられるので、表示順に幅を足して名前の列の左右を出す
+        if (FindAncestor<ListViewItem>(source) is not { } row || FindDescendant<GridViewRowPresenter>(row) is not { } presenter) return false;
+        var x = Mouse.GetPosition(presenter).X;
+        var left = 0.0;
+        foreach (var col in Columns.Columns)
         {
-            if (d is GridViewRowPresenter) return child is ContentPresenter cell && ReferenceEquals(cell.ContentTemplate, NameColumn.CellTemplate);
-            child = d;
+            // 先頭の列なら、行の左の余白も名前の列に含める
+            if (ReferenceEquals(col, NameColumn)) return (left == 0 || x >= left) && x < left + col.ActualWidth;
+            left += col.ActualWidth;
         }
         return false;
     }
