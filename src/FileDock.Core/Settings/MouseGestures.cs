@@ -11,7 +11,7 @@ public sealed record MouseGestureBinding(string Gesture, string Action);
 
 public static class MouseGestures
 {
-    /// <summary>既定の割り当て（2026-10-18 ユーザー指示）。</summary>
+    /// <summary>既定の割り当て（2026-10-18 ユーザー指示。↓↑ = 閉じたタブを開き直す も同日追加）。</summary>
     public static IReadOnlyList<MouseGestureBinding> Defaults { get; } =
     [
         new("L", nameof(MouseGestureAction.Back)),
@@ -19,6 +19,7 @@ public static class MouseGestures
         new("U", nameof(MouseGestureAction.NewTab)),
         new("D", nameof(MouseGestureAction.CloseTab)),
         new("UD", nameof(MouseGestureAction.Refresh)),
+        new("DU", nameof(MouseGestureAction.ReopenClosedTab)),
     ];
 
     /// <summary>L R U D の並びに直す（矢印・小文字を受け付け、同じ向きの連続は 1 つにまとめる）。解釈できなければ空。</summary>

@@ -72,6 +72,7 @@ internal static class PerfCapture
                 if (step is "sort" or "sort1") await MeasureSorts(window, active, counters, step == "sort1" ? 1 : 2);
                 else if (step == "overflow") await MeasureOverflow(window, counters);
                 else if (step == "uia") ReportAutomationTree(window);
+                else if (step == "rename") await MeasureRename(window, active);
                 else if (step.StartsWith("select", StringComparison.Ordinal) && int.TryParse(step["select".Length..], out var n))
                 {
                     // 先頭から n 件を選ぶ（選択を保ったままの並べ替えの確認用）
@@ -119,6 +120,39 @@ internal static class PerfCapture
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// 名前変更の入力: 先頭の項目の名前変更を始めて 1 文字ずつ入れ、1 文字ごとの時間を出す。最後に元の名前へ戻して確定する
+    /// （名前は変わらない。それでも確認はテスト用のフォルダーで行う）。
+    /// </summary>
+    private static async Task MeasureRename(MainWindow window, FolderView active)
+    {
+        if (active.ViewModel.Items.FirstOrDefault() is not { } item) return;
+        active.BeginRename(item);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await Task.Delay(300);
+        // 画面外の非アクティブなウィンドウではフォーカスが入らないので、入力欄を探して直接入れる
+        if (FolderView.FindDescendant<TextBox>((DependencyObject)active.FindName("List")) is not { } box)
+        {
+            Console.Out.WriteLine("perf rename: 入力欄がありません");
+            return;
+        }
+        var original = box.Text;
+        var times = new List<string>();
+        foreach (var c in "abcdefghijkl")
+        {
+            var (sync, settled, gap) = await Measure(window, () =>
+            {
+                box.SelectedText = c.ToString();
+                box.CaretIndex = box.Text.Length;
+            });
+            times.Add($"{sync}/{settled}/{gap}");
+        }
+        Console.Out.WriteLine($"perf rename（UI/落ち着くまで/最大の空白 ms）: {string.Join(" ", times)}");
+        box.Text = original;
+        item.IsRenaming = false;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>▾ すべてのタブ: メニューの表示と、メニューからのタブの切替。</summary>

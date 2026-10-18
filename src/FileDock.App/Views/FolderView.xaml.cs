@@ -365,7 +365,11 @@ public partial class FolderView : UserControl, IDisposable
         }
         else if (e.Focus && ShouldTakeFocus)
         {
-            Dispatcher.InvokeAsync(() => FocusItem(first), DispatcherPriority.Loaded);
+            // 待つ間に別のペインへ移っていたら取らない
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (ShouldTakeFocus) FocusItem(first);
+            }, DispatcherPriority.Loaded);
         }
     }
 

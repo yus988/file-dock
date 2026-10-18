@@ -128,6 +128,8 @@ internal sealed class DockGroupControl : Grid
     private readonly Grid _strip;
     private readonly DockTabPanel _tabs;
     private readonly Button _overflow;
+    private readonly Button _newTab;
+    private readonly Border _activeFrame;
     private readonly Grid _content;
     private readonly Dictionary<DockItem, DockTabHeader> _headers = new();
 
@@ -142,11 +144,12 @@ internal sealed class DockGroupControl : Grid
         _strip = new Grid();
         _strip.SetResourceReference(BackgroundProperty, "DockBackgroundBrush");
         _strip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _strip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _strip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         // タブ帯の下端の線（アクティブなタブの白い背景で隠れ、中身とつながって見える）
         var baseLine = new Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         baseLine.SetResourceReference(Shape.FillProperty, "DockBorderBrush");
-        SetColumnSpan(baseLine, 2);
+        SetColumnSpan(baseLine, 3);
         _strip.Children.Add(baseLine);
 
         _tabs = new DockTabPanel { Wrap = manager.WrapTabs, MaxRows = manager.MaxTabRows, MinHeight = StripHeight };
@@ -157,8 +160,24 @@ internal sealed class DockGroupControl : Grid
         _overflow = new Button { Visibility = Visibility.Hidden, Height = StripHeight, VerticalAlignment = VerticalAlignment.Top };
         _overflow.SetResourceReference(StyleProperty, "DockOverflowButton");
         _overflow.Click += OnOverflowClick;
-        SetColumn(_overflow, 1);
+        SetColumn(_overflow, 2);
         _strip.Children.Add(_overflow);
+
+        // 新しいタブ（フォルダ・タグのタブのグループだけ。DESIGN 4.1）。ツールチップのとおり、タブ帯の上で Ctrl+V でもクリップボードのパスを開く
+        _newTab = new Button
+        {
+            Content = "",
+            Width = 24,
+            FontSize = 11,
+            Height = StripHeight,
+            VerticalAlignment = VerticalAlignment.Top,
+            Visibility = Visibility.Collapsed,
+            ToolTip = "新しいタブ（Ctrl+T）\nタブ帯の上で Ctrl+V: クリップボードのパスを新しいタブで開く",
+        };
+        _newTab.SetResourceReference(StyleProperty, "DockOverflowButton");
+        _newTab.Click += (_, _) => Manager.NewTabRequested?.Invoke(Group);
+        SetColumn(_newTab, 1);
+        _strip.Children.Add(_newTab);
         Children.Add(_strip);
 
         _content = new Grid { ClipToBounds = true };
@@ -169,11 +188,20 @@ internal sealed class DockGroupControl : Grid
         Children.Add(contentBorder);
         ContentBorder = contentBorder;
 
+        // アクティブなグループの枠（2026-10-18 ユーザー指示: どのペインで操作するのか分かりやすく）。重ねて描くだけで、配置は動かさない
+        _activeFrame = new Border { BorderThickness = new Thickness(2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        _activeFrame.SetResourceReference(Border.BorderBrushProperty, "DockAccentBrush");
+        SetRowSpan(_activeFrame, 2);
+        Children.Add(_activeFrame);
+
         IsKeyboardFocusWithinChanged += (_, e) =>
         {
             if ((bool)e.NewValue) Manager.SetActiveGroup(Group, fromFocus: true);
         };
         contentBorder.PreviewMouseDown += (_, _) => Manager.SetActiveGroup(Group, fromFocus: true);
+        // クリックでアクティブにしたのにキーボードのフォーカスが別のグループに残ると、キー操作（Ctrl+Shift+N など）が
+        // 枠の出ていない方で行われる。押した処理が済んだ後、フォーカスがこのグループに無ければ、アクティブなタブへ移す
+        PreviewMouseDown += (_, _) => Dispatcher.InvokeAsync(SyncKeyboardFocus, System.Windows.Threading.DispatcherPriority.Input);
 
         // 右ボタンを押したままのホイールでタブを切り替える（DESIGN 4.9。タブ帯・中身のどちらの上でも）
         PreviewMouseRightButtonDown += (_, _) => Manager.TabWheelSwitchedWhileRightDown = false;
@@ -244,10 +272,32 @@ internal sealed class DockGroupControl : Grid
         else if (element is FrameworkElement { Parent: ContentControl c } && ReferenceEquals(c.Content, element)) c.Content = null;
     }
 
+    /// <summary>マウスの下にあるタブ帯のグループ（タブ帯の上でなければ null）。</summary>
+    public static DockGroupControl? StripUnderMouse()
+    {
+        for (var d = Mouse.DirectlyOver as DependencyObject; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d is DockGroupControl g) return g._strip.IsMouseOver ? g : null;
+        }
+        return null;
+    }
+
+    private void SyncKeyboardFocus()
+    {
+        if (!IsVisible || IsKeyboardFocusWithin || !ReferenceEquals(Manager.ActiveGroup, Group)) return;
+        // メニュー・ドラッグ中などの別のウィンドウ（Popup を含む）にフォーカスがあるときは触らない
+        if (Keyboard.FocusedElement is DependencyObject focused && Window.GetWindow(focused) is { } w && !ReferenceEquals(w, Window.GetWindow(this))) return;
+        if (Mouse.Captured is not null) return;
+        if (Group.ActiveItem is { } item) Manager.Activate(item, focus: true);
+    }
+
     /// <summary>アクティブなタブ・グループの表示を更新する（構造は変えない）。</summary>
     public void UpdateState()
     {
         var groupActive = ReferenceEquals(Manager.ActiveGroup, Group);
+        _activeFrame.Visibility = groupActive ? Visibility.Visible : Visibility.Collapsed;
+        _newTab.Visibility = Manager.NewTabRequested is not null && (Group.Items.Count == 0 || Group.Items.Any(i => i.IsDocument))
+            ? Visibility.Visible : Visibility.Collapsed;
         foreach (var item in Group.Items)
         {
             var active = ReferenceEquals(item, Group.ActiveItem);

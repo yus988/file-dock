@@ -163,6 +163,26 @@ public sealed partial class TabManager : ITabManager
         return view;
     }
 
+    /// <summary>
+    /// クリップボードのパスを新しいタブで開く（タブ帯の上での Ctrl+V・Ctrl+Shift+V。DESIGN 4.5）。group を渡したらそのグループに置く。
+    /// ファイルならその親フォルダーを開いて選ぶ。パスとして読めなければトーストで知らせて false。
+    /// </summary>
+    public bool OpenClipboardPathInNewTab(DockGroup? group)
+    {
+        var text = _services.Clipboard.GetText();
+        if (!FileDock.Core.Paths.PathInput.TryParse(text, out var target, _services.ResolveShellPath))
+        {
+            ActiveFolderView?.ShowToast(string.IsNullOrWhiteSpace(text) ? "クリップボードにテキストがありません" : "クリップボードの内容をパスとして解釈できませんでした", isError: true);
+            return false;
+        }
+        if (group is not null && _dock.LayoutOf(group) is not null) _dock.SetActiveGroup(group, fromFocus: false);
+        var view = OpenFolderTab(target.FolderPath, activate: true, target.ItemToSelect);
+        var requested = FileDock.Core.Paths.PathInput.Normalize(text, _services.ResolveShellPath);
+        if (requested is not null && target.ItemToSelect is null && !FileDock.Core.Paths.PathUtil.PathEquals(requested, target.FolderPath))
+            view.ShowToast($"見つからないため、{FileDock.Core.Paths.PathUtil.GetDisplayName(target.FolderPath)} を開きました", isError: true);
+        return true;
+    }
+
     public FolderView OpenOrReuseFolderTab(string path, bool activate = true, string? selectItem = null)
     {
         if (!_services.Settings.ReuseOpenFolderTab || FindFolderTab(path) is not { } existing) return OpenFolderTab(path, activate, selectItem);
@@ -501,7 +521,8 @@ public sealed partial class TabManager : ITabManager
     {
         view.Dispatcher.InvokeAsync(() =>
         {
-            if (view.IsVisible && !view.IsKeyboardFocusWithin) view.FocusListKeepScroll();
+            // 待っている間に別のタブ・グループへ移っていたら取り返さない（フォーカスが元のペインに戻る違和感の元）
+            if (view.IsVisible && !view.IsKeyboardFocusWithin && ReferenceEquals(view.Tabs.ActiveFolderView, view)) view.FocusListKeepScroll();
         }, DispatcherPriority.Loaded);
     }
 

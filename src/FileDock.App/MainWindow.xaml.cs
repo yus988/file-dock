@@ -52,6 +52,14 @@ public partial class MainWindow : Window
         Closed += (_, _) => services.Theme.Changed -= OnThemeChanged;
 
         _dock.ContextMenuProvider = BuildTabMenu;
+        _dock.NewTabRequested = group =>
+        {
+            // そのグループのアクティブなフォルダーを新しいタブで（Ctrl+T と同じ）
+            var current = (group.ActiveItem?.Content as FolderView)?.ViewModel.CurrentPath;
+            _dock.SetActiveGroup(group, fromFocus: false);
+            _tabs.OpenFolderTab(current ?? DefaultFolder);
+        };
+        _dock.PasteOnStripRequested = group => _tabs.OpenClipboardPathInNewTab(group);
         _dock.CloseRequested += OnCloseRequested;
         _dock.ItemActivated += (_, _) => UpdateTitle();
         _tabs.TitlesRefreshed += (_, _) => UpdateTitle();
@@ -408,6 +416,17 @@ public partial class MainWindow : Window
         else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             _tabs.ReopenClosedTab();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && DockGroupControl.StripUnderMouse() is { } stripGroup)
+        {
+            // タブ帯の上での Ctrl+V: クリップボードのパスを新しいタブで開く（DESIGN 4.5）
+            _dock.PasteOnStripRequested?.Invoke(stripGroup.Group);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.V && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            _tabs.OpenClipboardPathInNewTab(null);
             e.Handled = true;
         }
         else if (e.Key == Key.E && Keyboard.Modifiers == ModifierKeys.Control)

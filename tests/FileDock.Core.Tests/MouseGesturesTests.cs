@@ -24,7 +24,8 @@ public class MouseGesturesTests
     [InlineData("U", MouseGestureAction.NewTab)]
     [InlineData("D", MouseGestureAction.CloseTab)]
     [InlineData("UD", MouseGestureAction.Refresh)]
-    [InlineData("DU", MouseGestureAction.None)]
+    [InlineData("DU", MouseGestureAction.ReopenClosedTab)]
+    [InlineData("LR", MouseGestureAction.None)]
     public void DefaultBindings(string gesture, MouseGestureAction expected)
         => Assert.Equal(expected, MouseGestures.Resolve(null, gesture));
 

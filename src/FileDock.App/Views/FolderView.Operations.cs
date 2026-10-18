@@ -331,7 +331,11 @@ public partial class FolderView
         {
             SelectOnly([updated]);
             List.ScrollIntoView(updated);
-            if (refocus) _ = Dispatcher.InvokeAsync(() => FocusItem(updated), DispatcherPriority.Loaded);
+            if (refocus) _ = Dispatcher.InvokeAsync(() =>
+            {
+                // 名前の変更を待つ間に別のペインへ移っていたら取らない
+                if (IsVisible && ReferenceEquals(_tabs.ActiveFolderView, this)) FocusItem(updated);
+            }, DispatcherPriority.Loaded);
         }
     }
 

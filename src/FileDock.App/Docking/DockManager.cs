@@ -78,6 +78,12 @@ internal sealed partial class DockManager
     /// <summary>タブの右クリックメニュー。</summary>
     public Func<DockItem, ContextMenu?>? ContextMenuProvider { get; set; }
 
+    /// <summary>タブ帯の「＋」（フォルダ・タグのタブのグループ）。null なら「＋」を出さない。</summary>
+    public Action<DockGroup>? NewTabRequested { get; set; }
+
+    /// <summary>タブ帯の上での Ctrl+V（クリップボードのパスを新しいタブで開く）。</summary>
+    public Action<DockGroup>? PasteOnStripRequested { get; set; }
+
     /// <summary>アクティブなグループ（木から外れていれば null）。</summary>
     public DockGroup? ActiveGroup => _activeGroup is not null && LayoutOf(_activeGroup) is not null ? _activeGroup : null;
 
