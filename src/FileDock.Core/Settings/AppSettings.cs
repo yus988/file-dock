@@ -74,6 +74,12 @@ public sealed class AppSettings
     /// <summary>詳細表示の列（並び順 = リストの順）。null なら既定（DESIGN 4.3）。</summary>
     public List<ListColumnSetting>? ListColumns { get; set; }
 
+    /// <summary>一覧で右ボタンを押したまま動かすジェスチャー（DESIGN 4.16）。</summary>
+    public bool MouseGesturesEnabled { get; set; } = true;
+
+    /// <summary>ジェスチャーの割り当て。null なら既定（MouseGestures.Defaults）。</summary>
+    public List<MouseGestureBinding>? MouseGestureBindings { get; set; }
+
     /// <summary>テーマ（DESIGN 4.12）。System はシステムのアプリのモード（AppsUseLightTheme）に合わせる。</summary>
     public AppTheme Theme { get; set; } = AppTheme.System;
 }

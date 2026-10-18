@@ -94,6 +94,7 @@ public partial class FolderView : UserControl, IDisposable
         InitializeTagChips();
         InitializeViewModes();
         InitializeAutoScroll();
+        InitializeGestures();
         InteractiveResize.Ended += OnInteractiveResizeEnded;
 
         PreviewKeyDown += OnPreviewKeyDown;
@@ -500,8 +501,7 @@ public partial class FolderView : UserControl, IDisposable
                 e.Handled = true;
                 return;
             case Key.T when ctrl:
-                var current = ViewModel.CurrentPath ?? _tabs.ActiveFolderView?.ViewModel.CurrentPath;
-                _tabs.OpenFolderTab(current ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                OpenNewTabFromHere();
                 e.Handled = true;
                 return;
             case Key.W when ctrl:

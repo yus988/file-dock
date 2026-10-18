@@ -19,6 +19,7 @@ public static partial class CaptureRunner
 {
     private static int _finished;
     private static string? _output;
+    private static double _settingsScroll;
 
     public static void Start(App app, StartupOptions o)
     {
@@ -165,6 +166,13 @@ public static partial class CaptureRunner
         {
             view.SetFilterText(state["filter:".Length..]);
         }
+        else if (state.StartsWith("settings:", StringComparison.OrdinalIgnoreCase))
+        {
+            // settings:<縦のスクロール量（DIP）> … 設定画面を下までスクロールして保存する
+            _settingsScroll = double.Parse(state["settings:".Length..], System.Globalization.CultureInfo.InvariantCulture);
+            await ApplyUiState(window, "settings");
+            _settingsScroll = 0;
+        }
         else if (state.StartsWith("goto:", StringComparison.OrdinalIgnoreCase))
         {
             // ロック中のタブなら右隣の新しいタブで開く（DESIGN 4.1）
@@ -195,6 +203,11 @@ public static partial class CaptureRunner
                     settings.Top = window.Top;
                     settings.Show();
                     await Task.Delay(600);
+                    if (_settingsScroll > 0 && Views.FolderView.FindDescendant<System.Windows.Controls.ScrollViewer>(settings) is { } sv)
+                    {
+                        sv.ScrollToVerticalOffset(_settingsScroll);
+                        await Task.Delay(200);
+                    }
                     var path = Path.Combine(Path.GetDirectoryName(_output!)!, Path.GetFileNameWithoutExtension(_output) + "-settings.png");
                     Save(settings, path);
                     Console.Out.WriteLine($"保存しました: {path}");
