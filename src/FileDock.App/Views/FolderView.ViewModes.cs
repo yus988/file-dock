@@ -328,15 +328,26 @@ public partial class FolderView
     {
         if (e.Handled || e.ChangedButton != MouseButton.Left || Keyboard.Modifiers != ModifierKeys.None) return;
         if (!IsBackgroundHit(e.OriginalSource as DependencyObject)) return;
-        if (!_services.Settings.DoubleClickBackgroundGoesUp || ViewModel.Mode != ItemSourceKind.Folder || !ViewModel.CanGoUp) return;
+        if (TryGoUpFromBackground()) e.Handled = true;
+    }
+
+    private bool TryGoUpFromBackground()
+    {
+        if (!_services.Settings.DoubleClickBackgroundGoesUp || ViewModel.Mode != ItemSourceKind.Folder || !ViewModel.CanGoUp) return false;
         ViewModel.GoUp();
-        e.Handled = true;
+        return true;
     }
 
     /// <summary>詳細表示で、行の名前以外の列を押したら選択しない（選択を外すだけ。ダブルクリックは空き部分として上の階層へ）。</summary>
     private void OnListPreviewOutsideNameDown(object sender, MouseButtonEventArgs e)
     {
         if (!IsOutsideNameInRow(e.OriginalSource as DependencyObject)) return;
+        // 2 回目の押し下げで上の階層へ（ここで押し下げを止めるので、一覧の MouseDoubleClick に頼らずここで行う）
+        if (e.ClickCount == 2 && Keyboard.Modifiers == ModifierKeys.None && TryGoUpFromBackground())
+        {
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers == ModifierKeys.None && List.SelectedItems.Count > 0) List.SelectedItems.Clear();
         List.Focus();
         e.Handled = true;
@@ -345,7 +356,7 @@ public partial class FolderView
     /// <summary>詳細表示で、行の上だが名前の列のセルではないところか。</summary>
     private bool IsOutsideNameInRow(DependencyObject? source)
         => source is not null && !IsIconMode && FindAncestor<TextBoxBase>(source) is null
-           && ItemFromSource(source) is not null && !IsNameHit(source);
+           && FindAncestor<ButtonBase>(source) is null && ItemFromSource(source) is not null && !IsNameHit(source);
 
     /// <summary>項目・見出し・スクロールバー・入力欄のどれでもない一覧の部分か（詳細表示の名前以外の列も空き部分とみなす）。</summary>
     private bool IsBackgroundHit(DependencyObject? source)

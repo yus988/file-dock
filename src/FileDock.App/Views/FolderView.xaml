@@ -20,17 +20,17 @@
         </DataTemplate>
         <DataTemplate x:Key="NameHoverCopyTemplate">
             <Button x:Name="HoverCopy" Style="{StaticResource HoverCopyButton}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,1,0"
+                    VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,4,0"
                     Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
         </DataTemplate>
         <!-- 音声・動画の ▶ / ■（DESIGN 4.14。表示条件は MediaPlayButton が自分で決める） -->
         <DataTemplate x:Key="NameMediaButtonTemplate">
             <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,25,0"
+                                   VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,1,0"
                                    IsRowHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
         </DataTemplate>
 
-        <!-- 名前セル: アイコン + 名前 + タグの色点。名前変更の TextBox・ホバーのコピーボタン・▶ は重ねて出す（行の幅を動かさない） -->
+        <!-- 名前セル: アイコン + 名前 + タグの色点。名前変更の TextBox・▶ は重ねて出す（ホバーのコピーボタンは行の右端。FileRowStyle）（行の幅を動かさない） -->
         <DataTemplate x:Key="NameCellTemplate">
             <Grid x:Name="Root" MinHeight="20">
                 <Grid.ColumnDefinitions>
@@ -57,7 +57,6 @@
                                ToolTip="{Binding DisplayName}" ToolTipOpening="OnNameToolTipOpening" />
                 </DockPanel>
                 <ContentControl x:Name="RenameHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
-                <ContentControl x:Name="HoverHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
                 <ContentControl x:Name="MediaHost" Grid.Column="1" Focusable="False" IsTabStop="False" />
             </Grid>
             <DataTemplate.Triggers>
@@ -68,15 +67,6 @@
                     <Setter TargetName="MediaHost" Property="Content" Value="{Binding}" />
                     <Setter TargetName="MediaHost" Property="ContentTemplate" Value="{StaticResource NameMediaButtonTemplate}" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True" />
-                        <Condition Binding="{Binding IsMissing}" Value="False" />
-                        <Condition Binding="{Binding IsRenaming}" Value="False" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter TargetName="HoverHost" Property="Content" Value="{Binding}" />
-                    <Setter TargetName="HoverHost" Property="ContentTemplate" Value="{StaticResource NameHoverCopyTemplate}" />
-                </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsMissing}" Value="True">
                     <Setter TargetName="NameText" Property="TextDecorations" Value="Strikethrough" />
                 </DataTrigger>

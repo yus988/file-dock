@@ -106,12 +106,27 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ListViewItem">
                     <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" SnapsToDevicePixels="True">
-                        <GridViewRowPresenter Columns="{TemplateBinding GridView.ColumnCollection}"
-                                              Content="{TemplateBinding Content}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              SnapsToDevicePixels="True" />
+                        <Grid>
+                            <GridViewRowPresenter Columns="{TemplateBinding GridView.ColumnCollection}"
+                                                  Content="{TemplateBinding Content}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  SnapsToDevicePixels="True" />
+                            <!-- ホバーのパスのコピー。名前を押すときに当たらないよう行の右端に重ねる（2026-10-18 ユーザー指示）。
+                                 テンプレートは一覧（FolderView）のリソースにあり、ホバー中だけ作る -->
+                            <ContentControl x:Name="RowHoverHost" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            Focusable="False" IsTabStop="False" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding IsMissing}" Value="False" />
+                                <Condition Binding="{Binding IsRenaming}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="RowHoverHost" Property="Content" Value="{Binding}" />
+                            <Setter TargetName="RowHoverHost" Property="ContentTemplate" Value="{DynamicResource NameHoverCopyTemplate}" />
+                        </MultiDataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
                         </Trigger>
