@@ -7,7 +7,10 @@ using FileDock.Core.Preview;
 
 namespace FileDock.App.Views;
 
-/// <summary>プレビューの動画・音声（MediaElement + 再生 / 一時停止・シークバー・ミュート・音量）。</summary>
+/// <summary>
+/// プレビューの動画・音声（再生 / 一時停止・シークバー・ミュート・音量）。再生は MediaElement、開けなければ WinRT の MediaPlayer で
+/// 開き直す（PreviewPlayers.cs。2026-10-18: iPhone の空間オーディオ付きの .mov が MediaElement で開けなかった）。
+/// </summary>
 public partial class PreviewPanel
 {
     private const string PlayGlyph = "";
@@ -31,11 +34,19 @@ public partial class PreviewPanel
     // 選んだままだと別のアプリでの上書き保存・同名の置き換えが失敗する）。再生でここから開き直す
     private TimeSpan? _parkedAt;
 
+    private WpfPreviewPlayer _wpfPlayer = null!;
+    private WinRtPreviewPlayer _winRtPlayer = null!;
+    // 今使っている再生エンジン（開くたびに MediaElement から始める）
+    private IPreviewPlayer _player = null!;
+
     /// <summary>再生中か（キャプチャ・確認用）。</summary>
     internal bool IsPlaying => _isPlaying;
 
     /// <summary>開いているメディアのパス（無ければ null）。</summary>
     internal string? MediaPath => _mediaPath;
+
+    /// <summary>WinRT の再生で開き直したか（キャプチャ・確認用）。</summary>
+    internal bool IsFallbackPlayer => ReferenceEquals(_player, _winRtPlayer);
 
     private void InitializeMedia()
     {
@@ -45,8 +56,8 @@ public partial class PreviewPanel
         _volumeSaveTimer.Tick += (_, _) =>
         {
             _volumeSaveTimer.Stop();
-            var volume = Media.Volume;
-            var muted = Media.IsMuted;
+            var volume = VolumeSlider.Value;
+            var muted = _player.IsMuted;
             if (Math.Abs(_services.Settings.PreviewVolume - volume) < 0.001 && _services.Settings.PreviewMuted == muted) return;
             _services.UpdateSettings(s =>
             {
@@ -55,20 +66,26 @@ public partial class PreviewPanel
             });
         };
 
-        Media.MediaOpened += OnMediaOpened;
-        Media.MediaFailed += OnMediaFailed;
-        Media.MediaEnded += OnMediaEnded;
+        _wpfPlayer = new WpfPreviewPlayer(Media);
+        _winRtPlayer = new WinRtPreviewPlayer(FallbackVideo, Dispatcher);
+        _player = _wpfPlayer;
+        foreach (var player in new IPreviewPlayer[] { _wpfPlayer, _winRtPlayer })
+        {
+            player.Opened += OnMediaOpened;
+            player.Failed += OnMediaFailed;
+            player.Ended += OnMediaEnded;
+        }
 
         VolumeSlider.Value = Math.Clamp(_services.Settings.PreviewVolume, 0, 1);
         ApplyVolume(VolumeSlider.Value);
-        Media.IsMuted = _services.Settings.PreviewMuted;
+        _player.IsMuted = _services.Settings.PreviewMuted;
         UpdateMuteButton();
         VolumeSlider.ValueChanged += (_, e) =>
         {
             ApplyVolume(e.NewValue);
-            if (Media.IsMuted && e.NewValue > 0)
+            if (_player.IsMuted && e.NewValue > 0)
             {
-                Media.IsMuted = false;
+                _player.IsMuted = false;
                 UpdateMuteButton();
             }
             QueueVolumeSave();
@@ -80,7 +97,7 @@ public partial class PreviewPanel
             _seekDragging = true;
             _resumeAfterSeek = _isPlaying;
             // ドラッグ中は止めて、位置ごとのコマを表示する（ScrubbingEnabled）
-            if (_isPlaying) Media.Pause();
+            if (_isPlaying) _player.Pause();
         }));
         SeekSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) =>
         {
@@ -92,7 +109,28 @@ public partial class PreviewPanel
     }
 
     // キャプチャ（検証）モードでは音を出さない。スライダーと保存値はそのままにし、実際の出力音量だけ 0 にする
-    private void ApplyVolume(double volume) => Media.Volume = _services.IsCaptureMode ? 0 : volume;
+    private void ApplyVolume(double volume) => _player.Volume = _services.IsCaptureMode ? 0 : volume;
+
+    /// <summary>使う再生エンジンを替える（ミュート・音量を引き継ぎ、映像の描き先を切り替える）。</summary>
+    private void UsePlayer(IPreviewPlayer player)
+    {
+        var muted = _player.IsMuted;
+        _player = player;
+        _player.IsMuted = muted;
+        ApplyVolume(VolumeSlider.Value);
+        var fallback = IsFallbackPlayer;
+        Media.Visibility = fallback ? Visibility.Collapsed : Visibility.Visible;
+        FallbackVideo.Visibility = fallback ? Visibility.Visible : Visibility.Collapsed;
+        if (!fallback) _winRtPlayer.ClearPicture();
+    }
+
+    /// <summary>今の再生エンジンでファイルを開き、再生するか、最初のコマを出して止めておく。</summary>
+    private void OpenWithPlayer(string path, bool play)
+    {
+        _player.Open(path);
+        if (play) Play();
+        else _player.Pause();
+    }
 
     private void ShowMedia(string path, PreviewKind kind, int gen, CancellationToken ct)
     {
@@ -105,11 +143,12 @@ public partial class PreviewPanel
         VideoFrame.Visibility = Visibility.Visible;
         VideoFrame.Background = kind == PreviewKind.Video ? VideoBackground : Brushes.Transparent;
         // 音声でスクラブを有効にすると再生が先頭で止まったままになる（MediaOpened も来ない）ため、動画だけにする
-        Media.ScrubbingEnabled = kind == PreviewKind.Video;
+        _wpfPlayer.ScrubbingEnabled = kind == PreviewKind.Video;
+        _winRtPlayer.IsVideo = kind == PreviewKind.Video;
+        UsePlayer(_wpfPlayer);
         MediaBar.Visibility = Visibility.Visible;
         SetSeekRange(0);
         UpdateTimeText(TimeSpan.Zero, null);
-        ApplyVolume(VolumeSlider.Value);
 
         // 音声は波形（UI スレッド外で計算。読めなければ操作部だけ）
         if (kind == PreviewKind.Audio) StartWaveform(path, gen, ct);
@@ -118,16 +157,13 @@ public partial class PreviewPanel
 
         try
         {
-            // ファイル名の "%41" などを文字に戻さない URI（new Uri(path) だと別のファイルを開こうとする）
-            Media.Source = PreviewFormat.FileUri(path);
             // 一覧の ▶ で頼まれたものは自動再生の設定に関係なく再生する
-            if (TakePlayRequest(path) || _services.Settings.PreviewAutoPlay) Play();
-            else Media.Pause(); // 開いて最初のコマを出す
+            OpenWithPlayer(path, TakePlayRequest(path) || _services.Settings.PreviewAutoPlay);
         }
         catch (Exception ex)
         {
             AppLog.Error("プレビューの再生を開始できません", ex);
-            OnMediaFailed(this, null);
+            OnMediaFailed(_player, ex.Message);
         }
         _positionTimer.Start();
     }
@@ -139,14 +175,12 @@ public partial class PreviewPanel
         if (_mediaPath is null && Media.Source is null) return;
         try
         {
-            Media.Stop();
-            Media.Close();
+            _player.Close();
         }
         catch (Exception ex)
         {
             AppLog.Error("プレビューの再生を止められません", ex);
         }
-        Media.Source = null;
         _mediaPath = null;
         _mediaOpened = false;
         _parkedAt = null;
@@ -161,11 +195,11 @@ public partial class PreviewPanel
     internal void PausePlayback()
     {
         if (!_isPlaying) return;
-        Media.Pause();
+        _player.Pause();
         _isPlaying = false;
         UpdatePlayButton();
         // 音声は止めたら手放す（動画は止めたコマを表示しておくため開いたまま）
-        if (_mediaKind == PreviewKind.Audio) Park(Media.Position);
+        if (_mediaKind == PreviewKind.Audio) Park(_player.Position);
     }
 
     /// <summary>止まっているメディアを閉じてファイルを手放す（表示と位置は残す）。</summary>
@@ -174,13 +208,12 @@ public partial class PreviewPanel
         if (_mediaPath is null || !_mediaOpened || _isPlaying) return;
         try
         {
-            Media.Close();
+            _player.Close();
         }
         catch (Exception ex)
         {
             AppLog.Error("プレビューの再生を止められません", ex);
         }
-        Media.Source = null;
         _mediaOpened = false;
         _parkedAt = position;
         UpdateTimeText(position, SeekSlider.IsEnabled ? TimeSpan.FromSeconds(SeekSlider.Maximum) : null);
@@ -189,8 +222,8 @@ public partial class PreviewPanel
     private void Play()
     {
         // 手放していたら開き直す（位置は MediaOpened で戻す）
-        if (_parkedAt is not null && _mediaPath is { } path) Media.Source = PreviewFormat.FileUri(path);
-        Media.Play();
+        if (_parkedAt is not null && _mediaPath is { } path) _player.Open(path);
+        _player.Play();
         _isPlaying = true;
         UpdatePlayButton();
     }
@@ -206,7 +239,7 @@ public partial class PreviewPanel
 
     private void OnMuteClick(object sender, RoutedEventArgs e)
     {
-        Media.IsMuted = !Media.IsMuted;
+        _player.IsMuted = !_player.IsMuted;
         UpdateMuteButton();
         QueueVolumeSave();
     }
@@ -217,40 +250,61 @@ public partial class PreviewPanel
         _volumeSaveTimer.Start();
     }
 
-    private void OnMediaOpened(object sender, RoutedEventArgs e)
+    private void OnMediaOpened(object? sender, EventArgs e)
     {
-        if (_mediaPath is null || _mediaGeneration != _generation) return;
+        if (!ReferenceEquals(sender, _player) || _mediaPath is null || _mediaGeneration != _generation) return;
         _mediaOpened = true;
         if (_parkedAt is { } resumeAt)
         {
             // 手放した後の開き直し: 長さ・大きさは表示済み。位置だけ戻す
             _parkedAt = null;
-            Media.Position = resumeAt;
+            _player.Position = resumeAt;
             UpdatePosition();
             // 開き直している間に止められた（Space・一覧の ■・最小化）: もう一度手放す
             if (_mediaKind == PreviewKind.Audio && !_isPlaying) Park(resumeAt);
             return;
         }
-        var duration = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : (TimeSpan?)null;
+        var duration = _player.Duration;
         SetSeekRange(duration?.TotalSeconds ?? 0);
         UpdatePosition();
         // 自動再生しない音声は、長さを読んだら手放す
         if (_mediaKind == PreviewKind.Audio && !_isPlaying) Park(TimeSpan.Zero);
     }
 
-    private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs? e)
+    private void OnMediaFailed(object? sender, string? message)
     {
-        if (_mediaPath is not { } path || _mediaGeneration != _generation) return;
-        if (e?.ErrorException is { } ex) AppLog.Info($"プレビューで再生できません: {path}: {ex.Message}");
+        if (!ReferenceEquals(sender, _player) || _mediaPath is not { } path || _mediaGeneration != _generation) return;
+        var fromWpf = ReferenceEquals(sender, _wpfPlayer);
+        AppLog.Info($"プレビューで再生できません（{(fromWpf ? "MediaElement" : "WinRT")}）: {path}: {message}");
+        if (fromWpf)
+        {
+            // WinRT の再生で開き直す（再生中かはそのまま）。MediaElement は開いて 2 秒ほど再生してから失敗することがあるので、
+            // 開けていた場合はその位置から続ける（開き直しの OnMediaOpened が _parkedAt の位置へ戻す）
+            try
+            {
+                if (_mediaOpened && _parkedAt is null && _wpfPlayer.Position > TimeSpan.Zero) _parkedAt = _wpfPlayer.Position;
+                _mediaOpened = false;
+                _wpfPlayer.Close();
+                UsePlayer(_winRtPlayer);
+                _player.Open(path);
+                if (_isPlaying) _player.Play();
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("プレビューを WinRT の再生で開けません", ex);
+            }
+        }
         StopMedia();
         ClearWaveform();
         ShowMessage("この形式は再生できません");
     }
 
-    private void OnMediaEnded(object sender, RoutedEventArgs e)
+    private void OnMediaEnded(object? sender, EventArgs e)
     {
+        if (!ReferenceEquals(sender, _player)) return;
         // 終わったら先頭で止めて、ファイルを手放す
-        Media.Stop();
+        _player.Stop();
         _isPlaying = false;
         UpdatePlayButton();
         UpdatePosition();
@@ -286,19 +340,19 @@ public partial class PreviewPanel
             return;
         }
         if (!_mediaOpened) return;
-        Media.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, SeekSlider.Maximum));
-        UpdateTimeText(Media.Position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);
+        _player.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, SeekSlider.Maximum));
+        UpdateTimeText(_player.Position, _player.Duration);
     }
 
     private void UpdatePosition()
     {
         // 波形をドラッグ中は、時刻の表示をドラッグ位置のままにする（ShowWaveformSeek が書く）
         if (_mediaPath is null || !_mediaOpened || _seekDragging || Waveform.IsDragging) return;
-        var position = Media.Position;
+        var position = _player.Position;
         _updatingSeek = true;
         SeekSlider.Value = Math.Clamp(position.TotalSeconds, 0, SeekSlider.Maximum);
         _updatingSeek = false;
-        UpdateTimeText(position, Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan : null);
+        UpdateTimeText(position, _player.Duration);
     }
 
     private void UpdateTimeText(TimeSpan position, TimeSpan? duration)
@@ -325,7 +379,7 @@ public partial class PreviewPanel
 
     private void UpdateMuteButton()
     {
-        MuteButton.Content = Media.IsMuted ? MuteGlyph : VolumeGlyph;
-        MuteButton.ToolTip = Media.IsMuted ? "ミュートを解除" : "ミュート";
+        MuteButton.Content = _player.IsMuted ? MuteGlyph : VolumeGlyph;
+        MuteButton.ToolTip = _player.IsMuted ? "ミュートを解除" : "ミュート";
     }
 }

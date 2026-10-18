@@ -116,7 +116,7 @@ public static partial class CaptureRunner
                 return true;
             case "previewstate":
                 var panel = window.PreviewPanel;
-                Console.Out.WriteLine($"previewstate: playing={panel.IsPlaying} media={panel.MediaPath ?? "-"} waveform={panel.HasWaveform} pdfPages={panel.RenderedPdfPages} "
+                Console.Out.WriteLine($"previewstate: playing={panel.IsPlaying} fallback={panel.IsFallbackPlayer} media={panel.MediaPath ?? "-"} waveform={panel.HasWaveform} pdfPages={panel.RenderedPdfPages} "
                                       + $"textLines={panel.TextLineCount} markdown={panel.MarkdownMode ?? "-"} thumbnail={panel.ThumbnailDescription} hubPlaying={MediaPlaybackHub.PlayingPath ?? "-"}");
                 return true;
             case "previewpause":

@@ -67,7 +67,11 @@
                    RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
             <!-- 再生画面は動画の大きさに合わせる（余白を黒く塗らない） -->
             <Border x:Name="VideoFrame" Background="#141414" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <MediaElement x:Name="Media" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" />
+                <Grid>
+                    <MediaElement x:Name="Media" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" />
+                    <!-- MediaElement で開けない動画を WinRT の再生で描く先（PreviewPlayers.cs） -->
+                    <Image x:Name="FallbackVideo" Visibility="Collapsed" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
             </Border>
             <!-- 音声の波形（クリック・ドラッグでその位置から再生） -->
             <local:WaveformView x:Name="Waveform" Visibility="Collapsed" VerticalAlignment="Center" Height="160"
