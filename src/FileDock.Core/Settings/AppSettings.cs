@@ -82,6 +82,9 @@ public sealed class AppSettings
 
     /// <summary>テーマ（DESIGN 4.12）。System はシステムのアプリのモード（AppsUseLightTheme）に合わせる。</summary>
     public AppTheme Theme { get; set; } = AppTheme.System;
+
+    /// <summary>アクティブなペインの枠の色（DESIGN 4.1。タブの上の青い線と見分けるため既定は紫）。</summary>
+    public PaneFrameColor ActivePaneFrameColor { get; set; } = PaneFrameColor.Purple;
 }
 
 /// <summary>
@@ -99,3 +102,6 @@ public enum ViewMode { Details, Tiles, MediumIcons, LargeIcons, ExtraLargeIcons 
 
 /// <summary>テーマ（DESIGN 4.12）。</summary>
 public enum AppTheme { System, Light, Dark }
+
+/// <summary>アクティブなペインの枠の色（DESIGN 4.1）。None は枠を出さない。</summary>
+public enum PaneFrameColor { Purple, Orange, Yellow, Red, Blue, None }

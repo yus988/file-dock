@@ -192,7 +192,7 @@ internal sealed class DockGroupControl : Grid
 
         // アクティブなグループの枠（2026-10-18 ユーザー指示: どのペインで操作するのか分かりやすく）。重ねて描くだけで、配置は動かさない
         _activeFrame = new Border { BorderThickness = new Thickness(2), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-        _activeFrame.SetResourceReference(Border.BorderBrushProperty, "DockAccentBrush");
+        _activeFrame.SetResourceReference(Border.BorderBrushProperty, ActivePaneFrameBrushKey);
         SetRowSpan(_activeFrame, 2);
         Children.Add(_activeFrame);
 
@@ -274,6 +274,9 @@ internal sealed class DockGroupControl : Grid
         else if (element is FrameworkElement { Parent: ContentControl c } && ReferenceEquals(c.Content, element)) c.Content = null;
     }
 
+    /// <summary>アクティブなペインの枠の色（アプリのリソース。設定 ActivePaneFrameColor から MainWindow が入れる。null なら枠を出さない）。</summary>
+    public const string ActivePaneFrameBrushKey = "ActivePaneFrameBrush";
+
     /// <summary>マウスの下にあるタブ帯のグループ（タブ帯の上でなければ null）。</summary>
     public static DockGroupControl? StripUnderMouse()
     {
@@ -297,7 +300,7 @@ internal sealed class DockGroupControl : Grid
     public void UpdateState()
     {
         var groupActive = ReferenceEquals(Manager.ActiveGroup, Group);
-        _activeFrame.Visibility = groupActive ? Visibility.Visible : Visibility.Collapsed;
+        _activeFrame.Visibility = groupActive && TryFindResource(ActivePaneFrameBrushKey) is Brush ? Visibility.Visible : Visibility.Collapsed;
         _newTab.Visibility = Manager.NewTabRequested is not null && (Group.Items.Count == 0 || Group.Items.Any(i => i.IsDocument))
             ? Visibility.Visible : Visibility.Collapsed;
         foreach (var item in Group.Items)

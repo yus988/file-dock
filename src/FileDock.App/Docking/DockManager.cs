@@ -184,6 +184,12 @@ internal sealed partial class DockManager
         if (group.ActiveItem is { } item) ItemActivated?.Invoke(this, new DockItemActivatedEventArgs(item, focus: false));
     }
 
+    /// <summary>タブ・グループの表示（アクティブの印・枠）を描き直す（色などの設定が変わったとき）。</summary>
+    public void RefreshStates()
+    {
+        foreach (var (_, host) in Hosts) host.UpdateStates();
+    }
+
     // ---- 移動 ----
 
     /// <summary>ドロップ（ドラッグ・キャプチャから）。何も変わらなければ false。</summary>

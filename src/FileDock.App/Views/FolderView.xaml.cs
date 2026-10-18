@@ -95,6 +95,7 @@ public partial class FolderView : UserControl, IDisposable
         InitializeViewModes();
         InitializeAutoScroll();
         InitializeGestures();
+        InitializeClickRename();
         InteractiveResize.Ended += OnInteractiveResizeEnded;
 
         PreviewKeyDown += OnPreviewKeyDown;
@@ -456,6 +457,13 @@ public partial class FolderView : UserControl, IDisposable
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         var key = RealKey(e);
+        // 名前の変更中なのに入力欄の外にフォーカスがある（メニュー・ウィンドウの切り替えの後など）: キーを一覧の操作
+        // （Backspace で上の階層へ など）にせず、入力欄へフォーカスを戻す
+        if (_renamingItem is { IsRenaming: true } && e.OriginalSource is not TextBox && RefocusRenameBox())
+        {
+            e.Handled = true;
+            return;
+        }
         var mods = Keyboard.Modifiers;
         var ctrl = mods == ModifierKeys.Control;
         var ctrlShift = mods == (ModifierKeys.Control | ModifierKeys.Shift);

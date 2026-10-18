@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.Views;
 using FileDock.App.Workspace;
+using FileDock.Core.Settings;
 
 namespace FileDock.App;
 
@@ -37,6 +39,7 @@ public partial class MainWindow : Window
         _dock = new DockManager(this);
         _dock.SetTabStripOptions(services.Settings.WrapTabs, services.Settings.MaxTabRows);
         services.SettingsChanged += OnSettingsChangedForTabStrip;
+        ApplyPaneFrameColor();
         Closed += (_, _) => services.SettingsChanged -= OnSettingsChangedForTabStrip;
         DockArea.Child = _dock.MainHost;
         _tabs = new TabManager(_dock, services);
@@ -125,8 +128,37 @@ public partial class MainWindow : Window
         foreach (var item in new[] { _quickAccessItem, _tagsItem, _previewItem }) item.Icon = DefaultLayout.PanelIcon(item.Id, brush);
     }
 
-    private void OnSettingsChangedForTabStrip(object? sender, EventArgs e) =>
+    private void OnSettingsChangedForTabStrip(object? sender, EventArgs e)
+    {
         _dock.SetTabStripOptions(_services.Settings.WrapTabs, _services.Settings.MaxTabRows);
+        ApplyPaneFrameColor();
+    }
+
+    /// <summary>アクティブなペインの枠の色をアプリのリソースに入れる（ライト・ダークのどちらでも見える中くらいの明るさ）。</summary>
+    private void ApplyPaneFrameColor()
+    {
+        var color = _services.Settings.ActivePaneFrameColor switch
+        {
+            PaneFrameColor.Purple => Color.FromRgb(0x9B, 0x6B, 0xF2),
+            PaneFrameColor.Orange => Color.FromRgb(0xE8, 0x8A, 0x2E),
+            PaneFrameColor.Yellow => Color.FromRgb(0xD4, 0xB0, 0x1E),
+            PaneFrameColor.Red => Color.FromRgb(0xE0, 0x4F, 0x5F),
+            PaneFrameColor.Blue => Color.FromRgb(0x0A, 0x84, 0xFF),
+            _ => (Color?)null,
+        };
+        var resources = Application.Current.Resources;
+        if (color is { } c)
+        {
+            var brush = new SolidColorBrush(c);
+            brush.Freeze();
+            resources[DockGroupControl.ActivePaneFrameBrushKey] = brush;
+        }
+        else
+        {
+            resources.Remove(DockGroupControl.ActivePaneFrameBrushKey);
+        }
+        _dock.RefreshStates();
+    }
 
     // ---- レイアウト ----
 

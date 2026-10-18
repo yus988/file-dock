@@ -83,6 +83,7 @@ public sealed partial class SettingsWindow : Window
 
         root.Children.Add(Section("表示"));
         root.Children.Add(Row("テーマ", ThemeChoice()));
+        root.Children.Add(Row("操作中のペインの枠の色", PaneFrameChoice()));
         root.Children.Add(Check("隠しファイルを表示する（Ctrl+H）", S.ShowHiddenFiles, v => Update(s => s.ShowHiddenFiles = v)));
         root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
         root.Children.Add(Check("一覧の空き部分のダブルクリックで上の階層へ", S.DoubleClickBackgroundGoesUp, v => Update(s => s.DoubleClickBackgroundGoesUp = v)));
@@ -227,6 +228,27 @@ public sealed partial class SettingsWindow : Window
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is ComboBoxItem { Tag: AppTheme t }) Update(s => s.Theme = t);
+        };
+        return combo;
+    }
+
+    private ComboBox PaneFrameChoice()
+    {
+        var combo = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        var colors = new (PaneFrameColor Color, string Label)[]
+        {
+            (PaneFrameColor.Purple, "紫（既定）"),
+            (PaneFrameColor.Orange, "オレンジ"),
+            (PaneFrameColor.Yellow, "黄"),
+            (PaneFrameColor.Red, "赤"),
+            (PaneFrameColor.Blue, "青（タブの線と同じ）"),
+            (PaneFrameColor.None, "枠を出さない"),
+        };
+        foreach (var (color, label) in colors)
+            combo.Items.Add(new ComboBoxItem { Content = label, Tag = color, IsSelected = color == S.ActivePaneFrameColor });
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: PaneFrameColor c }) Update(s => s.ActivePaneFrameColor = c);
         };
         return combo;
     }

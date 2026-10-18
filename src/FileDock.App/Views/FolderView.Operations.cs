@@ -235,7 +235,22 @@ public partial class FolderView
             // 拡張子を除いた部分を選ぶ（フォルダ・先頭ドットの名前は全体）
             if (!item.IsDirectory && ViewModel.ShowExtensions && dot > 0) box.Select(0, dot);
             else box.SelectAll();
+            // 始めた直後に別の処理（メニューを閉じた後のフォーカスの復元など）に取られたら、もう一度入力欄へ
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (item.IsRenaming && box.IsVisible && !box.IsKeyboardFocusWithin && OwnerWindow is { IsActive: true }) Keyboard.Focus(box);
+            }, DispatcherPriority.ContextIdle);
         }, DispatcherPriority.Input);
+    }
+
+    /// <summary>名前の変更中の入力欄へフォーカスを戻す（入力欄が見つかれば true）。</summary>
+    private bool RefocusRenameBox()
+    {
+        if (_renamingItem is not { IsRenaming: true } item
+            || List.ItemContainerGenerator.ContainerFromItem(item) is not ListViewItem container
+            || FindDescendant<TextBox>(container) is not { IsVisible: true } box) return false;
+        Keyboard.Focus(box);
+        return box.IsKeyboardFocusWithin;
     }
 
     private void OnRenameBoxPreviewKeyDown(object sender, KeyEventArgs e)

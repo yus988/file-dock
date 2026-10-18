@@ -331,6 +331,7 @@
     <!-- ===== 入力欄 ===== -->
     <Style TargetType="TextBox">
         <Setter Property="FontFamily" Value="{DynamicResource InputFont}" />
+        <Setter Property="InputMethod.IsInputMethodEnabled" Value="True" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
