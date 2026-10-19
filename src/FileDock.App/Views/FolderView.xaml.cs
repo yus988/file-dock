@@ -599,6 +599,14 @@ public partial class FolderView : UserControl, IDisposable
                 List.SelectAll();
                 e.Handled = true;
                 break;
+            case Key.Z when ctrl:
+                _ = UndoAsync(redo: false);
+                e.Handled = true;
+                break;
+            case Key.Y when ctrl:
+                _ = UndoAsync(redo: true);
+                e.Handled = true;
+                break;
             case >= Key.D0 and <= Key.D9 when ctrl:
                 HandleTagKey(key - Key.D0);
                 e.Handled = true;
@@ -625,6 +633,21 @@ public partial class FolderView : UserControl, IDisposable
         Key.ImeProcessed => e.ImeProcessedKey,
         _ => e.Key,
     };
+
+    /// <summary>元に戻す / やり直す（アプリ全体の最後の操作。エクスプローラーと同じ）。</summary>
+    private async Task UndoAsync(bool redo)
+    {
+        if (OwnerWindow is not { } w) return;
+        var undo = _services.Undo;
+        if (!(redo ? undo.CanRedo : undo.CanUndo))
+        {
+            ShowToast(redo ? "やり直す操作がありません" : "元に戻す操作がありません");
+            return;
+        }
+        var (label, error) = redo ? await undo.RedoAsync(w) : await undo.UndoAsync(w);
+        if (label is not null) ShowToast(redo ? $"やり直しました（{label}）" : $"元に戻しました（{label}）");
+        if (error is not null) ShowToast(error, isError: true);
+    }
 
     private void ShowPropertiesForSelection()
     {

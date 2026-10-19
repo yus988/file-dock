@@ -44,7 +44,10 @@ public sealed partial class AppServices : IDisposable
         var clipboard = new ClipboardService();
         Clipboard = Track(clipboard);
         ContextMenu = new ShellContextMenu();
-        FileOperations = new LockReleasingFileOperations(new FileOperations(), this);
+        // 元に戻す（Ctrl+Z）の記録は FolderView の操作だけ。戻す操作そのものは記録しない（inner を直接使う）
+        var fileOperations = new LockReleasingFileOperations(new FileOperations(), this);
+        Undo = new UndoService(fileOperations);
+        FileOperations = new UndoRecordingFileOperations(fileOperations, Undo);
         Launcher = new ShellLauncher();
         KnownLocations = new KnownLocations();
         FolderSizes = new FolderSizeService();
@@ -76,6 +79,9 @@ public sealed partial class AppServices : IDisposable
     public IThumbnailProvider Thumbnails { get; }
     public IShellContextMenu ContextMenu { get; }
     public IFileOperations FileOperations { get; }
+
+    /// <summary>元に戻す・やり直す（DESIGN 4.6）。</summary>
+    internal UndoService Undo { get; }
     public IClipboardService Clipboard { get; }
     public IShellLauncher Launcher { get; }
     public IKnownLocations KnownLocations { get; }
