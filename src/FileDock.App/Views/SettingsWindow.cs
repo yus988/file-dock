@@ -88,6 +88,8 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Check("ファイル名拡張子を表示する", S.ShowFileExtensions, v => Update(s => s.ShowFileExtensions = v)));
         root.Children.Add(Check("一覧の空き部分のダブルクリックで上の階層へ", S.DoubleClickBackgroundGoesUp, v => Update(s => s.DoubleClickBackgroundGoesUp = v)));
         root.Children.Add(Row("既定の表示モード（表示モードを記憶していないフォルダー）", ViewModeChoice()));
+        root.Children.Add(Check("日時・サイズの列は、最初のクリックで新しい順・大きい順に並べる", S.DateAndSizeSortDescendingFirst,
+            v => Update(s => s.DateAndSizeSortDescendingFirst = v)));
         root.Children.Add(Row("タブ名の最大幅（半角換算。全角 1 文字 = 2）",
             Number(S.TabTitleMaxUnits, 4, 120, v => Update(s => s.TabTitleMaxUnits = v))));
         root.Children.Add(Row("一覧のフォントサイズ",

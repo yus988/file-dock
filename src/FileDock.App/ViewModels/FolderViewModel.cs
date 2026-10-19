@@ -533,7 +533,10 @@ public sealed class FolderViewModel : ObservableBase, IDisposable
     /// <summary>ヘッダークリック。同じ列なら昇順 ↔ 降順。ユーザーの並べ替えとして先頭へスクロールさせる。</summary>
     public void SortBy(SortColumn column)
     {
-        var desc = _comparer.Column == column && !_comparer.Descending;
+        // 同じ列をもう一度押したら逆順。別の列は、日時・サイズなら降順から（設定）、それ以外は昇順から
+        var desc = _comparer.Column == column
+            ? !_comparer.Descending
+            : _services.Settings.DateAndSizeSortDescendingFirst && column is SortColumn.Date or SortColumn.Created or SortColumn.Size;
         SetSort(column, desc, userRequest: true);
     }
 

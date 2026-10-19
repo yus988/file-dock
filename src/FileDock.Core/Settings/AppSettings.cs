@@ -23,6 +23,12 @@ public sealed class AppSettings
     /// <summary>外から渡されたフォルダ・パネルのクリックで新しいタブになるとき、同じフォルダのタブが開いていればそれを使う（DESIGN 4.10）。</summary>
     public bool ReuseOpenFolderTab { get; set; } = true;
 
+    /// <summary>
+    /// 日時（更新日時・作成日時）とサイズの列は、最初のクリックで新しい順・大きい順（降順）にする（2026-10-19 ユーザー指示。
+    /// 最近変えたものを上へ出すために押すため）。false なら名前などと同じく昇順から。
+    /// </summary>
+    public bool DateAndSizeSortDescendingFirst { get; set; } = true;
+
     /// <summary>一覧のフォントサイズ（WPF の DIP）。</summary>
     public double ListFontSize { get; set; } = 13;
 

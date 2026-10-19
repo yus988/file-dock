@@ -160,6 +160,30 @@ public sealed class FolderSortTests : IDisposable
             Assert.Equal(expected, vm.Items);
         });
 
+    /// <summary>日時・サイズの列は最初のクリックで降順、名前などは昇順。同じ列をもう一度押すと逆（DESIGN 4.3）。</summary>
+    [Fact]
+    public void FirstClick_DateAndSizeDescending_NameAscending()
+        => WithFolder(async (_, vm, _) =>
+        {
+            vm.SortBy(SortColumn.Date);
+            await vm.WhenSorted;
+            Assert.True(vm.SortDescending);
+            vm.SortBy(SortColumn.Date);
+            await vm.WhenSorted;
+            Assert.False(vm.SortDescending);
+
+            vm.SortBy(SortColumn.Size);
+            await vm.WhenSorted;
+            Assert.True(vm.SortDescending);
+
+            vm.SortBy(SortColumn.Name);
+            await vm.WhenSorted;
+            Assert.False(vm.SortDescending);
+            vm.SortBy(SortColumn.Type);
+            await vm.WhenSorted;
+            Assert.False(vm.SortDescending);
+        });
+
     /// <summary>ユーザーの並べ替え（見出し・メニュー）の Reset だけが先頭へのスクロールを求める（DESIGN 4.3）。</summary>
     [Fact]
     public void UserSort_AsksViewToScrollToTop_OthersKeepPosition()
