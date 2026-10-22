@@ -424,7 +424,7 @@ public partial class PreviewPanel : UserControl
     {
         // クイックルックでは Space・矢印キーはクイックルック側（閉じる・前後の項目）
         if (_quickLook) return;
-        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && _mediaPath is not null)
+        if (FolderView.RealKey(e) == Key.Space && Keyboard.Modifiers == ModifierKeys.None && _mediaPath is not null)
         {
             TogglePlayPause();
             e.Handled = true;

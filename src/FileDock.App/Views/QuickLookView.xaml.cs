@@ -117,7 +117,7 @@ public partial class QuickLookView : UserControl
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.None || !IsOpen) return;
-        switch (e.Key)
+        switch (FolderView.RealKey(e))
         {
             case Key.Escape:
                 Close();

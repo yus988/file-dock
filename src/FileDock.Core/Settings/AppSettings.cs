@@ -68,6 +68,9 @@ public sealed class AppSettings
     /// <summary>一覧の Space で大きなプレビュー（クイックルック、DESIGN 4.15）を開く。オフなら Space は一覧の既定の動作。</summary>
     public bool QuickLookOnSpace { get; set; } = true;
 
+    /// <summary>クイックルックを画面全体（ウィンドウのある画面）に出す。false ならウィンドウの中に重ねる（2026-10-23 ユーザー指示: ビューアとして使うので既定は画面全体）。</summary>
+    public bool QuickLookFullScreen { get; set; } = true;
+
     /// <summary>クイックアクセス パネルで折りたたんだ区分のキー。</summary>
     public List<string> CollapsedQuickAccessSections { get; set; } = [];
 

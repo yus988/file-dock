@@ -340,19 +340,13 @@ public partial class FolderView
         return true;
     }
 
-    /// <summary>詳細表示で、行の名前以外の列を押したら選択しない（選択を外すだけ。ダブルクリックは空き部分として上の階層へ）。</summary>
+    /// <summary>詳細表示で、行の名前以外の列のダブルクリックは空き部分として上の階層へ（1 回目のクリックは行を選ぶ）。</summary>
     private void OnListPreviewOutsideNameDown(object sender, MouseButtonEventArgs e)
     {
         if (!IsOutsideNameInRow(e.OriginalSource as DependencyObject)) return;
-        // 2 回目の押し下げで上の階層へ（ここで押し下げを止めるので、一覧の MouseDoubleClick に頼らずここで行う）
-        if (e.ClickCount == 2 && Keyboard.Modifiers == ModifierKeys.None && TryGoUpFromBackground())
-        {
-            e.Handled = true;
-            return;
-        }
-        if (Keyboard.Modifiers == ModifierKeys.None && List.SelectedItems.Count > 0) List.SelectedItems.Clear();
-        List.Focus();
-        e.Handled = true;
+        // 1 回目のクリックはエクスプローラーと同じく行を選ぶ（2026-10-23 ユーザー指示: 更新日時・サイズの列でも選びたい）。
+        // 2 回目の押し下げ（ダブルクリック）だけ、空き部分と同じく上の階層へ（2026-10-11 ユーザー指示。エクスプローラーとの違い）
+        if (e.ClickCount == 2 && Keyboard.Modifiers == ModifierKeys.None && TryGoUpFromBackground()) e.Handled = true;
     }
 
     private void OnListPreviewOutsideNameRightDown(object sender, MouseButtonEventArgs e)

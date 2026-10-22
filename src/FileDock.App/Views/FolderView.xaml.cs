@@ -661,6 +661,13 @@ public partial class FolderView : UserControl, IDisposable
     {
         if (e.OriginalSource is TextBox || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
         if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+        // 日本語入力がオンのままだと Space がキーではなく空白の文字（全角を含む）として届くことがある。頭文字の入力中でなければクイックルック
+        if (e.Text is " " or "\u3000" && _services.Settings.QuickLookOnSpace && !IsTypeAheadActive(_typeAhead, _typeAheadAt, DateTime.UtcNow))
+        {
+            if (QuickLookTarget is not null) QuickLookHub.RequestOpen(this);
+            e.Handled = true;
+            return;
+        }
 
         var now = DateTime.UtcNow;
         var sameCharRepeat = false;

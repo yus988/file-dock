@@ -5,6 +5,7 @@
              FontSize="12"
              Foreground="{DynamicResource TextBrush}"
              Focusable="True"
+             InputMethod.IsInputMethodEnabled="False"
              FocusVisualStyle="{x:Null}"
              KeyboardNavigation.TabNavigation="Cycle"
              UseLayoutRounding="True">
