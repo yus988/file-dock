@@ -23,6 +23,11 @@
                     VerticalAlignment="Center" Width="22" Height="18" Margin="0,0,4,0"
                     Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
         </DataTemplate>
+        <!-- アイコン・タイル表示のセルの右上に出す［パスをコピー］（IconCellStyle。ホバー中だけ作る） -->
+        <DataTemplate x:Key="CellHoverCopyTemplate">
+            <Button Style="{StaticResource HoverCopyButton}" Width="22" Height="18" Margin="0,3,3,0"
+                    Content="&#xE8C8;" ToolTip="パスをコピー" Click="OnHoverCopyClick" />
+        </DataTemplate>
         <!-- 音声・動画の ▶ / ■（DESIGN 4.14。表示条件は MediaPlayButton が自分で決める） -->
         <DataTemplate x:Key="NameMediaButtonTemplate">
             <local:MediaPlayButton Style="{StaticResource HoverCopyButton}" HorizontalAlignment="Right"

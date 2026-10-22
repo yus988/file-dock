@@ -68,8 +68,11 @@ public sealed class AppSettings
     /// <summary>一覧の Space で大きなプレビュー（クイックルック、DESIGN 4.15）を開く。オフなら Space は一覧の既定の動作。</summary>
     public bool QuickLookOnSpace { get; set; } = true;
 
-    /// <summary>クイックルックを画面全体（ウィンドウのある画面）に出す。false ならウィンドウの中に重ねる（2026-10-23 ユーザー指示: ビューアとして使うので既定は画面全体）。</summary>
-    public bool QuickLookFullScreen { get; set; } = true;
+    /// <summary>
+    /// クイックルックを一覧のあるウィンドウいっぱい（タイトル バーの下）に出す。false なら周りを暗くして一回り小さく重ねる
+    /// （2026-10-23 ユーザー指示: ビューアとして大きく見たい。画面全体ではなくウィンドウの中で最大）。
+    /// </summary>
+    public bool QuickLookFillWindow { get; set; } = true;
 
     /// <summary>クイックアクセス パネルで折りたたんだ区分のキー。</summary>
     public List<string> CollapsedQuickAccessSections { get; set; } = [];
@@ -79,6 +82,9 @@ public sealed class AppSettings
 
     /// <summary>右クリックメニューの整理規則。null なら既定の規則。</summary>
     public List<ContextMenuRule>? ContextMenuRules { get; set; }
+
+    /// <summary>遅いシェル拡張の読み込み方（DESIGN 4.6.2）。null なら既定（ContextMenuCurator.DefaultHandlerRules）。</summary>
+    public List<ContextMenuHandlerRule>? ContextMenuHandlerRules { get; set; }
 
     /// <summary>詳細表示の列（並び順 = リストの順）。null なら既定（DESIGN 4.3）。</summary>
     public List<ListColumnSetting>? ListColumns { get; set; }
@@ -102,6 +108,12 @@ public sealed class AppSettings
 /// Target: "top"（上に表示）、"hidden"（非表示）、それ以外はサブメニュー名（"開く" "Git" "Dropbox" "その他" など）。
 /// </summary>
 public sealed record ContextMenuRule(string Match, string Target);
+
+/// <summary>
+/// シェル拡張 1 つの読み込み方（DESIGN 4.6.2）。Clsid は ContextMenuHandlers の CLSID、Name は表示名。
+/// Target: "skip"（読み込まない）、"load"（毎回読み込む）、それ以外はサブメニュー名（そのサブメニューを開いたときに読み込む）。
+/// </summary>
+public sealed record ContextMenuHandlerRule(string Clsid, string Name, string Target);
 
 /// <summary>詳細表示の列。Key: name modified created type size tags extension location。Width は DIP（0 以下なら既定幅）。</summary>
 public sealed record ListColumnSetting(string Key, bool Visible, double Width);

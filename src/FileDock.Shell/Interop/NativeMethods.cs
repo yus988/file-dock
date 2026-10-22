@@ -272,6 +272,10 @@ internal static class NativeMethods
     [DllImport("shell32.dll")]
     public static extern IntPtr ILClone(IntPtr pidl);
 
+    [DllImport("shell32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ILRemoveLastID(IntPtr pidl);
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ShellExecuteEx(ref SHELLEXECUTEINFO lpExecInfo);
@@ -508,6 +512,7 @@ internal static class ComIids
     public static readonly Guid IShellItemImageFactory = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");
     public static readonly Guid IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
     public static readonly Guid BHID_SFUIObject = new("3981E225-F559-11D3-8E3A-00C04F6837D5");
+    public static readonly Guid BHID_DataObject = new("B8C0BD9F-ED24-455C-83E6-D5390C4FE8C4");
     public static readonly Guid CLSID_FileOperation = new("3AD05575-8857-4850-9277-11B85BDB8E09");
     public static readonly Guid CLSID_ShellLink = new("00021401-0000-0000-C000-000000000046");
 }

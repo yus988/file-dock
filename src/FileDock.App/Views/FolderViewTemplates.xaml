@@ -16,9 +16,23 @@
                 <ControlTemplate TargetType="ListViewItem">
                     <Border x:Name="Bd" Margin="2" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
                             CornerRadius="3" SnapsToDevicePixels="True">
-                        <ContentPresenter />
+                        <Grid>
+                            <ContentPresenter />
+                            <!-- ホバーのパスのコピー（右上に重ねる。2026-10-23 ユーザー指示）。テンプレートは一覧（FolderView）のリソース -->
+                            <ContentControl x:Name="CellHoverHost" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Focusable="False" IsTabStop="False" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding IsMissing}" Value="False" />
+                                <Condition Binding="{Binding IsRenaming}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="CellHoverHost" Property="Content" Value="{Binding}" />
+                            <Setter TargetName="CellHoverHost" Property="ContentTemplate" Value="{DynamicResource CellHoverCopyTemplate}" />
+                        </MultiDataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
                         </Trigger>

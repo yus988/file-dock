@@ -59,6 +59,21 @@ internal static class ViewModeCapture
             Console.Out.WriteLine($"nav: 選択 = {string.Join(", ", view.ViewModel.SelectedItems.Select(i => i.Name))}");
             return true;
         }
+        if (lower.StartsWith("cellhover:", StringComparison.Ordinal))
+        {
+            // アイコン・タイルのセルのホバーの［パスをコピー］（画面外ではマウスを載せられないので、トリガーと同じ設定を直接する）
+            var list = (ListView)view.FindName("List");
+            var item = view.ViewModel.Items.FirstOrDefault(i => string.Equals(i.Name, state[10..], StringComparison.OrdinalIgnoreCase));
+            if (item is not null && list.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem cell
+                && cell.Template.FindName("CellHoverHost", cell) is ContentControl host)
+            {
+                host.Content = item;
+                host.SetResourceReference(ContentControl.ContentTemplateProperty, "CellHoverCopyTemplate");
+            }
+            else Console.Error.WriteLine($"cellhover: セルが見つかりません: {state}");
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            return true;
+        }
         if (lower.StartsWith("mkfile:", StringComparison.Ordinal) && view.ViewModel.CurrentPath is { } folder)
         {
             // 自動更新の確認: 今のフォルダーにファイルを作り、反映の前後で上端の項目が変わらないことを出す
@@ -69,6 +84,20 @@ internal static class ViewModeCapture
             var after = view.FirstVisibleIndexForTest;
             var afterName = after >= 0 ? view.ViewModel.Items[after].Name : "-";
             Console.Out.WriteLine($"mkfile: 上端 {beforeName} → {afterName}、件数 {view.ViewModel.Items.Count:N0}、選択 {string.Join(", ", view.ViewModel.SelectedItems.Select(i => i.Name))}");
+            return true;
+        }
+        if (lower.StartsWith("menutime-block:", StringComparison.Ordinal))
+        {
+            // 指定の CLSID の拡張をこのプロセスの中だけで作らせずに、メニューの組み立ての時間を測る（遅い拡張の切り分け）
+            var guids = state[15..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(t => Guid.TryParse(t, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+            var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+            using var block = FileDock.Shell.ShellContextMenu.BlockHandlers(guids);
+            for (var round = 1; round <= 3; round++)
+            {
+                if (item is not null) Console.Out.WriteLine($"block[{round}] 項目 {item.Name}: {view.MeasureMenuForCapture([item.FullPath], background: false)}");
+                if (view.ViewModel.CurrentPath is { } dir) Console.Out.WriteLine($"block[{round}] 背景: {view.MeasureMenuForCapture([dir], background: true)}");
+            }
             return true;
         }
         switch (lower)
@@ -90,6 +119,52 @@ internal static class ViewModeCapture
             case "filterfocus":
                 view.FocusFilter();
                 return true;
+            case "menutime":
+            {
+                // 右クリックメニューの組み立ての時間（画面には出さない）。選択中の項目（無ければ先頭）と背景を 3 回ずつ
+                var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+                for (var round = 1; round <= 3; round++)
+                {
+                    if (item is not null) Console.Out.WriteLine($"menutime[{round}] 項目 {item.Name}: {view.MeasureMenuForCapture([item.FullPath], background: false)}");
+                    if (view.ViewModel.CurrentPath is { } dir) Console.Out.WriteLine($"menutime[{round}] 背景: {view.MeasureMenuForCapture([dir], background: true)}");
+                }
+                return true;
+            }
+            case "menuprofile":
+            {
+                // シェル拡張ごとの時間（1 回目は DLL の読み込みを含むので 2 回測る）
+                var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+                for (var round = 1; round <= 2; round++)
+                {
+                    if (item is not null) Console.Out.WriteLine($"menuprofile[{round}] 項目 {item.Name}:{Environment.NewLine}{FileDock.Shell.ShellContextMenu.ProfileHandlers(window, item.FullPath, background: false)}");
+                    if (view.ViewModel.CurrentPath is { } dir) Console.Out.WriteLine($"menuprofile[{round}] 背景:{Environment.NewLine}{FileDock.Shell.ShellContextMenu.ProfileHandlers(window, dir, background: true)}");
+                }
+                return true;
+            }
+            case "menusample":
+            {
+                // 組み立てを 5 回繰り返す間、UI スレッドのスタックのモジュールを数える（1 回目は除いて温まった状態を見る）
+                var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+                if (item is null) return true;
+                view.MeasureMenuForCapture([item.FullPath], background: false);
+                var sw = Stopwatch.StartNew();
+                using (var sampler = new StackSampler())
+                {
+                    for (var i = 0; i < 5; i++) view.MeasureMenuForCapture([item.FullPath], background: false);
+                    Console.Out.WriteLine($"menusample 項目 {item.Name}: 5 回で {sw.ElapsedMilliseconds} ms");
+                    sampler.Dispose();
+                    Console.Out.WriteLine(sampler.Report());
+                }
+                return true;
+            }
+            case "menudefer":
+            {
+                // 整理したメニューと、後から読み込む拡張（TortoiseGit など）を読み込んだサブメニュー（画面には出さない）
+                var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+                if (item is not null) Console.Out.WriteLine($"menudefer 項目 {item.Name}:{Environment.NewLine}{view.DumpDeferredMenuForCapture([item.FullPath], background: false)}");
+                if (view.ViewModel.CurrentPath is { } dir) Console.Out.WriteLine($"menudefer 背景:{Environment.NewLine}{view.DumpDeferredMenuForCapture([dir], background: true)}");
+                return true;
+            }
             case "dumplist":
             {
                 var list = (ListView)view.FindName("List");

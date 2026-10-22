@@ -22,6 +22,8 @@ public partial class FolderView
             GroupOrder = ContextMenuCurator.GroupOrder(rules),
             Observed = entries => ContextMenuObservations.Shared.Record(entries.Select(x => (x.Text, x.Verb, x.IsDefault && !background))),
             Rearrange = settings.CurateContextMenu,
+            HandlerRules = ContextMenuCurator.ResolveHandlerRules(settings.ContextMenuHandlerRules ?? (IEnumerable<ContextMenuHandlerRule>)ContextMenuCurator.DefaultHandlerRules)
+                .Select(r => new ShellHandlerRule(r.Clsid, r.Group)).ToList(),
         };
     }
 }

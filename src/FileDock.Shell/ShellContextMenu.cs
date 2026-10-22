@@ -33,6 +33,26 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         Show(session, hwnd, screenPoint, onVerb);
     }
 
+    /// <summary>
+    /// メニューの組み立てにかかった時間（段階ごと。画面には出さない）。右クリックが遅いときの調査用（--capture-ui menutime）。
+    /// </summary>
+    public static string MeasureBuild(Window owner, IReadOnlyList<string> paths, bool background, ShellMenuCuration? curation)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        using var session = background
+            ? MenuSession.CreateForBackground(hwnd, paths[0], null, false, curation)
+            : MenuSession.CreateForItems(hwnd, paths, null, false, curation);
+        var count = session.HMenu == IntPtr.Zero ? 0 : NativeMethods.GetMenuItemCount(session.HMenu);
+        return $"合計 {total.ElapsedMilliseconds} ms（{string.Join("、", session.Timings.Select(t => $"{t.Name} {t.Ms:0} ms"))}）項目 {count}";
+    }
+
+    /// <summary>直前に出したメニューの組み立ての時間（遅いときにアプリがログへ書く）。</summary>
+    public static string? LastBuildTimings { get; private set; }
+
+    /// <summary>直前に出したメニューの組み立ての時間の合計（ms。「うち」の内訳は含めない）。</summary>
+    public static double LastBuildMs { get; private set; }
+
     public bool InvokeVerb(Window owner, string path, string verb)
     {
         var hwnd = new WindowInteropHelper(owner).Handle;
@@ -54,6 +74,8 @@ public sealed partial class ShellContextMenu : IShellContextMenu
 
     private static void Show(MenuSession session, IntPtr hwnd, Point screenPoint, Func<string, bool>? onVerb)
     {
+        LastBuildTimings = string.Join("、", session.Timings.Select(t => $"{t.Name} {t.Ms:0} ms"));
+        LastBuildMs = session.Timings.Where(t => !t.Name.StartsWith("うち", StringComparison.Ordinal)).Sum(t => t.Ms);
         if (session.HMenu == IntPtr.Zero || NativeMethods.GetMenuItemCount(session.HMenu) <= 0) return;
 
         int x = (int)Math.Round(screenPoint.X), y = (int)Math.Round(screenPoint.Y);
@@ -79,6 +101,10 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         if (cmd < ShellIdFirst)
         {
             session.ExtraActions.TryGetValue((uint)cmd, out extraAction);
+        }
+        else if (cmd > ShellIdLast)
+        {
+            session.TryInvokeDeferred((uint)cmd, hwnd, x, y);
         }
         else if (session.ContextMenu != null)
         {
@@ -109,6 +135,25 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         public Dictionary<uint, Action> ExtraActions { get; } = new();
         public string? Directory { get; private set; }
 
+        /// <summary>組み立ての段階ごとの時間（ms）。</summary>
+        internal List<(string Name, double Ms)> Timings { get; } = new();
+
+        // 整理で項目の動詞を読む（GetCommandString）のにかかった時間の合計
+        private double _verbMs;
+
+        private void Time(string name, Action action)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                action();
+            }
+            finally
+            {
+                Timings.Add((name, sw.Elapsed.TotalMilliseconds));
+            }
+        }
+
         public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended,
             ShellMenuCuration? curation = null)
         {
@@ -117,7 +162,8 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             try
             {
                 s.Directory = SafeParent(paths[0]);
-                s.BindItems(hwnd, paths);
+                if (curation?.HandlerRules.Count > 0) s._handlerKeys = HandlerKeysFor(paths[0]);
+                s.Time("項目の取得", () => s.BindItems(hwnd, paths));
                 s.BuildMenu(extraItems, extended, curation);
             }
             catch
@@ -135,7 +181,9 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             try
             {
                 s.Directory = folderPath;
-                s.BindBackground(hwnd, folderPath);
+                s._background = true;
+                s._handlerKeys = ["Directory\\Background"];
+                s.Time("フォルダーの取得", () => s.BindBackground(hwnd, folderPath));
                 s.BuildMenu(extraItems, extended, curation);
             }
             catch
@@ -156,6 +204,7 @@ public sealed partial class ShellContextMenu : IShellContextMenu
                 parsed.Add((p, pidl));
             }
             if (parsed.Count == 0) return;
+            _itemCount = parsed.Count;
 
             var firstParent = SafeParent(parsed[0].Path);
             bool sameParent = parsed.All(e => string.Equals(SafeParent(e.Path), firstParent, StringComparison.OrdinalIgnoreCase));
@@ -265,17 +314,22 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             {
                 uint flags = NativeMethods.CMF_NORMAL | NativeMethods.CMF_CANRENAME | (extended ? NativeMethods.CMF_EXTENDEDVERBS : 0);
                 int shellStart = NativeMethods.GetMenuItemCount(HMenu);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    ContextMenu.QueryContextMenu(HMenu, (uint)shellStart, ShellIdFirst, ShellIdLast, flags);
+                    // 規則で後から読み込む・読み込まない拡張は、ここでは作らせない（DESIGN 4.6.2）
+                    using (BlockRuledHandlers(curation, extended))
+                        ContextMenu.QueryContextMenu(HMenu, (uint)shellStart, ShellIdFirst, ShellIdLast, flags);
                 }
                 catch
                 {
                     // シェル拡張の失敗は無視し、独自項目だけでも出す
                 }
+                Timings.Add(("シェルの項目（拡張を含む）", sw.Elapsed.TotalMilliseconds));
                 // Shift+右クリック（拡張メニュー）は整理しない（DESIGN 4.6.1）
                 if (curation != null && !extended)
                 {
+                    var curateSw = System.Diagnostics.Stopwatch.StartNew();
                     try
                     {
                         Curate(shellStart, curation);
@@ -284,6 +338,19 @@ public sealed partial class ShellContextMenu : IShellContextMenu
                     {
                         // 整理に失敗しても、そのときのメニューで出す
                     }
+                    if (curation.Rearrange)
+                    {
+                        try
+                        {
+                            AttachDeferredHandlers(curation);
+                        }
+                        catch
+                        {
+                            // 後から読み込む拡張を出せなくても、ほかの項目は出す
+                        }
+                    }
+                    Timings.Add(("整理", curateSw.Elapsed.TotalMilliseconds));
+                    Timings.Add(("うち動詞の読み取り", _verbMs));
                 }
             }
         }
@@ -403,25 +470,32 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             }
             // DRAWITEM/MEASUREITEM の wParam が 0 以外はコントロール由来なので対象外
             if ((msg == NativeMethods.WM_DRAWITEM || msg == NativeMethods.WM_MEASUREITEM) && wParam != IntPtr.Zero) return IntPtr.Zero;
+            // 後から読み込む拡張のサブメニュー・項目はその拡張だけに回す（開く直前にここで読み込む）
+            if (RouteDeferredMessage(msg, wParam, lParam, ref handled, out var deferredResult)) return deferredResult;
             // 整理で作った自前のサブメニューはシェルの物ではないので渡さない
             if (msg == NativeMethods.WM_INITMENUPOPUP && IsOwnPopup(wParam)) return IntPtr.Zero;
             // WM_MENUCHAR / WM_MENUSELECT は lParam が対象メニュー。自前のサブメニューの位置を拡張に答えさせない
             // （拡張が自分のサブメニューの位置で MNC_EXECUTE を返し、別の項目が実行されるため。handled にせず MNC_IGNORE にする）
             if ((msg == NativeMethods.WM_MENUCHAR || msg == NativeMethods.WM_MENUSELECT) && IsOwnPopup(lParam)) return IntPtr.Zero;
 
+            return ForwardTo(ContextMenu3, ContextMenu2, msg, wParam, lParam, ref handled);
+        }
+
+        private static IntPtr ForwardTo(IContextMenu3? menu3, IContextMenu2? menu2, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
             try
             {
-                if (ContextMenu3 != null)
+                if (menu3 != null)
                 {
-                    if (ContextMenu3.HandleMenuMsg2((uint)msg, wParam, lParam, out var result) >= 0 && msg != NativeMethods.WM_MENUSELECT)
+                    if (menu3.HandleMenuMsg2((uint)msg, wParam, lParam, out var result) >= 0 && msg != NativeMethods.WM_MENUSELECT)
                     {
                         handled = true;
                         return result;
                     }
                 }
-                else if (ContextMenu2 != null && msg != NativeMethods.WM_MENUCHAR)
+                else if (menu2 != null && msg != NativeMethods.WM_MENUCHAR)
                 {
-                    if (ContextMenu2.HandleMenuMsg((uint)msg, wParam, lParam) >= 0 && msg != NativeMethods.WM_MENUSELECT)
+                    if (menu2.HandleMenuMsg((uint)msg, wParam, lParam) >= 0 && msg != NativeMethods.WM_MENUSELECT)
                     {
                         handled = true;
                         return msg == NativeMethods.WM_INITMENUPOPUP ? IntPtr.Zero : new IntPtr(1);
@@ -460,7 +534,11 @@ public sealed partial class ShellContextMenu : IShellContextMenu
 
         public void Invoke(uint offset, IntPtr hwnd, int x, int y)
         {
-            if (ContextMenu == null) return;
+            if (ContextMenu != null) InvokeOn(ContextMenu, offset, hwnd, x, y);
+        }
+
+        private void InvokeOn(IContextMenu menu, uint offset, IntPtr hwnd, int x, int y)
+        {
             IntPtr dirA = IntPtr.Zero, dirW = IntPtr.Zero;
             try
             {
@@ -484,7 +562,7 @@ public sealed partial class ShellContextMenu : IShellContextMenu
                     nShow = NativeMethods.SW_SHOWNORMAL,
                     ptInvoke = new POINT { x = x, y = y },
                 };
-                ContextMenu.InvokeCommand(ref info);
+                menu.InvokeCommand(ref info);
             }
             catch
             {
@@ -519,6 +597,7 @@ public sealed partial class ShellContextMenu : IShellContextMenu
                 HMenu = IntPtr.Zero;
             }
             DestroyDetachedMenus();
+            DisposeDeferred();
             foreach (var b in _bitmaps) NativeMethods.DeleteObject(b);
             _bitmaps.Clear();
             ContextMenu = null;

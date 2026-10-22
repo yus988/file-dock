@@ -7,7 +7,7 @@ using FileDock.Core.Settings;
 
 namespace FileDock.App.Views;
 
-/// <summary>設定画面の「右クリックメニュー」（DESIGN 4.6.1）。</summary>
+/// <summary>設定画面の「右クリックメニュー」（DESIGN 4.6.1・4.6.2）。</summary>
 public sealed partial class SettingsWindow
 {
     private const string TopLabel = "上に表示";
@@ -19,6 +19,8 @@ public sealed partial class SettingsWindow
     private ListBox? _recentList;
     private TextBox? _ruleMatch;
     private ComboBox? _ruleTarget;
+    private List<ContextMenuHandlerRule> _handlerRules = [];
+    private StackPanel? _handlerRows;
 
     private UIElement BuildContextMenuSection()
     {
@@ -94,6 +96,20 @@ public sealed partial class SettingsWindow
         panel.Children.Add(_recentList);
         panel.Children.Add(Note("「上に表示（既定）」は太字の既定の項目（ダブルクリックと同じ動作）で、規則に関係なく上に出ます。"));
 
+        // 遅いシェル拡張（DESIGN 4.6.2）
+        _handlerRules = S.ContextMenuHandlerRules?.ToList() ?? ContextMenuCurator.DefaultHandlerRules.ToList();
+        var handlerHeader = new DockPanel { Margin = new Thickness(0, 12, 0, 3), LastChildFill = true };
+        var resetHandlers = SmallButton("既定に戻す", ResetHandlerRules);
+        resetHandlers.Margin = new Thickness(0);
+        DockPanel.SetDock(resetHandlers, Dock.Right);
+        handlerHeader.Children.Add(resetHandlers);
+        handlerHeader.Children.Add(new TextBlock { Text = "遅い拡張の読み込み", VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(handlerHeader);
+        _handlerRows = new StackPanel();
+        panel.Children.Add(_handlerRows);
+        panel.Children.Add(Note("右クリックのメニューを遅くしていた拡張です。後から読み込むと、そのサブメニューを開いたときに読み込みます。Shift+右クリックでは、いつもすべて読み込みます。"));
+
+        RefreshHandlerRows();
         RefreshRuleList(-1);
         RefreshRecentList();
         RefreshTargetChoices();
@@ -101,6 +117,57 @@ public sealed partial class SettingsWindow
     }
 
     private string Classify(ObservedMenuEntry e) => ContextMenuCurator.Classify(_menuRules, e.Text, e.Verb);
+
+    private void RefreshHandlerRows()
+    {
+        if (_handlerRows is null) return;
+        _handlerRows.Children.Clear();
+        for (int i = 0; i < _handlerRules.Count; i++)
+        {
+            var index = i;
+            var rule = _handlerRules[i];
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            AddCell(row, new TextBlock
+            {
+                Text = rule.Name,
+                ToolTip = rule.Clsid,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            }, 0, 0);
+            // 行き先の候補: 読み込みなし / 毎回 / 各サブメニューを開いたとき
+            var choices = new List<(string Label, string Target)>
+            {
+                ("読み込みなし", ContextMenuCurator.SkipHandler),
+                ("毎回読み込み", ContextMenuCurator.LoadHandler),
+            };
+            foreach (var g in ContextMenuCurator.GroupOrder(_menuRules))
+                choices.Add(($"後から読み込み（「{g}」を開いたとき）", g));
+            var current = rule.Target?.Trim() ?? "";
+            if (current.Length > 0 && !choices.Any(c => c.Target.Equals(current, StringComparison.OrdinalIgnoreCase)))
+                choices.Add(($"後から読み込み（「{current}」を開いたとき）", current));
+            var combo = new ComboBox { Width = 260, Margin = new Thickness(8, 0, 0, 0) };
+            foreach (var c in choices) combo.Items.Add(new ComboBoxItem { Content = c.Label, Tag = c.Target });
+            combo.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Target.Equals(current, StringComparison.OrdinalIgnoreCase)));
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedItem is not ComboBoxItem { Tag: string target }) return;
+                _handlerRules[index] = _handlerRules[index] with { Target = target };
+                var copy = _handlerRules.ToList();
+                Update(s => s.ContextMenuHandlerRules = copy);
+            };
+            AddCell(row, combo, 0, 1);
+            _handlerRows.Children.Add(row);
+        }
+    }
+
+    private void ResetHandlerRules()
+    {
+        _handlerRules = ContextMenuCurator.DefaultHandlerRules.ToList();
+        Update(s => s.ContextMenuHandlerRules = null);
+        RefreshHandlerRows();
+    }
 
     private static string TargetLabel(string target) => ContextMenuCurator.NormalizeTarget(target) switch
     {

@@ -74,6 +74,7 @@ public partial class FolderView
         {
             _services.ContextMenu.ShowForItems(w, live.Select(i => i.FullPath).ToList(), screen,
                 BuildItemExtras(live), extended, verb => OnItemVerb(verb, live), BuildMenuCuration(background: false));
+            LogSlowMenu(live[0].FullPath);
         }
         catch (Exception ex)
         {
@@ -90,6 +91,7 @@ public partial class FolderView
         {
             _services.ContextMenu.ShowForFolderBackground(w, folder, screen, BuildBackgroundExtras(folder), extended,
                 verb => OnBackgroundVerb(verb, folder), BuildMenuCuration(background: true));
+            LogSlowMenu(folder);
         }
         catch (Exception ex)
         {
@@ -98,28 +100,56 @@ public partial class FolderView
         }
     }
 
+    /// <summary>メニューの組み立てが遅かったら段階ごとの時間をログへ（右クリックが遅い原因の調査用）。</summary>
+    private static void LogSlowMenu(string path)
+    {
+        if (ShellContextMenu.LastBuildMs >= 300)
+            AppLog.Info($"右クリックメニューの組み立てに {ShellContextMenu.LastBuildMs:0} ms: {path}（{ShellContextMenu.LastBuildTimings}）");
+    }
+
+    /// <summary>キャプチャ・確認用: メニューを出さずに組み立ての時間を測る。</summary>
+    internal string MeasureMenuForCapture(IReadOnlyList<string> paths, bool background)
+        => OwnerWindow is { } w ? ShellContextMenu.MeasureBuild(w, paths, background, BuildMenuCuration(background)) : "ウィンドウがありません";
+
+    /// <summary>キャプチャ・確認用: 整理したメニューと後から読み込む拡張のサブメニューの項目。</summary>
+    internal string DumpDeferredMenuForCapture(IReadOnlyList<string> paths, bool background)
+        => OwnerWindow is { } w ? ShellContextMenu.DumpDeferred(w, paths, background, BuildMenuCuration(background)) : "ウィンドウがありません";
+
     private static string EscapeMenuText(string text) => text.Replace("&", "&&");
 
-    private IReadOnlyList<ShellMenuItem> BuildPathCopyItems(IReadOnlyList<string> paths)
+    /// <summary>
+    /// 「パスをコピー」（既定の形式ですぐコピー）と「ほかの形式でパスをコピー ▸」。
+    /// サブメニューを開く手間を省くため、既定の形式は 1 クリックにした（2026-10-23 ユーザー指示）。
+    /// </summary>
+    private ShellMenuItem[] BuildPathCopyItems(IReadOnlyList<string> paths)
     {
         var def = _services.Settings.DefaultPathCopyFormat;
         ShellMenuItem Item(string text, PathCopyFormat f) => new(text, () => CopyPaths(paths, f), IsChecked: f == def);
         return
         [
-            Item("通常（C:\\…）", PathCopyFormat.Plain),
-            Item("引用符付き（\"C:\\…\"）", PathCopyFormat.Quoted),
-            Item("スラッシュ区切り（C:/…）", PathCopyFormat.ForwardSlash),
-            Item("名前のみ", PathCopyFormat.NameOnly),
+            new(def == PathCopyFormat.Plain ? "パスをコピー" : $"パスをコピー（{PathCopyFormatName(def)}）", () => CopyPaths(paths, def)),
+            new("ほかの形式でパスをコピー", Children:
+            [
+                Item("通常（C:\\…）", PathCopyFormat.Plain),
+                Item("引用符付き（\"C:\\…\"）", PathCopyFormat.Quoted),
+                Item("スラッシュ区切り（C:/…）", PathCopyFormat.ForwardSlash),
+                Item("名前のみ", PathCopyFormat.NameOnly),
+            ]),
         ];
     }
+
+    private static string PathCopyFormatName(PathCopyFormat f) => f switch
+    {
+        PathCopyFormat.Quoted => "引用符付き",
+        PathCopyFormat.ForwardSlash => "スラッシュ区切り",
+        PathCopyFormat.NameOnly => "名前のみ",
+        _ => "通常",
+    };
 
     private IReadOnlyList<ShellMenuItem> BuildItemExtras(IReadOnlyList<FileItemViewModel> items)
     {
         var paths = items.Select(i => i.FullPath).ToList();
-        var list = new List<ShellMenuItem>
-        {
-            new("パスをコピー", Children: BuildPathCopyItems(paths)),
-        };
+        var list = new List<ShellMenuItem>(BuildPathCopyItems(paths));
 
         var live = items.Where(i => !i.IsMissing).ToList();
         if (live.Count > 0)
@@ -181,7 +211,7 @@ public partial class FolderView
         new("新しいテキスト ドキュメント", CreateNewTextFile),
         // 背景のシェルメニュー（CreateViewObject）には「貼り付け」が無いので独自に出す
         new("貼り付け", () => PasteFiles(folder), IsEnabled: _services.Clipboard.ContainsShellPasteData()),
-        new("パスをコピー", Children: BuildPathCopyItems([folder])),
+        .. BuildPathCopyItems([folder]),
         new("ターミナルで開く", () => _services.Launcher.OpenTerminal(folder)),
         new("このフォルダーをお気に入りに追加", () => Favorites.Add(_services, folder, this)),
     ];

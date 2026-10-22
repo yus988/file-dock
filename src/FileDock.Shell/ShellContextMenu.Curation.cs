@@ -197,7 +197,12 @@ public sealed partial class ShellContextMenu
             }
 
             string verb = "";
-            if (mii.wID >= ShellIdFirst && mii.wID <= ShellIdLast) verb = GetVerb(mii.wID - ShellIdFirst);
+            if (mii.wID >= ShellIdFirst && mii.wID <= ShellIdLast)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                verb = GetVerb(mii.wID - ShellIdFirst);
+                _verbMs += sw.Elapsed.TotalMilliseconds;
+            }
             c.Entry = new ShellMenuEntry(verb, c.Text, mii.hSubMenu != IntPtr.Zero, (mii.fState & MenuInterop.MFS_DEFAULT) != 0);
             return c;
         }

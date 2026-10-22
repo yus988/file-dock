@@ -30,4 +30,13 @@ public sealed class ShellMenuCuration
 
     /// <summary>false なら Observed だけ呼び、メニューは並べ替えない（整理をオフにしていても記録は取る）。</summary>
     public bool Rearrange { get; init; } = true;
+
+    /// <summary>
+    /// 遅いシェル拡張の読み込み方（DESIGN 4.6.2）。並べ替えるメニュー（Rearrange、Shift なし）だけで使う。
+    /// </summary>
+    public IReadOnlyList<ShellHandlerRule> HandlerRules { get; init; } = [];
 }
+
+/// <summary>シェル拡張（ContextMenuHandlers の CLSID）1 つの読み込み方。</summary>
+/// <param name="Group">null なら読み込まない。名前なら、そのサブメニューを最初に開いたときに読み込んで末尾に足す（無ければ作る）。</param>
+public sealed record ShellHandlerRule(Guid Clsid, string? Group);

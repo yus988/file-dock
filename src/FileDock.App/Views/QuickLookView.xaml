@@ -9,7 +9,7 @@
              FocusVisualStyle="{x:Null}"
              KeyboardNavigation.TabNavigation="Cycle"
              UseLayoutRounding="True">
-    <!-- 背景を暗くし、ウィンドウの約 90% に大きく出す（DESIGN 4.15）。暗い所のクリックで閉じる -->
+    <!-- 既定はウィンドウいっぱい（SetFillWindow）。設定でオフなら背景を暗くし、ウィンドウの約 90% に出す（DESIGN 4.15）。暗い所のクリックで閉じる -->
     <Grid x:Name="Dim" Background="{DynamicResource QuickLookDimBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="5*" />

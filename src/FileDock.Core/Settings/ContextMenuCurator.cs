@@ -86,6 +86,43 @@ public static class ContextMenuCurator
         new("Dropbox", "Dropbox"),
     ];
 
+    /// <summary>シェル拡張を読み込まない（ContextMenuHandlerRule.Target）。</summary>
+    public const string SkipHandler = "skip";
+
+    /// <summary>シェル拡張を毎回読み込む（既定の規則を止めるとき）。</summary>
+    public const string LoadHandler = "load";
+
+    /// <summary>
+    /// 既定の拡張の読み込み方（AppSettings.ContextMenuHandlerRules が null のとき）。2026-10-23 に実機で測った
+    /// （右クリックが毎回 1〜3 秒かかった。DESIGN 4.6.2）:
+    /// TortoiseGit は Git の作業フォルダーで毎回 0.6〜1.5 秒（初期化で状態を調べる）→「Git」を開いたときに読み込む。
+    /// Dropbox の旧式の拡張（DropboxExt）は毎回 0.25〜0.3 秒かかり、項目を 1 つも足さない（Dropbox の項目は
+    /// パッケージの IExplorerCommand が出す）→ 読み込まない。
+    /// </summary>
+    public static IReadOnlyList<ContextMenuHandlerRule> DefaultHandlerRules { get; } =
+    [
+        new("{10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8}", "TortoiseGit", "Git"),
+        new("{ECD97DE5-3C8F-4ACB-AEEE-CCAB78F7711C}", "Dropbox（旧式の拡張）", SkipHandler),
+    ];
+
+    /// <summary>
+    /// 拡張の規則を (CLSID, 行き先) にする。行き先 null は読み込まない。「毎回読み込む」・CLSID の読めない規則は含めない。
+    /// 同じ CLSID は先の規則を使う。
+    /// </summary>
+    public static IReadOnlyList<(Guid Clsid, string? Group)> ResolveHandlerRules(IEnumerable<ContextMenuHandlerRule> rules)
+    {
+        var result = new List<(Guid, string?)>();
+        var seen = new HashSet<Guid>();
+        foreach (var r in rules)
+        {
+            if (!Guid.TryParse(r.Clsid?.Trim(), out var clsid) || !seen.Add(clsid)) continue;
+            var target = r.Target?.Trim() ?? "";
+            if (target.Length == 0 || target.Equals(LoadHandler, StringComparison.OrdinalIgnoreCase)) continue;
+            result.Add((clsid, target.Equals(SkipHandler, StringComparison.OrdinalIgnoreCase) ? null : target));
+        }
+        return result;
+    }
+
     /// <summary>既定のサブメニューの並び。</summary>
     public static IReadOnlyList<string> DefaultGroupOrder { get; } = ["開く", "Git", "Dropbox", Other];
 

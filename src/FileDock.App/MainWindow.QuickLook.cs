@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Documents;
+using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.Views;
 
@@ -13,8 +14,6 @@ public partial class MainWindow
 {
     private QuickLookView? _quickLook;
     private QuickLookAdorner? _quickLookAdorner;
-    // 画面全体に出すときの枠なしのウィンドウ（設定 QuickLookFullScreen。キャプチャモードでは画面に出さないので使わない）
-    private Window? _quickLookWindow;
 
     /// <summary>クイックルック（開いたことが無ければ null。キャプチャ・確認用）。</summary>
     internal QuickLookView? QuickLook => _quickLook;
@@ -39,78 +38,36 @@ public partial class MainWindow
     internal void OpenQuickLook(FolderView view)
     {
         if (view.QuickLookTarget is not { } item) return;
-        if (Window.GetWindow(view) is not { Content: UIElement root } owner || AdornerLayer.GetAdornerLayer(root) is not { } layer) return;
+        if (Window.GetWindow(view) is not { Content: UIElement root } || AdornerLayer.GetAdornerLayer(root) is not { } layer) return;
         if (_quickLook is null)
         {
             _quickLook = new QuickLookView(_services, _tabs);
             _quickLook.Closed += (_, closedView) => OnQuickLookClosed(closedView);
         }
-        if (_services.Settings.QuickLookFullScreen && !_services.IsCaptureMode)
+        var fill = _services.Settings.QuickLookFillWindow;
+        _quickLook.SetFillWindow(fill);
+        if (_quickLookAdorner is null || !ReferenceEquals(_quickLookAdorner.AdornedElement, root))
         {
-            RemoveQuickLookAdorner();
-            ShowQuickLookWindow(owner);
-        }
-        else if (_quickLookAdorner is null || !ReferenceEquals(_quickLookAdorner.AdornedElement, root))
-        {
-            CloseQuickLookWindow();
             RemoveQuickLookAdorner();
             _quickLookAdorner = new QuickLookAdorner(root, _quickLook);
             layer.Add(_quickLookAdorner);
         }
+        // ウィンドウいっぱいのときもタイトル バー（移動・最小化・閉じる）は覆わない
+        _quickLookAdorner.TopInset = fill ? () => TitleBarBottom(root) : null;
+        _quickLookAdorner.InvalidateMeasure();
         _previewPanel.Suspended = true;
         _quickLook.Open(view, item);
     }
 
-    /// <summary>owner のある画面いっぱいの枠なしのウィンドウに出す（タスク バーも覆う）。</summary>
-    private void ShowQuickLookWindow(Window owner)
+    /// <summary>root の中のタイトル バーの下端（無ければ 0）。</summary>
+    private static double TitleBarBottom(UIElement root)
     {
-        if (_quickLookWindow is { } existing)
-        {
-            existing.Activate();
-            return;
-        }
-        var w = new Window
-        {
-            Title = "クイックルック - FileDock",
-            WindowStyle = WindowStyle.None,
-            ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Owner = owner,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            // 最大化する画面を選ぶため、まず owner の中央に小さく置く
-            Left = owner.Left + Math.Max(0, owner.ActualWidth / 2 - 50),
-            Top = owner.Top + Math.Max(0, owner.ActualHeight / 2 - 50),
-            Width = 100,
-            Height = 100,
-            Content = _quickLook,
-        };
-        w.SetResourceReference(BackgroundProperty, "ContentBackgroundBrush");
-        w.SourceInitialized += (_, _) => w.WindowState = WindowState.Maximized;
-        // Alt+F4 などで閉じたときもクイックルックを閉じる
-        w.Closed += (_, _) =>
-        {
-            if (!ReferenceEquals(_quickLookWindow, w)) return;
-            _quickLookWindow = null;
-            w.Content = null;
-            _quickLook?.Close();
-        };
-        _quickLookWindow = w;
-        w.Show();
-        w.Activate();
-    }
-
-    private void CloseQuickLookWindow()
-    {
-        if (_quickLookWindow is not { } w) return;
-        _quickLookWindow = null;
-        w.Content = null;
-        w.Owner?.Activate();
-        w.Close();
+        if (FolderView.FindDescendant<WindowTitleBar>(root) is not { IsVisible: true } bar) return 0;
+        return Math.Max(0, bar.TranslatePoint(new Point(0, bar.ActualHeight), root).Y);
     }
 
     private void OnQuickLookClosed(FolderView view)
     {
-        CloseQuickLookWindow();
         RemoveQuickLookAdorner();
         _previewPanel.Suspended = false;
         view.FocusList();

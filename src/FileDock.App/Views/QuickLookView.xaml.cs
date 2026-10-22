@@ -56,6 +56,17 @@ public partial class QuickLookView : UserControl
     /// <summary>中身の表示（キャプチャ・確認用）。</summary>
     internal PreviewPanel Panel => _panel;
 
+    /// <summary>ウィンドウいっぱい（枠・角丸・周りの暗い所なし）か、周りを暗くした約 90% の枠か。</summary>
+    internal void SetFillWindow(bool fill)
+    {
+        var edge = new GridLength(fill ? 0 : 5, GridUnitType.Star);
+        Dim.ColumnDefinitions[0].Width = Dim.ColumnDefinitions[2].Width = edge;
+        Dim.RowDefinitions[0].Height = Dim.RowDefinitions[2].Height = edge;
+        // ウィンドウいっぱいのときはタイトル バーとの境目だけ線を引く
+        Frame.BorderThickness = fill ? new Thickness(0, 1, 0, 0) : new Thickness(1);
+        Frame.CornerRadius = new CornerRadius(fill ? 0 : 6);
+    }
+
     /// <summary>view の item を出す。重ねる表示に載せてから呼ぶ。</summary>
     internal void Open(FolderView view, FileItemViewModel item)
     {

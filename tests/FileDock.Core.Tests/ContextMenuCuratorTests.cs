@@ -120,4 +120,30 @@ public class ContextMenuCuratorTests
         List<ContextMenuRule> rules = [new("VLCメディアプレイヤーで再生", ContextMenuCurator.Other), .. ContextMenuCurator.DefaultRules];
         Assert.Equal(ContextMenuCurator.DefaultGroupOrder, ContextMenuCurator.GroupOrder(rules));
     }
+
+    [Fact]
+    public void DefaultHandlerRulesDeferTortoiseGitAndSkipDropboxExt()
+    {
+        var resolved = ContextMenuCurator.ResolveHandlerRules(ContextMenuCurator.DefaultHandlerRules);
+        Assert.Equal(
+            [(new Guid("10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8"), (string?)"Git"), (new Guid("ECD97DE5-3C8F-4ACB-AEEE-CCAB78F7711C"), null)],
+            resolved);
+    }
+
+    [Fact]
+    public void HandlerRulesSkipLoadBrokenAndDuplicates()
+    {
+        List<ContextMenuHandlerRule> rules =
+        [
+            new("{11111111-1111-1111-1111-111111111111}", "a", " Skip "),
+            new("not a guid", "b", "Git"),
+            new("22222222-2222-2222-2222-222222222222", "c", ContextMenuCurator.LoadHandler),
+            new("{11111111-1111-1111-1111-111111111111}", "a again", "Git"),
+            new("{33333333-3333-3333-3333-333333333333}", "d", " 開く "),
+            new("{44444444-4444-4444-4444-444444444444}", "e", ""),
+        ];
+        Assert.Equal(
+            [(new Guid("11111111-1111-1111-1111-111111111111"), (string?)null), (new Guid("33333333-3333-3333-3333-333333333333"), "開く")],
+            ContextMenuCurator.ResolveHandlerRules(rules));
+    }
 }

@@ -31,16 +31,22 @@ internal sealed class QuickLookAdorner : Adorner
     protected override Visual GetVisualChild(int index)
         => index == 0 && _child is not null ? _child : throw new ArgumentOutOfRangeException(nameof(index));
 
+    /// <summary>上から空ける高さ（タイトル バーを覆わないため。null なら 0）。配置のたびに読む（最大化でタイトル バーの高さが変わる）。</summary>
+    public Func<double>? TopInset { get; set; }
+
+    private double Inset(double height) => Math.Clamp(TopInset?.Invoke() ?? 0, 0, height);
+
     protected override Size MeasureOverride(Size constraint)
     {
         var size = AdornedElement.RenderSize;
-        _child?.Measure(size);
+        _child?.Measure(new Size(size.Width, size.Height - Inset(size.Height)));
         return size;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        _child?.Arrange(new Rect(finalSize));
+        var top = Inset(finalSize.Height);
+        _child?.Arrange(new Rect(0, top, finalSize.Width, finalSize.Height - top));
         return finalSize;
     }
 }

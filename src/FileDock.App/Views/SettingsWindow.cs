@@ -119,7 +119,7 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Section("プレビュー"));
         root.Children.Add(Check("プレビューで動画・音声を自動再生する", S.PreviewAutoPlay, v => Update(s => s.PreviewAutoPlay = v)));
         root.Children.Add(Check("Space で大きなプレビュー（クイックルック）", S.QuickLookOnSpace, v => Update(s => s.QuickLookOnSpace = v)));
-        root.Children.Add(Check("クイックルックを画面全体に出す（オフならウィンドウの中に重ねる）", S.QuickLookFullScreen, v => Update(s => s.QuickLookFullScreen = v)));
+        root.Children.Add(Check("クイックルックをウィンドウいっぱいに表示（オフなら一回り小さく重ねて表示）", S.QuickLookFillWindow, v => Update(s => s.QuickLookFillWindow = v)));
 
         root.Children.Add(BuildGestureSection());
 
