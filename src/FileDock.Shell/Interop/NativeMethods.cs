@@ -195,6 +195,7 @@ internal static class NativeMethods
     public const uint CMF_DEFAULTONLY = 0x1;
     public const uint CMF_CANRENAME = 0x10;
     public const uint CMF_EXTENDEDVERBS = 0x100;
+    public const uint CMF_OPTIMIZEFORINVOKE = 0x800;
 
     public const uint GCS_VERBW = 0x4;
 
@@ -271,6 +272,9 @@ internal static class NativeMethods
 
     [DllImport("shell32.dll")]
     public static extern IntPtr ILClone(IntPtr pidl);
+
+    [DllImport("ole32.dll")]
+    public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, uint dwClsContext, ref Guid riid, out IntPtr ppv);
 
     [DllImport("shell32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -507,6 +511,7 @@ internal static class ComIids
     public static readonly Guid IShellFolder = new("000214E6-0000-0000-C000-000000000046");
     public static readonly Guid IContextMenu = new("000214E4-0000-0000-C000-000000000046");
     public static readonly Guid IDataObject = new("0000010E-0000-0000-C000-000000000046");
+    public static readonly Guid IExplorerCommand = new("a08ce4d0-fa25-44ab-b57c-c7b1c323e0b9");
     public static readonly Guid IShellItem = new("43826D1E-E718-42EE-BC55-A1E261C37BFE");
     public static readonly Guid IShellItemArray = new("B63EA76D-1F85-456F-A19C-48159EFA858B");
     public static readonly Guid IShellItemImageFactory = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");

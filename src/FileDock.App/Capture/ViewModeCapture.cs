@@ -65,7 +65,8 @@ internal static class ViewModeCapture
             var list = (ListView)view.FindName("List");
             var item = view.ViewModel.Items.FirstOrDefault(i => string.Equals(i.Name, state[10..], StringComparison.OrdinalIgnoreCase));
             if (item is not null && list.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem cell
-                && cell.Template.FindName("CellHoverHost", cell) is ContentControl host)
+                && FolderView.FindDescendant<ContentPresenter>(cell) is { } presenter
+                && list.ItemTemplate?.FindName("HoverHost", presenter) is ContentControl host)
             {
                 host.Content = item;
                 host.SetResourceReference(ContentControl.ContentTemplateProperty, "CellHoverCopyTemplate");
@@ -154,6 +155,17 @@ internal static class ViewModeCapture
                     Console.Out.WriteLine($"menusample 項目 {item.Name}: 5 回で {sw.ElapsedMilliseconds} ms");
                     sampler.Dispose();
                     Console.Out.WriteLine(sampler.Report());
+                }
+                return true;
+            }
+            case "menulazy":
+            {
+                // 通常の右クリック（FileDock の項目だけ）と、開いたときに入るサブメニュー（画面には出さない。コマンドは実行しない）
+                var item = view.ViewModel.SelectedItems.FirstOrDefault() ?? view.ViewModel.Items.FirstOrDefault();
+                for (var round = 1; round <= 2; round++)
+                {
+                    if (item is not null) Console.Out.WriteLine($"menulazy[{round}] 項目 {item.Name}:{Environment.NewLine}{view.DumpLazyMenuForCapture([item], background: false)}");
+                    Console.Out.WriteLine($"menulazy[{round}] 背景:{Environment.NewLine}{view.DumpLazyMenuForCapture([], background: true)}");
                 }
                 return true;
             }

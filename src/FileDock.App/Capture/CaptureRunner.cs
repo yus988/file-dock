@@ -162,7 +162,12 @@ public static partial class CaptureRunner
     {
         if (window.Tabs.ActiveFolderView is not { } view) return;
         if (await TryApplyPreviewUiState(window, view, state)) return;
-        if (state.StartsWith("filter:", StringComparison.OrdinalIgnoreCase))
+        if (state.StartsWith("wait:", StringComparison.OrdinalIgnoreCase))
+        {
+            // wait:<ms> … 次の状態の前に待つ（起動後の下準備など、時間で起きる物を待つ）
+            await Task.Delay(int.Parse(state["wait:".Length..], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        else if (state.StartsWith("filter:", StringComparison.OrdinalIgnoreCase))
         {
             view.SetFilterText(state["filter:".Length..]);
         }

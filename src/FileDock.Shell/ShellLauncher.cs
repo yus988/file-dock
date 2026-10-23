@@ -192,6 +192,31 @@ public sealed partial class ShellLauncher : IShellLauncher
         }
     }
 
+    public string CreateShortcut(string targetPath, string folder)
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(targetPath));
+        if (string.IsNullOrEmpty(name)) name = targetPath.TrimEnd('\\', ':');
+        var path = Path.Combine(folder, name + " - ショートカット.lnk");
+        for (int n = 2; File.Exists(path) || Directory.Exists(path); n++)
+            path = Path.Combine(folder, $"{name} - ショートカット ({n}).lnk");
+        object? link = null;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(ComIids.CLSID_ShellLink, true)!;
+            link = Activator.CreateInstance(type);
+            if (link is not IShellLinkW shellLink || link is not IPersistFile file) throw new InvalidOperationException("ショートカットを作れません");
+            Marshal.ThrowExceptionForHR(shellLink.SetPath(targetPath));
+            var dir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(targetPath));
+            if (!string.IsNullOrEmpty(dir)) shellLink.SetWorkingDirectory(dir);
+            file.Save(path, true);
+            return path;
+        }
+        finally
+        {
+            NativeMethods.ReleaseCom(link);
+        }
+    }
+
     public string? TryResolveShortcut(string lnkPath) => TryResolveShortcut(lnkPath, out _);
 
     public string? TryResolveShortcut(string lnkPath, out bool? targetIsDirectory)

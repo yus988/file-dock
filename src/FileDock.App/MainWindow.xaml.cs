@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FileDock.App.Docking;
 using FileDock.App.Services;
 using FileDock.App.Views;
@@ -85,6 +86,13 @@ public partial class MainWindow : Window
         Activated += OnWindowActivated;
         InstallViewModeMenu();
         Loaded += (_, _) => OpenPendingFloating();
+        ContentRendered += async (_, _) =>
+        {
+            // 起動が落ち着いてから、右クリックのシェルのメニューを裏で組み立てておく（DESIGN 4.6.3）
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            _tabs.ActiveFolderView?.WarmUpContextMenu();
+        };
         // タブ・フローティングウィンドウの破棄より前に、終了中であることを知らせる（フローティングを閉じてもタブを閉じない）
         Closing += (_, _) => _dock.IsShuttingDown = true;
         Closed += (_, _) => _tabs.DisposeAll();

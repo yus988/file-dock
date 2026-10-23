@@ -5,7 +5,9 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
+using FileDock.Core.FileSystem;
 using FileDock.Core.Paths;
+using FileDock.Core.Settings;
 using FileDock.Shell;
 
 namespace FileDock.App.Views;
@@ -72,9 +74,19 @@ public partial class FolderView
         }
         try
         {
-            _services.ContextMenu.ShowForItems(w, live.Select(i => i.FullPath).ToList(), screen,
-                BuildItemExtras(live), extended, verb => OnItemVerb(verb, live), BuildMenuCuration(background: false));
-            LogSlowMenu(live[0].FullPath);
+            var paths = live.Select(i => i.FullPath).ToList();
+            // 通常は FileDock の項目だけをすぐ出し、シェルの項目は開いたときに読み込む（DESIGN 4.6.3）。Shift+右クリックはシェルの全項目
+            if (extended)
+            {
+                _services.ContextMenu.ShowForItems(w, paths, screen, BuildItemExtras(live), extended: true,
+                    verb => OnItemVerb(verb, live), BuildMenuCuration(background: false));
+                LogSlowMenu(paths[0]);
+            }
+            else
+            {
+                _services.ContextMenu.ShowLazy(w, paths, background: false, screen, BuildItemMenu(live),
+                    verb => OnItemVerb(verb, live), BuildMenuCuration(background: false));
+            }
         }
         catch (Exception ex)
         {
@@ -89,9 +101,17 @@ public partial class FolderView
         if (OwnerWindow is not { } w) return;
         try
         {
-            _services.ContextMenu.ShowForFolderBackground(w, folder, screen, BuildBackgroundExtras(folder), extended,
-                verb => OnBackgroundVerb(verb, folder), BuildMenuCuration(background: true));
-            LogSlowMenu(folder);
+            if (extended)
+            {
+                _services.ContextMenu.ShowForFolderBackground(w, folder, screen, BuildBackgroundExtras(folder), extended: true,
+                    verb => OnBackgroundVerb(verb, folder), BuildMenuCuration(background: true));
+                LogSlowMenu(folder);
+            }
+            else
+            {
+                _services.ContextMenu.ShowLazy(w, [folder], background: true, screen, BuildBackgroundMenu(folder),
+                    verb => OnBackgroundVerb(verb, folder), BuildMenuCuration(background: true));
+            }
         }
         catch (Exception ex)
         {
@@ -114,6 +134,21 @@ public partial class FolderView
     /// <summary>キャプチャ・確認用: 整理したメニューと後から読み込む拡張のサブメニューの項目。</summary>
     internal string DumpDeferredMenuForCapture(IReadOnlyList<string> paths, bool background)
         => OwnerWindow is { } w ? ShellContextMenu.DumpDeferred(w, paths, background, BuildMenuCuration(background)) : "ウィンドウがありません";
+
+    /// <summary>キャプチャ・確認用: 通常の右クリックのメニューと、開いたときに入るサブメニューの中身・時間。</summary>
+    internal string DumpLazyMenuForCapture(IReadOnlyList<FileItemViewModel> items, bool background)
+    {
+        if (OwnerWindow is not { } w) return "ウィンドウがありません";
+        if (background)
+        {
+            return ViewModel.CurrentPath is { } folder
+                ? ShellContextMenu.DumpLazy(w, [folder], true, BuildBackgroundMenu(folder), BuildMenuCuration(background: true))
+                : "フォルダーがありません";
+        }
+        return items.Count == 0
+            ? "項目がありません"
+            : ShellContextMenu.DumpLazy(w, items.Select(i => i.FullPath).ToList(), false, BuildItemMenu(items), BuildMenuCuration(background: false));
+    }
 
     private static string EscapeMenuText(string text) => text.Replace("&", "&&");
 
@@ -146,12 +181,91 @@ public partial class FolderView
         _ => "通常",
     };
 
-    private IReadOnlyList<ShellMenuItem> BuildItemExtras(IReadOnlyList<FileItemViewModel> items)
+    /// <summary>
+    /// 通常の右クリック（DESIGN 4.6.3。2026-10-23 ユーザー指示: よく使う項目に絞って、すぐ出す）。シェルの拡張は読まない FileDock の項目だけ。
+    /// 「ほかのアプリで開く ▸」「その他のオプション ▸」は開いたときにシェルのメニューを組み立て、「Dropbox ▸」は開いたときに Dropbox のコマンドを作る。
+    /// </summary>
+    private List<ShellMenuItem> BuildItemMenu(IReadOnlyList<FileItemViewModel> live)
     {
-        var paths = items.Select(i => i.FullPath).ToList();
-        var list = new List<ShellMenuItem>(BuildPathCopyItems(paths));
+        var paths = live.Select(i => i.FullPath).ToList();
+        var single = live.Count == 1 ? live[0] : null;
+        var list = new List<ShellMenuItem>
+        {
+            new("開く", () => OpenSelection(newTab: false), IsDefault: true),
+            new("ほかのアプリで開く", LazyShellGroup: ContextMenuCurator.OpenGroup),
+            ShellMenuItem.Separator,
+            new("切り取り", () => CopyFilesToClipboard(cut: true)),
+            new("コピー", () => CopyFilesToClipboard(cut: false)),
+        };
+        if (single is { IsDirectory: true } && _services.Clipboard.ContainsShellPasteData())
+            list.Add(new ShellMenuItem("貼り付け", () => PasteFiles(single.FullPath)));
+        list.Add(new ShellMenuItem("ショートカットの作成", () => CreateShortcuts(paths)));
+        list.Add(new ShellMenuItem("削除", () => DeletePaths(paths, permanent: false)));
+        if (single is not null) list.Add(new ShellMenuItem("名前の変更", () => BeginRename(single)));
+        list.Add(ShellMenuItem.Separator);
 
-        var live = items.Where(i => !i.IsMissing).ToList();
+        list.AddRange(BuildPathCopyItems(paths));
+        list.AddRange(BuildDropboxItems(paths));
+        list.AddRange(BuildTagItems(live, live));
+        var folders = live.Select(ResolveFolderTarget).OfType<string>().ToList();
+        if (folders.Count > 0 && folders.Count == live.Count)
+        {
+            list.Add(new ShellMenuItem("新しいタブで開く", () =>
+            {
+                foreach (var f in folders.Take(32)) _tabs.OpenFolderTab(f, activate: folders.Count == 1);
+            }));
+            if (folders.Count == 1)
+            {
+                list.Add(new ShellMenuItem("お気に入りに追加", () => Favorites.Add(_services, folders[0], this)));
+                list.Add(new ShellMenuItem("クイック アクセスにピン留め", () => PinToQuickAccess(folders[0])));
+            }
+        }
+        list.Add(new ShellMenuItem("ZIP に圧縮", () => CompressToZip(paths)));
+        if (ViewModel.Mode != ItemSourceKind.Folder && single is not null)
+            list.Add(new ShellMenuItem("場所を開く", () => OpenLocation(single)));
+        list.Add(ShellMenuItem.Separator);
+        list.Add(new ShellMenuItem("プロパティ", () => ShowProperties(paths)));
+        list.Add(new ShellMenuItem("その他のオプション", LazyShellGroup: ShellMenuItem.RestOfShellMenu));
+        return list;
+    }
+
+    /// <summary>通常の背景の右クリック（DESIGN 4.6.3）。</summary>
+    private List<ShellMenuItem> BuildBackgroundMenu(string folder)
+    {
+        var list = new List<ShellMenuItem>
+        {
+            new("新しいフォルダー", CreateNewFolder),
+            new("新しいテキスト ドキュメント", CreateNewTextFile),
+            new("貼り付け", () => PasteFiles(folder), IsEnabled: _services.Clipboard.ContainsShellPasteData()),
+            ShellMenuItem.Separator,
+        };
+        list.AddRange(BuildPathCopyItems([folder]));
+        list.AddRange(BuildDropboxItems([folder]));
+        list.Add(new ShellMenuItem("ターミナルで開く", () => _services.Launcher.OpenTerminal(folder)));
+        list.Add(new ShellMenuItem("ほかのアプリで開く", LazyShellGroup: ContextMenuCurator.OpenGroup));
+        list.Add(new ShellMenuItem("このフォルダーをお気に入りに追加", () => Favorites.Add(_services, folder, this)));
+        list.Add(new ShellMenuItem("クイック アクセスにピン留め", () => PinToQuickAccess(folder)));
+        list.Add(ShellMenuItem.Separator);
+        list.Add(new ShellMenuItem("プロパティ", () => ShowProperties([folder])));
+        list.Add(new ShellMenuItem("その他のオプション", LazyShellGroup: ShellMenuItem.RestOfShellMenu));
+        return list;
+    }
+
+    /// <summary>Dropbox のフォルダーの中なら「Dropbox リンクをコピー」と「Dropbox ▸」（2026-10-23 ユーザー指示: リンクのコピーをよく使う）。</summary>
+    private IEnumerable<ShellMenuItem> BuildDropboxItems(IReadOnlyList<string> paths)
+    {
+        var roots = _services.KnownLocations.GetDropboxRoots();
+        if (roots.Count == 0 || !paths.All(p => DropboxCommands.IsInside(p, roots))) yield break;
+        yield return new ShellMenuItem("Dropbox リンクをコピー", () =>
+        {
+            if (!_services.ContextMenu.InvokeExplorerCommand(DropboxCommands.CopyLink, paths))
+                ShowToast("Dropbox のリンクをコピーできませんでした（Dropbox が起動しているか確かめてください）", isError: true);
+        });
+        yield return new ShellMenuItem("Dropbox", LazyCommands: DropboxCommands.Menu);
+    }
+
+    private IEnumerable<ShellMenuItem> BuildTagItems(IReadOnlyList<FileItemViewModel> items, IReadOnlyList<FileItemViewModel> live)
+    {
         if (live.Count > 0)
         {
             var tagItems = new List<ShellMenuItem>();
@@ -164,7 +278,7 @@ public partial class FolderView
             if (tagItems.Count > 0) tagItems.Add(ShellMenuItem.Separator);
             tagItems.Add(new ShellMenuItem("新しいタグ...", () => CreateTagAndApply(live)));
             tagItems.Add(new ShellMenuItem("タグをすべて外す", () => ClearTags(live), IsEnabled: live.Any(i => i.TagIds.Count > 0)));
-            list.Add(new ShellMenuItem("タグ", Children: tagItems));
+            yield return new ShellMenuItem("タグ", Children: tagItems);
         }
         else if (items.Any(i => i.TagIds.Count > 0))
         {
@@ -178,8 +292,18 @@ public partial class FolderView
             }
             if (tagItems.Count > 0) tagItems.Add(ShellMenuItem.Separator);
             tagItems.Add(new ShellMenuItem("タグをすべて外す", () => ClearTags(items)));
-            list.Add(new ShellMenuItem("タグ", Children: tagItems));
+            yield return new ShellMenuItem("タグ", Children: tagItems);
         }
+    }
+
+    /// <summary>Shift+右クリック（シェルの全項目）と、実体の無い項目の先頭に入れる FileDock の項目。</summary>
+    private IReadOnlyList<ShellMenuItem> BuildItemExtras(IReadOnlyList<FileItemViewModel> items)
+    {
+        var paths = items.Select(i => i.FullPath).ToList();
+        var list = new List<ShellMenuItem>(BuildPathCopyItems(paths));
+
+        var live = items.Where(i => !i.IsMissing).ToList();
+        list.AddRange(BuildTagItems(items, live));
 
         var folders = live.Select(ResolveFolderTarget).OfType<string>().ToList();
         if (folders.Count > 0 && folders.Count == live.Count)
@@ -194,17 +318,84 @@ public partial class FolderView
         if (ViewModel.Mode != ItemSourceKind.Folder && items.Count == 1)
         {
             var it = items[0];
-            list.Add(new ShellMenuItem("場所を開く", () =>
-            {
-                var parent = Path.GetDirectoryName(it.FullPath);
-                if (parent is not null) _tabs.OpenOrReuseFolderTab(parent, activate: true, selectItem: it.FullPath);
-            }));
+            list.Add(new ShellMenuItem("場所を開く", () => OpenLocation(it)));
         }
-        if (live.Count > 0)
-            list.Add(new ShellMenuItem("エクスプローラーで表示", () => _services.Launcher.RevealInExplorer(live[0].FullPath)));
         return list;
     }
 
+    private void OpenLocation(FileItemViewModel item)
+    {
+        var parent = Path.GetDirectoryName(item.FullPath);
+        if (parent is not null) _tabs.OpenOrReuseFolderTab(parent, activate: true, selectItem: item.FullPath);
+    }
+
+    private void ShowProperties(IReadOnlyList<string> paths)
+    {
+        if (OwnerWindow is { } w) _services.Launcher.ShowProperties(w, paths);
+    }
+
+    /// <summary>エクスプローラーの「クイック アクセスにピン留めする」と同じ動詞を実行する（エクスプローラーと同じく、ピン留め済みでも出す）。</summary>
+    private void PinToQuickAccess(string folder)
+    {
+        if (OwnerWindow is not { } w) return;
+        if (!_services.ContextMenu.InvokeVerb(w, folder, "pintohome"))
+        {
+            ShowToast("クイック アクセスにピン留めできませんでした", isError: true);
+            return;
+        }
+        WatchPinVerb("pintohome");
+    }
+
+    /// <summary>エクスプローラーと同じ「名前 - ショートカット」を同じフォルダーに作り、選ぶ。</summary>
+    private void CreateShortcuts(IReadOnlyList<string> paths)
+    {
+        var created = new List<string>();
+        foreach (var p in paths)
+        {
+            try
+            {
+                var folder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(p));
+                if (folder is null) continue;
+                created.Add(_services.Launcher.CreateShortcut(p, folder));
+            }
+            catch (Exception ex)
+            {
+                ShowToast($"ショートカットを作成できませんでした: {ex.Message}", isError: true);
+                break;
+            }
+        }
+        if (created.Count == 0) return;
+        _services.Undo.Record(created.Select(c => new PathMapping(FileOperationKind.Create, c, c)).ToList());
+        ViewModel.SelectWhenAvailable(created, beginRename: false);
+    }
+
+    /// <summary>
+    /// エクスプローラーの「ZIP ファイルに圧縮する」と同じ名前の ZIP を同じフォルダーに作り、名前の変更を始める（DESIGN 4.6.3）。
+    /// 圧縮は別スレッドで行い、一覧は止めない。
+    /// </summary>
+    private async void CompressToZip(IReadOnlyList<string> paths)
+    {
+        var folder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(paths[0]));
+        if (folder is null) return;
+        string zip;
+        try
+        {
+            zip = ZipArchiver.ChooseName(folder, paths);
+            ShowToast($"圧縮しています: {Path.GetFileName(zip)}");
+            await Task.Run(() => ZipArchiver.Create(zip, paths));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ZIP への圧縮に失敗", ex);
+            ShowToast($"圧縮できませんでした: {ex.Message}", isError: true);
+            return;
+        }
+        _services.Undo.Record([new PathMapping(FileOperationKind.Create, zip, zip)]);
+        if (PathUtil.PathEquals(ViewModel.CurrentPath ?? "", folder)) StartRenameAfterCreate(zip);
+        else ShowToast($"圧縮しました: {zip}");
+    }
+
+    /// <summary>Shift+右クリック（シェルの全項目）の背景のメニューの先頭に入れる FileDock の項目。</summary>
     private IReadOnlyList<ShellMenuItem> BuildBackgroundExtras(string folder) =>
     [
         new("新しいフォルダー", CreateNewFolder),

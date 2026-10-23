@@ -16,23 +16,9 @@
                 <ControlTemplate TargetType="ListViewItem">
                     <Border x:Name="Bd" Margin="2" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
                             CornerRadius="3" SnapsToDevicePixels="True">
-                        <Grid>
-                            <ContentPresenter />
-                            <!-- ホバーのパスのコピー（右上に重ねる。2026-10-23 ユーザー指示）。テンプレートは一覧（FolderView）のリソース -->
-                            <ContentControl x:Name="CellHoverHost" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Focusable="False" IsTabStop="False" />
-                        </Grid>
+                        <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                                <Condition Binding="{Binding IsMissing}" Value="False" />
-                                <Condition Binding="{Binding IsRenaming}" Value="False" />
-                            </MultiDataTrigger.Conditions>
-                            <Setter TargetName="CellHoverHost" Property="Content" Value="{Binding}" />
-                            <Setter TargetName="CellHoverHost" Property="ContentTemplate" Value="{DynamicResource CellHoverCopyTemplate}" />
-                        </MultiDataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
                         </Trigger>
@@ -129,12 +115,24 @@
                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-3"
                               ItemTemplate="{StaticResource TagDotTemplate}" ItemsPanel="{StaticResource TagDotPanel}" />
                 <ContentControl x:Name="MediaHost" Focusable="False" IsTabStop="False" />
+                <!-- ホバーのパスのコピー。画像の右上に重ねる（2026-10-23 ユーザー指示。テンプレートは一覧（FolderView）のリソース） -->
+                <ContentControl x:Name="HoverHost" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                                Focusable="False" IsTabStop="False" />
             </Grid>
             <TextBlock x:Name="NameText" Grid.Row="1" Margin="0,5,0,0" Text="{Binding DisplayName}" TextAlignment="Center"
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
             <ContentControl x:Name="RenameHost" Grid.Row="1" Focusable="False" IsTabStop="False" />
         </Grid>
         <DataTemplate.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True" />
+                    <Condition Binding="{Binding IsMissing}" Value="False" />
+                    <Condition Binding="{Binding IsRenaming}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="HoverHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="HoverHost" Property="ContentTemplate" Value="{DynamicResource CellHoverCopyTemplate}" />
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding HasTags}" Value="True">
                 <Setter TargetName="TagDots" Property="Visibility" Value="Visible" />
             </DataTrigger>
@@ -177,8 +175,20 @@
                 <TextBlock Text="{Binding TypeName}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
+            <!-- ホバーのパスのコピー（タイルの右上に重ねる） -->
+            <ContentControl x:Name="HoverHost" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-5,0"
+                            Focusable="False" IsTabStop="False" />
         </Grid>
         <DataTemplate.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListViewItem}}" Value="True" />
+                    <Condition Binding="{Binding IsMissing}" Value="False" />
+                    <Condition Binding="{Binding IsRenaming}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="HoverHost" Property="Content" Value="{Binding}" />
+                <Setter TargetName="HoverHost" Property="ContentTemplate" Value="{DynamicResource CellHoverCopyTemplate}" />
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding HasTags}" Value="True">
                 <Setter TargetName="TagDots" Property="Visibility" Value="Visible" />
             </DataTrigger>

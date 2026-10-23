@@ -122,6 +122,11 @@ public sealed partial class KnownLocations : IKnownLocations
         }
     }
 
+    private IReadOnlyList<string>? _dropboxRoots;
+
+    public IReadOnlyList<string> GetDropboxRoots()
+        => _dropboxRoots ??= GetDropboxFolders().Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>Dropbox の info.json（%LOCALAPPDATA% または %APPDATA%）の personal / business の path。</summary>
     private static IEnumerable<(string Path, string Name)> GetDropboxFolders()
     {

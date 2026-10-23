@@ -133,6 +133,28 @@ public sealed partial class ShellContextMenu
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// 独自項目だけのメニュー（ShowLazy と同じ）を組み立て、開いたときに中身を入れるサブメニューを順に入れて、時間と項目を返す
+    /// （画面には出さない。コマンドは実行しない。--capture-ui menulazy）。
+    /// </summary>
+    public static string DumpLazy(Window owner, IReadOnlyList<string> paths, bool background, IReadOnlyList<ShellMenuItem> items, ShellMenuCuration? curation)
+    {
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        var sw = Stopwatch.StartNew();
+        using var session = MenuSession.CreateLazy(hwnd, paths, background, items, curation);
+        var sb = new StringBuilder($"  組み立て {sw.Elapsed.TotalMilliseconds:0} ms（起動後の下準備: {LastWarmUp ?? "まだ"}）{Environment.NewLine}");
+        foreach (var (text, sub) in MenuSession.ReadItems(session.HMenu))
+        {
+            sb.AppendLine($"  {text}{(sub != IntPtr.Zero ? " ▸" : "")}");
+            if (sub == IntPtr.Zero) continue;
+            sw.Restart();
+            if (!session.FillLazyPopupForTest(sub)) continue;
+            sb.AppendLine($"    （開いたとき {sw.Elapsed.TotalMilliseconds:0} ms）");
+            foreach (var (childText, childSub) in MenuSession.ReadItems(sub)) sb.AppendLine($"      {childText}{(childSub != IntPtr.Zero ? " ▸" : "")}");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     /// <summary>項目の種類のキー（HKCR の下。シェルが拡張を探すのと同じ並び）。</summary>
     internal static string[] HandlerKeysFor(string path)
     {

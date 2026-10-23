@@ -41,15 +41,26 @@ public interface IThumbnailProvider
     Task<ImageSource?> GetThumbnailOnlyAsync(string path, int sizePx, CancellationToken cancellationToken = default);
 }
 
-/// <summary>ネイティブのコンテキストメニューの先頭に差し込む独自項目。</summary>
+/// <summary>
+/// ネイティブのコンテキストメニューの先頭に差し込む独自項目。
+/// LazyShellGroup・LazyCommands はサブメニューを最初に開いたときに中身を入れる（DESIGN 4.6.3。ShowLazy だけで使う）:
+/// LazyShellGroup は整理したシェルのメニューのそのサブメニュー名の中身（"*" は、ほかの LazyShellGroup に取られていない残り全部）、
+/// LazyCommands は IExplorerCommand の CLSID（表示名・状態は開いたときに各コマンドに聞く）。
+/// </summary>
 public sealed record ShellMenuItem(
     string Text,
     Action? OnClick = null,
     IReadOnlyList<ShellMenuItem>? Children = null,
     bool IsChecked = false,
     bool IsEnabled = true,
-    Color? DotColor = null)
+    Color? DotColor = null,
+    bool IsDefault = false,
+    string? LazyShellGroup = null,
+    IReadOnlyList<Guid>? LazyCommands = null)
 {
+    /// <summary>LazyShellGroup に入れると、ほかの LazyShellGroup に取られていない残り全部。</summary>
+    public const string RestOfShellMenu = "*";
+
     public static ShellMenuItem Separator { get; } = new("-");
     public bool IsSeparator => Text == "-";
 }
@@ -78,6 +89,23 @@ public interface IShellContextMenu
 
     /// <summary>path の項目メニューにある正規動詞（例: フォルダの "paste"）をメニューを出さずに実行する。その動詞が無ければ false。</summary>
     bool InvokeVerb(Window owner, string path, string verb);
+
+    /// <summary>
+    /// 独自項目だけのメニューをすぐに出す（シェルの拡張は読まない）。LazyShellGroup・LazyCommands の項目は、そのサブメニューを
+    /// 最初に開いたときにシェルのメニューを組み立てて（または IExplorerCommand を作って）中身を入れる（DESIGN 4.6.3）。
+    /// background=true なら paths[0] のフォルダーの背景のメニュー。onVerb・curation は ShowForItems と同じ。
+    /// </summary>
+    void ShowLazy(Window owner, IReadOnlyList<string> paths, bool background, Point screenPoint,
+        IReadOnlyList<ShellMenuItem> items, Func<string, bool>? onVerb = null, ShellMenuCuration? curation = null);
+
+    /// <summary>IExplorerCommand（パッケージのアプリ・クラウドの同期の項目。例: Dropbox リンクをコピー）を paths に対して実行する。作れなければ false。</summary>
+    bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths);
+
+    /// <summary>
+    /// targets（パスと、フォルダーの背景か）のシェルのメニューを裏（別の STA スレッド）で組み立てて捨てる。起動後に 1 回呼ぶ（DESIGN 4.6.3）。
+    /// 拡張の DLL の読み込みと、パッケージのアプリの項目（Code で開く など。プロセスで最初の組み立てでは欠ける）の読み込みを先に済ませる。
+    /// </summary>
+    void WarmUp(IReadOnlyList<(string Path, bool Background)> targets, ShellMenuCuration? curation);
 }
 
 public enum FileOperationKind { Copy, Move, Rename, Delete, Create }
@@ -166,6 +194,12 @@ public interface IShellLauncher
     /// <summary>Windows Terminal（wt.exe -d）で開く。無ければ PowerShell。</summary>
     void OpenTerminal(string folderPath);
 
+    /// <summary>
+    /// targetPath へのショートカットを folder に作り、そのパスを返す（エクスプローラーと同じ「名前 - ショートカット.lnk」。重なれば「 (2)」）。
+    /// 作れなければ例外。
+    /// </summary>
+    string CreateShortcut(string targetPath, string folder);
+
     /// <summary>.lnk の参照先。解決できなければ null。フォルダへのショートカットをアプリ内で開くために使う。</summary>
     string? TryResolveShortcut(string lnkPath);
 
@@ -202,6 +236,9 @@ public interface IKnownLocations
 
     /// <summary>"shell:Downloads" "shell:Desktop" 等を実パスへ。未対応・失敗は null。</summary>
     string? ResolveShellPath(string input);
+
+    /// <summary>Dropbox のフォルダー（info.json の personal / business の path。無ければ空）。</summary>
+    IReadOnlyList<string> GetDropboxRoots();
 
     /// <summary>
     /// エクスプローラーのクイックアクセス（ホーム）にピン留めされたフォルダを、エクスプローラーの並び順で（Kind=Pinned）。

@@ -17,6 +17,9 @@ public static class ContextMenuCurator
     /// <summary>どの規則にも当たらない項目の行き先。</summary>
     public const string Other = "その他";
 
+    /// <summary>「〇〇で開く」などをまとめるサブメニュー（右クリックの「ほかのアプリで開く ▸」の中身。DESIGN 4.6.3）。</summary>
+    public const string OpenGroup = "開く";
+
     public const string VerbPrefix = "verb:";
     public const string RegexPrefix = "re:";
 
@@ -95,13 +98,14 @@ public static class ContextMenuCurator
     /// <summary>
     /// 既定の拡張の読み込み方（AppSettings.ContextMenuHandlerRules が null のとき）。2026-10-23 に実機で測った
     /// （右クリックが毎回 1〜3 秒かかった。DESIGN 4.6.2）:
-    /// TortoiseGit は Git の作業フォルダーで毎回 0.6〜1.5 秒（初期化で状態を調べる）→「Git」を開いたときに読み込む。
+    /// TortoiseGit は Git の作業フォルダーで毎回 0.6〜1.5 秒（初期化で状態を調べる）→ 読み込まない（右クリックで Git は使わない。
+    /// 2026-10-23 ユーザー指示。「Git」を開いたときに読み込む設定にもできる）。
     /// Dropbox の旧式の拡張（DropboxExt）は毎回 0.25〜0.3 秒かかり、項目を 1 つも足さない（Dropbox の項目は
     /// パッケージの IExplorerCommand が出す）→ 読み込まない。
     /// </summary>
     public static IReadOnlyList<ContextMenuHandlerRule> DefaultHandlerRules { get; } =
     [
-        new("{10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8}", "TortoiseGit", "Git"),
+        new("{10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8}", "TortoiseGit", SkipHandler),
         new("{ECD97DE5-3C8F-4ACB-AEEE-CCAB78F7711C}", "Dropbox（旧式の拡張）", SkipHandler),
     ];
 

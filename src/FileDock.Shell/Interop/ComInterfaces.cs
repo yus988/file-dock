@@ -18,6 +18,19 @@ internal interface IShellFolder
     [PreserveSig] int SetNameOf(IntPtr hwnd, IntPtr pidl, [MarshalAs(UnmanagedType.LPWStr)] string pszName, uint uFlags, out IntPtr ppidlOut);
 }
 
+[ComImport, Guid("a08ce4d0-fa25-44ab-b57c-c7b1c323e0b9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IExplorerCommand
+{
+    [PreserveSig] int GetTitle(IShellItemArray? psiItemArray, out IntPtr ppszName);
+    [PreserveSig] int GetIcon(IShellItemArray? psiItemArray, out IntPtr ppszIcon);
+    [PreserveSig] int GetToolTip(IShellItemArray? psiItemArray, out IntPtr ppszInfotip);
+    [PreserveSig] int GetCanonicalName(out Guid pguidCommandName);
+    [PreserveSig] int GetState(IShellItemArray? psiItemArray, [MarshalAs(UnmanagedType.Bool)] bool fOkToBeSlow, out uint pCmdState);
+    [PreserveSig] int Invoke(IShellItemArray? psiItemArray, IntPtr pbc);
+    [PreserveSig] int GetFlags(out uint pFlags);
+    [PreserveSig] int EnumSubCommands(out IntPtr ppEnum);
+}
+
 [ComImport, Guid("000214E8-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IShellExtInit
 {

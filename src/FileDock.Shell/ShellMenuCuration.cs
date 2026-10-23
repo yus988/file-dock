@@ -35,6 +35,17 @@ public sealed class ShellMenuCuration
     /// 遅いシェル拡張の読み込み方（DESIGN 4.6.2）。並べ替えるメニュー（Rearrange、Shift なし）だけで使う。
     /// </summary>
     public IReadOnlyList<ShellHandlerRule> HandlerRules { get; init; } = [];
+
+    /// <summary>
+    /// ShowLazy の「残り全部」（LazyShellGroup = "*"）から外す正規動詞（FileDock の項目で出している物）。既定の項目（太字）も外す。
+    /// </summary>
+    public IReadOnlyCollection<string> RestExcludedVerbs { get; init; } = [];
+
+    /// <summary>「残り全部」から外すサブメニュー名（FileDock が別に出している物。例: Dropbox）。</summary>
+    public IReadOnlyCollection<string> RestExcludedGroups { get; init; } = [];
+
+    /// <summary>「残り全部」でサブメニューにせず、中身をそのまま並べるサブメニュー名（「その他」）。</summary>
+    public string? RestFlattenedGroup { get; init; }
 }
 
 /// <summary>シェル拡張（ContextMenuHandlers の CLSID）1 つの読み込み方。</summary>

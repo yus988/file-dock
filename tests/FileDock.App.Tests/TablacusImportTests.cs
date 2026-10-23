@@ -25,6 +25,7 @@ public sealed class TablacusImportTests : IDisposable
         public string? ResolveShellPath(string input)
             => string.Equals(input, "shell:Downloads", StringComparison.OrdinalIgnoreCase) ? downloads : null;
         public IReadOnlyList<LocationEntry> GetExplorerPinned() => GetQuickAccess();
+        public IReadOnlyList<string> GetDropboxRoots() => [cloud];
         public Task<IReadOnlyList<LocationEntry>> GetExplorerPinnedAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(GetExplorerPinned());
     }

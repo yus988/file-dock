@@ -122,11 +122,11 @@ public class ContextMenuCuratorTests
     }
 
     [Fact]
-    public void DefaultHandlerRulesDeferTortoiseGitAndSkipDropboxExt()
+    public void DefaultHandlerRulesSkipTortoiseGitAndDropboxExt()
     {
         var resolved = ContextMenuCurator.ResolveHandlerRules(ContextMenuCurator.DefaultHandlerRules);
         Assert.Equal(
-            [(new Guid("10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8"), (string?)"Git"), (new Guid("ECD97DE5-3C8F-4ACB-AEEE-CCAB78F7711C"), null)],
+            [(new Guid("10A0FDD2-B0C0-4CD4-A7AE-E594CE3B91C8"), (string?)null), (new Guid("ECD97DE5-3C8F-4ACB-AEEE-CCAB78F7711C"), null)],
             resolved);
     }
 

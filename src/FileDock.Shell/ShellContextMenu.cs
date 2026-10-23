@@ -53,10 +53,57 @@ public sealed partial class ShellContextMenu : IShellContextMenu
     /// <summary>直前に出したメニューの組み立ての時間の合計（ms。「うち」の内訳は含めない）。</summary>
     public static double LastBuildMs { get; private set; }
 
+    public void ShowLazy(Window owner, IReadOnlyList<string> paths, bool background, Point screenPoint,
+        IReadOnlyList<ShellMenuItem> items, Func<string, bool>? onVerb = null, ShellMenuCuration? curation = null)
+    {
+        if (paths.Count == 0) return;
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        using var session = MenuSession.CreateLazy(hwnd, paths, background, items, curation);
+        Show(session, hwnd, screenPoint, onVerb);
+    }
+
+    public bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths) => MenuSession.InvokeExplorerCommand(clsid, paths);
+
+    /// <summary>直前の下準備（WarmUp）の結果（確認用。--capture-ui menulazy が出す）。</summary>
+    public static string? LastWarmUp { get; private set; }
+
+    public void WarmUp(IReadOnlyList<(string Path, bool Background)> targets, ShellMenuCuration? curation)
+    {
+        if (targets.Count == 0) return;
+        var thread = new Thread(() =>
+        {
+            var results = new List<string>();
+            foreach (var (path, background) in targets)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                LastWarmUp = string.Join("、", results.Append($"{(background ? "背景" : "項目")} 実行中"));
+                try
+                {
+                    var count = MenuSession.WarmUp(path, background, curation);
+                    results.Add($"{(background ? "背景" : "項目")} {sw.ElapsedMilliseconds} ms {count} 項目");
+                }
+                catch (Exception ex)
+                {
+                    // 下準備なので失敗しても何もしない（メニューを出すときに改めて組み立てる）
+                    results.Add($"{(background ? "背景" : "項目")} 失敗 {ex.GetType().Name}");
+                }
+            }
+            LastWarmUp = string.Join("、", results);
+        })
+        {
+            IsBackground = true,
+            Priority = ThreadPriority.BelowNormal,
+            Name = "ShellContextMenu.WarmUp",
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
     public bool InvokeVerb(Window owner, string path, string verb)
     {
         var hwnd = new WindowInteropHelper(owner).Handle;
-        using var session = MenuSession.CreateForItems(hwnd, [path], null, false);
+        // 実行するためだけに組み立てる（CMF_OPTIMIZEFORINVOKE。拡張によっては項目を全部は作らないので速い）
+        using var session = MenuSession.CreateForItems(hwnd, [path], null, false, optimizeForInvoke: true);
         if (session.HMenu == IntPtr.Zero || session.ContextMenu == null) return false;
         int count = NativeMethods.GetMenuItemCount(session.HMenu);
         for (int i = 0; i < count; i++)
@@ -104,7 +151,7 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         }
         else if (cmd > ShellIdLast)
         {
-            session.TryInvokeDeferred((uint)cmd, hwnd, x, y);
+            if (!session.TryInvokeDeferred((uint)cmd, hwnd, x, y)) session.TryInvokeLazyCommand((uint)cmd);
         }
         else if (session.ContextMenu != null)
         {
@@ -155,9 +202,9 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         }
 
         public static MenuSession CreateForItems(IntPtr hwnd, IReadOnlyList<string> paths, IReadOnlyList<ShellMenuItem>? extraItems, bool extended,
-            ShellMenuCuration? curation = null)
+            ShellMenuCuration? curation = null, bool optimizeForInvoke = false)
         {
-            var s = new MenuSession();
+            var s = new MenuSession { _optimizeForInvoke = optimizeForInvoke };
             s._dpi = hwnd != IntPtr.Zero ? NativeMethods.GetDpiForWindow(hwnd) : 0;
             try
             {
@@ -312,7 +359,8 @@ public sealed partial class ShellContextMenu : IShellContextMenu
 
             if (ContextMenu != null)
             {
-                uint flags = NativeMethods.CMF_NORMAL | NativeMethods.CMF_CANRENAME | (extended ? NativeMethods.CMF_EXTENDEDVERBS : 0);
+                uint flags = NativeMethods.CMF_NORMAL | NativeMethods.CMF_CANRENAME | (extended ? NativeMethods.CMF_EXTENDEDVERBS : 0)
+                             | (_optimizeForInvoke ? NativeMethods.CMF_OPTIMIZEFORINVOKE : 0);
                 int shellStart = NativeMethods.GetMenuItemCount(HMenu);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 try
@@ -370,10 +418,22 @@ public sealed partial class ShellContextMenu : IShellContextMenu
                     cbSize = Marshal.SizeOf<MENUITEMINFO>(),
                     fMask = NativeMethods.MIIM_STRING | NativeMethods.MIIM_STATE | NativeMethods.MIIM_FTYPE,
                     dwTypeData = item.Text,
-                    fState = (item.IsChecked ? NativeMethods.MFS_CHECKED : 0) | (item.IsEnabled ? 0 : NativeMethods.MFS_DISABLED),
+                    fState = (item.IsChecked ? NativeMethods.MFS_CHECKED : 0) | (item.IsEnabled ? 0 : NativeMethods.MFS_DISABLED)
+                             | (item.IsDefault ? MenuInterop.MFS_DEFAULT : 0),
                 };
 
-                if (item.Children != null && item.Children.Count > 0)
+                if (item.LazyShellGroup is not null || item.LazyCommands is not null)
+                {
+                    // 開いたときに中身を入れるサブメニュー（DESIGN 4.6.3）。それまでは「読み込み中…」だけ
+                    var sub = NativeMethods.CreatePopupMenu();
+                    AppendDisabled(sub, "読み込み中…", PlaceholderId);
+                    _ownPopups.Add(sub);
+                    if (item.LazyShellGroup is { } group) _lazyShellPopups[sub] = group;
+                    else _lazyCommandPopups[sub] = item.LazyCommands!;
+                    mii.fMask |= NativeMethods.MIIM_SUBMENU;
+                    mii.hSubMenu = sub;
+                }
+                else if (item.Children != null && item.Children.Count > 0)
                 {
                     var sub = NativeMethods.CreatePopupMenu();
                     AddExtraItems(sub, item.Children, ref nextId);
@@ -470,6 +530,8 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             }
             // DRAWITEM/MEASUREITEM の wParam が 0 以外はコントロール由来なので対象外
             if ((msg == NativeMethods.WM_DRAWITEM || msg == NativeMethods.WM_MEASUREITEM) && wParam != IntPtr.Zero) return IntPtr.Zero;
+            // 開いたときに中身を入れるサブメニュー（シェルのメニュー・IExplorerCommand）
+            if (msg == NativeMethods.WM_INITMENUPOPUP && FillLazyPopup(wParam)) return IntPtr.Zero;
             // 後から読み込む拡張のサブメニュー・項目はその拡張だけに回す（開く直前にここで読み込む）
             if (RouteDeferredMessage(msg, wParam, lParam, ref handled, out var deferredResult)) return deferredResult;
             // 整理で作った自前のサブメニューはシェルの物ではないので渡さない
@@ -598,6 +660,7 @@ public sealed partial class ShellContextMenu : IShellContextMenu
             }
             DestroyDetachedMenus();
             DisposeDeferred();
+            DisposeLazy();
             foreach (var b in _bitmaps) NativeMethods.DeleteObject(b);
             _bitmaps.Clear();
             ContextMenu = null;
