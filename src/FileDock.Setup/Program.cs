@@ -7,7 +7,12 @@ namespace FileDock.Setup;
 internal static class Program
 {
     [STAThread]
-    private static int Main() => new Application().Run(new SetupWindow());
+    private static int Main()
+    {
+        // 本体（App.ApplyRenderMode の既定）と同じソフトウェア描画。環境によってハードウェア描画で欠け・ちらつきが出る
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        return new Application().Run(new SetupWindow());
+    }
 }
 
 /// <summary>インストーラーの画面（1 枚。インストール → 起動）。</summary>

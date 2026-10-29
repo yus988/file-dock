@@ -480,3 +480,4 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - 更新も同じ exe（「更新」）。起動中の FileDock・filedock-tag を WM_CLOSE で閉じ（タブとレイアウトは保存される）、展開した `.new` と入れ替える（前の版は `.old` へ移してから消す。使用中で移せなければ前の版のまま）。設定・タグ・タブ（`%APPDATA%\FileDock`）は触らない。
 - 「設定 > アプリ」から消せるように `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDock` に登録する（UninstallString は `FileDock.exe --uninstall`）。`--uninstall` は確認の後、「フォルダを開くときに FileDock を使う」を戻し、FileDock を指すショートカットと登録を消し、終了を待ってからインストール先を消す（中にジャンクション・シンボリックリンクがあれば消さない）。設定・タグ・タブは残す。
 - 署名はしていない。ブラウザでダウンロードした exe は SmartScreen の確認（「詳細情報」→「実行」）が出る。Dropbox などの同期フォルダーで渡せば出ない（ダウンロードの印が付かないため）。
+- インストーラーの画面も本体の既定と同じソフトウェア描画（GPU 描画で表示が乱れたため。2026-10-29）。
