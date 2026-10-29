@@ -16,6 +16,17 @@
 
 ## インストール（アプリとして使う）
 
+### 別の PC に入れる（インストーラー）
+
+`FileDock-Setup.exe` をダブルクリックして「インストール」。.NET などは要らない（ランタイム込み）。更新も同じ exe、アンインストールは「設定 > アプリ」から。
+インストーラーは開発機で作る（.NET 9 SDK が必要）:
+
+```powershell
+pwsh -File tools\build-setup.ps1            # artifacts\FileDock-Setup.exe
+```
+
+### 開発機でソースから入れる
+
 .NET 9 SDK が必要。
 
 ```powershell

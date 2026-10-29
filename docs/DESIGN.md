@@ -470,3 +470,13 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - テストでクリップボード・ユーザーのファイルに触らない。ファイル操作のテストは一時フォルダ内だけ。テストで UI（メニュー・ダイアログ）を出さない。
 - git の commit / push はしない（統合側で行う）。
 - コメントは日本語で、意図が自明でない所にだけ書く。
+
+## 8. 配布（インストーラー。2026-10-28）
+
+別の PC でも、コマンドなしにダブルクリックだけで入れられるようにする（ユーザー指示）。`tools/install.ps1`（ソースからビルドして入れる。.NET 9 SDK が要る）は開発用に残す。
+
+- `tools/build-setup.ps1` が `artifacts/FileDock-Setup.exe`（約 120 MB）を作る。中身は自己完結（.NET のランタイム込み）で publish した FileDock と filedock-tag の zip と、版（`version.txt`: 日付と commit、未 commit の変更があれば +）。インストーラー自身も自己完結の単一ファイル（`src/FileDock.Setup`。zip は埋め込みリソース）なので、入れる PC に .NET も開発ツールも要らない。
+- 入れる先は `install.ps1` と同じ `%LOCALAPPDATA%\Programs\FileDock`（このユーザーだけ。管理者の権限は要らない。マニフェストで asInvoker を指定し、名前の Setup でインストーラーと見なされて UAC が出るのを防ぐ）。スタートメニューにショートカット、選べばデスクトップにも。
+- 更新も同じ exe（「更新」）。起動中の FileDock・filedock-tag を WM_CLOSE で閉じ（タブとレイアウトは保存される）、展開した `.new` と入れ替える（前の版は `.old` へ移してから消す。使用中で移せなければ前の版のまま）。設定・タグ・タブ（`%APPDATA%\FileDock`）は触らない。
+- 「設定 > アプリ」から消せるように `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDock` に登録する（UninstallString は `FileDock.exe --uninstall`）。`--uninstall` は確認の後、「フォルダを開くときに FileDock を使う」を戻し、FileDock を指すショートカットと登録を消し、終了を待ってからインストール先を消す（中にジャンクション・シンボリックリンクがあれば消さない）。設定・タグ・タブは残す。
+- 署名はしていない。ブラウザでダウンロードした exe は SmartScreen の確認（「詳細情報」→「実行」）が出る。Dropbox などの同期フォルダーで渡せば出ない（ダウンロードの印が付かないため）。

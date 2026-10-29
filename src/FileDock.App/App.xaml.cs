@@ -29,6 +29,12 @@ public partial class App : Application
             Shutdown(importExitCode);
             return;
         }
+        // --uninstall: インストーラーで入れた FileDock を消して終了する（DESIGN 8）
+        if (Uninstaller.TryRunFromCommandLine(e.Args, out var uninstallExitCode))
+        {
+            Shutdown(uninstallExitCode);
+            return;
+        }
         _options = StartupOptions.Parse(e.Args);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
