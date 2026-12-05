@@ -28,6 +28,8 @@ public partial class FolderView
     private bool _applyingColumns;
     // 名前の列の、ユーザーが決めた幅（設定に保存する値）。表示の幅はペインに収まるように縮めることがある（NameColumnFit）
     private double _savedNameWidth = ListColumnLayout.Find(ListColumnLayout.Name)?.DefaultWidth ?? 340;
+    // ユーザーが名前の列をペインからはみ出す幅まで広げたときのペインの幅（一覧の外枠）。ペインの幅が同じ間は縮めない（NaN なら縮める）
+    private double _nameOverflowPaneWidth = double.NaN;
     // ウィンドウの枠のドラッグ中にペインの幅が変わった（終わってから名前の列を合わせる）
     private bool _fitNameColumnPending;
 
@@ -171,8 +173,15 @@ public partial class FolderView
             }
             else
             {
-                // ユーザーが名前の列の幅を変えたら、それを保存する幅にする
-                if (ReferenceEquals(col, NameColumn)) _savedNameWidth = col.Width;
+                // ユーザーが名前の列の幅を変えたら、それを保存する幅にする。ペインからはみ出すまで広げたら、長い名前を見るために
+                // その幅のまま出す（横のスクロールバーで見る。ペインの幅が変わったら、また縮める）
+                if (ReferenceEquals(col, NameColumn))
+                {
+                    _savedNameWidth = col.Width;
+                    _nameOverflowPaneWidth = ListScrollViewer is { ViewportWidth: > 0 } sv
+                        && NameColumnFit.Overflows(col.Width, sv.ViewportWidth, OtherColumnsWidth())
+                        ? sv.ActualWidth : double.NaN;
+                }
                 // 名前の列はペインに収まる幅までにする（ほかの列を広げたら名前の列が縮む）
                 FitNameColumn();
             }
@@ -217,16 +226,14 @@ public partial class FolderView
     private void FitNameColumn()
     {
         if (_disposed || !Columns.Columns.Contains(NameColumn)) return;
-        var others = 0.0;
-        foreach (var col in Columns.Columns)
-        {
-            if (ReferenceEquals(col, NameColumn)) continue;
-            others += double.IsNaN(col.Width) ? col.ActualWidth : col.Width;
-        }
         // 一覧がまだ並んでいない（幅が分からない）ときは保存した幅のまま。並んだら ScrollChanged で合わせ直す
-        var width = ListScrollViewer is { ViewportWidth: > 0 } sv
-            ? NameColumnFit.Width(_savedNameWidth, sv.ViewportWidth, others)
-            : _savedNameWidth;
+        var width = _savedNameWidth;
+        if (ListScrollViewer is { ViewportWidth: > 0 } sv)
+        {
+            // ユーザーがはみ出させた幅は、ペインの幅が変わるまで保つ（縦のスクロールバーの出入りでは外枠の幅は変わらない）
+            if (!double.IsNaN(_nameOverflowPaneWidth) && !sv.ActualWidth.Equals(_nameOverflowPaneWidth)) _nameOverflowPaneWidth = double.NaN;
+            if (double.IsNaN(_nameOverflowPaneWidth)) width = NameColumnFit.Width(_savedNameWidth, sv.ViewportWidth, OtherColumnsWidth());
+        }
         if (NameColumn.Width.Equals(width)) return;
         var applying = _applyingColumns;
         _applyingColumns = true;
@@ -238,6 +245,18 @@ public partial class FolderView
         {
             _applyingColumns = applying;
         }
+    }
+
+    /// <summary>名前の列のほかに出ている列の幅の合計。</summary>
+    private double OtherColumnsWidth()
+    {
+        var others = 0.0;
+        foreach (var col in Columns.Columns)
+        {
+            if (ReferenceEquals(col, NameColumn)) continue;
+            others += double.IsNaN(col.Width) ? col.ActualWidth : col.Width;
+        }
+        return others;
     }
 
     /// <summary>名前のセルの文字が省略されているときだけ、ツールチップで全体を出す。</summary>
@@ -418,5 +437,12 @@ internal static class NameColumnFit
     public const double RowChrome = 4;
 
     public static double Width(double savedWidth, double viewportWidth, double otherColumnsWidth)
-        => Math.Min(savedWidth, Math.Max(MinWidth, Math.Floor(viewportWidth - RowChrome - otherColumnsWidth)));
+        => Math.Min(savedWidth, Fitting(viewportWidth, otherColumnsWidth));
+
+    /// <summary>その幅では一覧に収まらない（縮める対象になる）か。ユーザーがここまで広げたら縮めずに出す。</summary>
+    public static bool Overflows(double width, double viewportWidth, double otherColumnsWidth)
+        => width > Fitting(viewportWidth, otherColumnsWidth);
+
+    private static double Fitting(double viewportWidth, double otherColumnsWidth)
+        => Math.Max(MinWidth, Math.Floor(viewportWidth - RowChrome - otherColumnsWidth));
 }

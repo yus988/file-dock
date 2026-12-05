@@ -22,6 +22,16 @@ public class NameColumnFitTests
     [InlineData(340, 773.6, 518, 251)]
     public void Width(double saved, double viewport, double others, double expected)
         => Assert.Equal(expected, NameColumnFit.Width(saved, viewport, others));
+
+    [Theory]
+    // 収まる幅（表示幅 − 行の枠 4 − ほかの列 = 251）まではみ出さない
+    [InlineData(251, 773, 518, false)]
+    [InlineData(252, 773, 518, true)]
+    // 狭いペインでは最小幅 160 までは縮める対象にしない
+    [InlineData(160, 500, 518, false)]
+    [InlineData(600, 500, 518, true)]
+    public void Overflows(double width, double viewport, double others, bool expected)
+        => Assert.Equal(expected, NameColumnFit.Overflows(width, viewport, others));
 }
 
 public class SizeCellFormatTests
