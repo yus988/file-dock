@@ -258,8 +258,9 @@ public partial class FolderView
         if (roots.Count == 0 || !paths.All(p => DropboxCommands.IsInside(p, roots))) yield break;
         yield return new ShellMenuItem("Dropbox リンクをコピー", () =>
         {
-            if (!_services.ContextMenu.InvokeExplorerCommand(DropboxCommands.CopyLink, paths))
-                ShowToast("Dropbox のリンクをコピーできませんでした（Dropbox が起動しているか確かめてください）", isError: true);
+            if (_services.ContextMenu.InvokeExplorerCommand(DropboxCommands.CopyLink, paths, out var failure)) return;
+            AppLog.Info($"Dropbox リンクをコピーできない: {failure}（{string.Join(", ", paths)}）");
+            ShowToast("Dropbox のリンクをコピーできませんでした（Dropbox が起動しているか確かめてください）", isError: true);
         });
         yield return new ShellMenuItem("Dropbox", LazyCommands: DropboxCommands.Menu);
     }

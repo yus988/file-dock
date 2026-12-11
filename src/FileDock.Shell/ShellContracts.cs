@@ -98,8 +98,11 @@ public interface IShellContextMenu
     void ShowLazy(Window owner, IReadOnlyList<string> paths, bool background, Point screenPoint,
         IReadOnlyList<ShellMenuItem> items, Func<string, bool>? onVerb = null, ShellMenuCuration? curation = null);
 
-    /// <summary>IExplorerCommand（パッケージのアプリ・クラウドの同期の項目。例: Dropbox リンクをコピー）を paths に対して実行する。作れなければ false。</summary>
-    bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths);
+    /// <summary>
+    /// IExplorerCommand（パッケージのアプリ・クラウドの同期の項目。例: Dropbox リンクをコピー）を paths に対して実行する。
+    /// サブメニューから選んだときと同じく GetState・GetTitle を聞いてから Invoke する。できなければ false と、failure に理由（記録用）。
+    /// </summary>
+    bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths, out string? failure);
 
     /// <summary>
     /// targets（パスと、フォルダーの背景か）のシェルのメニューを裏（別の STA スレッド）で組み立てて捨てる。起動後に 1 回呼ぶ（DESIGN 4.6.3）。

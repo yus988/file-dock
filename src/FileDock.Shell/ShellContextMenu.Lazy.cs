@@ -376,20 +376,43 @@ public sealed partial class ShellContextMenu
             return true;
         }
 
-        public static bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths)
+        /// <summary>
+        /// サブメニューから選んだときと同じ順（GetState → GetTitle → Invoke）で実行する。Dropbox の「リンクをコピー」は、
+        /// GetState を聞かずに Invoke するとリンクをコピーしなかった（2026-12-11 ユーザー報告。サブメニューからは動いた）。
+        /// </summary>
+        public static bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths, out string? failure)
         {
             var pidls = paths.Select(NativeMethods.ParsePidl).Where(p => p != IntPtr.Zero).ToArray();
             IShellItemArray? array = null;
             IExplorerCommand? command = null;
             try
             {
-                if (pidls.Length == 0 || NativeMethods.SHCreateShellItemArrayFromIDLists((uint)pidls.Length, pidls, out array) < 0) return false;
+                if (pidls.Length == 0 || NativeMethods.SHCreateShellItemArrayFromIDLists((uint)pidls.Length, pidls, out array) < 0)
+                {
+                    failure = "項目の配列を作れない";
+                    return false;
+                }
                 command = CreateCommand(clsid);
-                if (command is null) return false;
-                return command.Invoke(array, IntPtr.Zero) >= 0;
+                if (command is null)
+                {
+                    failure = "コマンドを作れない（CoCreateInstance の失敗）";
+                    return false;
+                }
+                var hrState = command.GetState(array, false, out var state);
+                var hrTitle = command.GetTitle(array, out var p);
+                if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p);
+                if (hrState >= 0 && (state & (ECS_HIDDEN | ECS_DISABLED)) != 0)
+                {
+                    failure = $"コマンドが使えない状態（GetState=0x{state:X}）";
+                    return false;
+                }
+                var hr = command.Invoke(array, IntPtr.Zero);
+                failure = hr >= 0 ? null : $"Invoke=0x{hr:X8}（GetState=0x{hrState:X8}/{state:X}, GetTitle=0x{hrTitle:X8}）";
+                return hr >= 0;
             }
-            catch
+            catch (Exception ex)
             {
+                failure = ex.Message;
                 return false;
             }
             finally

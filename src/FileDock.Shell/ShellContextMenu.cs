@@ -62,7 +62,8 @@ public sealed partial class ShellContextMenu : IShellContextMenu
         Show(session, hwnd, screenPoint, onVerb);
     }
 
-    public bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths) => MenuSession.InvokeExplorerCommand(clsid, paths);
+    public bool InvokeExplorerCommand(Guid clsid, IReadOnlyList<string> paths, out string? failure)
+        => MenuSession.InvokeExplorerCommand(clsid, paths, out failure);
 
     /// <summary>直前の下準備（WarmUp）の結果（確認用。--capture-ui menulazy が出す）。</summary>
     public static string? LastWarmUp { get; private set; }
