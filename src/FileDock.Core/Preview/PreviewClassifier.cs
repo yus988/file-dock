@@ -11,6 +11,8 @@ public enum PreviewKind
     Text,
     /// <summary>PDF（ページを描画する）。</summary>
     Pdf,
+    /// <summary>3D モデル（STL・OBJ・3MF・STEP・IGES。回して見る）。</summary>
+    Model3D,
 }
 
 /// <summary>拡張子・中身の先頭からプレビューの種類を決める。</summary>
@@ -35,8 +37,11 @@ public static class PreviewClassifier
 
     // 中身を見るまでもなくテキストではないもの（サムネイルを出す）
     private static readonly HashSet<string> BinaryExtensions = Set(
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "psd", "ai", "stl", "obj", "fbx", "zip", "7z", "rar", "gz", "exe", "dll",
-        "msi", "iso", "lnk", "url", "db", "sqlite", "bin", "dat", "ttf", "otf", "woff", "woff2", "blend", "3mf", "step", "stp");
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "psd", "ai", "fbx", "zip", "7z", "rar", "gz", "exe", "dll",
+        "msi", "iso", "lnk", "url", "db", "sqlite", "bin", "dat", "ttf", "otf", "woff", "woff2", "blend");
+
+    // 3D モデル（回して見る）。".obj" は C / C++ のオブジェクト ファイル（バイナリ）とも重なるので中身で分ける（Classify）
+    private static readonly HashSet<string> Model3DExtensions = Set("stl", "3mf", "step", "stp", "iges", "igs");
 
     /// <summary>拡張子で決まれば種類を返す。決まらなければ null（中身の先頭を LooksLikeText で調べる）。</summary>
     public static PreviewKind? FromExtension(string path)
@@ -48,6 +53,7 @@ public static class PreviewClassifier
         if (AudioExtensions.Contains(ext)) return PreviewKind.Audio;
         if (TextExtensions.Contains(ext)) return PreviewKind.Text;
         if (ext == "pdf") return PreviewKind.Pdf;
+        if (Model3DExtensions.Contains(ext)) return PreviewKind.Model3D;
         if (BinaryExtensions.Contains(ext)) return PreviewKind.Other;
         return null;
     }
@@ -58,6 +64,8 @@ public static class PreviewClassifier
     public static PreviewKind Classify(string path, ReadOnlySpan<byte> head)
     {
         if (FromExtension(path) is { } kind) return kind;
+        // Wavefront OBJ はテキスト。バイナリなら C / C++ のオブジェクト ファイル
+        if (ExtensionOf(path) == "obj") return LooksLikeText(head) ? PreviewKind.Model3D : PreviewKind.Other;
         if (LooksLikeText(head)) return PreviewKind.Text;
         return ExtensionOf(path) == "ts" ? PreviewKind.Video : PreviewKind.Other;
     }
@@ -79,6 +87,13 @@ public static class PreviewClassifier
             if (b < 0x20 && b is not (0x09 or 0x0A or 0x0D or 0x0C or 0x1B)) control++;
         }
         return control * 50 < head.Length;
+    }
+
+    /// <summary>3D ビューアーで開ける拡張子か（.obj は中身を見ないので C / C++ のオブジェクト ファイルも含む）。</summary>
+    public static bool IsModel3DExtension(string path)
+    {
+        var ext = ExtensionOf(path);
+        return ext == "obj" || Model3DExtensions.Contains(ext);
     }
 
     /// <summary>Markdown（.md .markdown）か。プレビューで「プレビュー | ソース」を切り替えられる。</summary>

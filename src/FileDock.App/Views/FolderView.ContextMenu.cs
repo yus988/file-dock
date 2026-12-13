@@ -7,6 +7,7 @@ using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.Core.FileSystem;
 using FileDock.Core.Paths;
+using FileDock.Core.Preview;
 using FileDock.Core.Settings;
 using FileDock.Shell;
 
@@ -193,10 +194,16 @@ public partial class FolderView
         {
             new("開く", () => OpenSelection(newTab: false), IsDefault: true),
             new("ほかのアプリで開く", LazyShellGroup: ContextMenuCurator.OpenGroup),
+        };
+        // 3D モデル（STL・OBJ・3MF・STEP・IGES）は単体の 3D ビューアーで開ける
+        if (single is { IsDirectory: false } && PreviewClassifier.IsModel3DExtension(single.FullPath))
+            list.Add(new ShellMenuItem("3D ビューアーで開く", () => OpenInModelViewer(single.FullPath)));
+        list.AddRange(
+        [
             ShellMenuItem.Separator,
             new("切り取り", () => CopyFilesToClipboard(cut: true)),
             new("コピー", () => CopyFilesToClipboard(cut: false)),
-        };
+        ]);
         if (single is { IsDirectory: true } && _services.Clipboard.ContainsShellPasteData())
             list.Add(new ShellMenuItem("貼り付け", () => PasteFiles(single.FullPath)));
         list.Add(new ShellMenuItem("ショートカットの作成", () => CreateShortcuts(paths)));
@@ -322,6 +329,11 @@ public partial class FolderView
             list.Add(new ShellMenuItem("場所を開く", () => OpenLocation(it)));
         }
         return list;
+    }
+
+    private void OpenInModelViewer(string path)
+    {
+        if (!ModelViewerLauncher.TryOpen(path, out var error)) ShowToast(error, isError: true);
     }
 
     private void OpenLocation(FileItemViewModel item)
