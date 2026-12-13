@@ -39,7 +39,8 @@ if ($BinaryCache -and -not $env:VCPKG_BINARY_SOURCES) {
 if ($Clean -and (Test-Path $buildDir)) { Remove-Item -Recurse -Force $buildDir }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-cmake -S $here -B $buildDir -G 'Visual Studio 17 2022' -A x64 `
+# 生成器は指定しない（入っている一番新しい Visual Studio を cmake が選ぶ。ランナーの VS の版が変わっても動くように）
+cmake -S $here -B $buildDir -A x64 `
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DVCPKG_TARGET_TRIPLET=$Triplet"
 if ($LASTEXITCODE -ne 0) { throw 'cmake の構成に失敗しました' }
 cmake --build $buildDir --config Release --parallel

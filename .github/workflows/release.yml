@@ -1,0 +1,65 @@
+# タグ vYYYY.M.D（同じ日の 2 つ目以降は vYYYY.M.D.N）を push すると、インストーラー FileDock-Setup.exe を作って
+# GitHub Release に付ける（DESIGN 8.1）。FileDock の「ヘルプ > 更新を確認」と起動時の確認は、この Release の最新を見る。
+# タグは、手元で動作を確かめてから付ける。
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  # 配る exe がこの repo のこの commit から作られたことの証明（build provenance。gh attestation verify で確かめられる）
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: 版をタグから読む
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          if ($tag -notmatch '^v(\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,5})?)$') { throw "タグは vYYYY.M.D か vYYYY.M.D.N の形にします: $tag" }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      # STEP・IGES の変換プログラム（Open CASCADE）。OCCT のビルドは長いので vcpkg のバイナリキャッシュを残す
+      - name: vcpkg のキャッシュ
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-x64-windows-${{ hashFiles('native/step2mesh/vcpkg.json') }}
+
+      - name: STEP の変換プログラムを作る
+        shell: pwsh
+        run: |
+          # ランナーに入っている vcpkg は vcpkg.json の baseline より古いことがあるので、新しく取ってくる（bootstrap は build.ps1 が行う）
+          git clone --quiet https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP/vcpkg"
+          ./native/step2mesh/build.ps1 -VcpkgRoot "$env:RUNNER_TEMP/vcpkg" -BinaryCache '${{ runner.temp }}/vcpkg-cache'
+
+      - name: インストーラーを作る
+        shell: pwsh
+        run: ./tools/build-setup.ps1 -Version '${{ steps.version.outputs.version }}'
+
+      - name: 出どころの証明を付ける
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/FileDock-Setup.exe
+
+      - name: Release を作る
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create '${{ github.ref_name }}' artifacts/FileDock-Setup.exe `
+            --title 'FileDock ${{ steps.version.outputs.version }}' --generate-notes --verify-tag
