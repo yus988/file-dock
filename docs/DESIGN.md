@@ -411,6 +411,7 @@ STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）�
 - 操作: 左ドラッグで回転（ターンテーブル、上の軸を保つ）、右・中ドラッグで平行移動、ホイールでカーソルの位置へ拡大縮小、ダブルクリックで全体。キー F 全体・1 前・3 右・7 上・0 等角・E 輪郭・P 透視 ⇔ 平行。矢印キーと Space は扱わない（プレビューの前後の項目・クイックルックの開閉に使う）。上の軸は STL・3MF・STEP・IGES が Z、OBJ が Y（ツールバーで切り替え）。左上に固定のツールバー（収める・前・上・右・等角・輪郭・透視・上の軸）、左下に一行の情報（三角形の数と「幅 × 奥行き × 高さ mm」）。
 - 読み込みは UI スレッドの外で、選択が変わったら取り消す（STEP の変換プログラムも止める）。
 - STEP・IGES: `step2mesh\fd-step2mesh.exe <入力> <出力> [--deflection <相対>] [--angle <ラジアン>]`（FileDock.exe と同じフォルダの下）で FDMESH（部品ごとの名前・色・位置・法線・三角形）に変換して読む。標準エラーの `progress: <段階>` を表示に出す。終了コード 0 成功・1 引数・2 読めない・3 形が空・4 書けない。無ければ「STEP の表示には変換プログラムが要ります」。変換結果は `%LOCALAPPDATA%\FileDock\model-cache\`（名前はパス・大きさ・更新日時のハッシュ。合計 1 GB を超えたら古いものから消す）。
+- 変換プログラム（`native/step2mesh`）: C++ と Open CASCADE（OCCT 8.0.1、vcpkg の manifest で版を固定）。STEP は XCAF で組立・部品の名前・色を読み、`BRepMesh_IncrementalMesh` で三角形に分ける。色は sRGB で書く。部品の名前はインスタンスの名前を先に使い、OCCT が自動で付ける `=>[0:1:1:5]` の形なら部品の名前を使う。OCCT は LGPL-2.1（＋OCCT の例外）なので静的リンクせず DLL のまま同梱し（約 41 MB）、`THIRD-PARTY-NOTICES.txt` を添える。ビルドは `pwsh native/step2mesh/build.ps1`（初回は OCCT のビルドで 30 分ほど）。`install.ps1`・`build-setup.ps1` が出力（`native/step2mesh/out`）を `step2mesh\` に写す（無ければ install.ps1 は警告だけ、build-setup.ps1 は止まる）。KiCad の基板の STEP（約 10 MB・536 部品）の変換は約 8 秒、2 回目からはキャッシュ。
 - 単体のビューアー（`FileDock3D.exe`、FileDock.exe と同じフォルダ）: 引数のファイル・窓へのドロップ・「開く」（Ctrl+O）で開く。タイトルはファイル名と版。一覧の右クリック「3D ビューアーで開く」とプレビューのボタンから開く。拡張子の関連付けはしない。確認用に `--capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--theme light|dark]`（画面の外で描いて保存して終わる）。
 
 ### 4.15 クイックルック（P1、2026-10-11 ユーザー指示）

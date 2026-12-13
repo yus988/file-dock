@@ -13,7 +13,7 @@
 .EXAMPLE
   pwsh -File tools\build-setup.ps1
 #>
-param([string]$Version, [string]$CopyTo)
+param([string]$Version, [string]$CopyTo, [switch]$NoStep)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -39,6 +39,16 @@ if ($LASTEXITCODE -ne 0) { throw 'FileDock の dotnet publish に失敗しまし
 # filedock-tag（DESIGN 4.13）も同じフォルダーへ。ランタイム・共有の DLL は同じ版なので重ねてよい
 dotnet publish (Join-Path $root 'src\FileDock.Cli\FileDock.Cli.csproj') -c Release -r win-x64 --self-contained true @versionProps -o $payloadDir
 if ($LASTEXITCODE -ne 0) { throw 'filedock-tag の dotnet publish に失敗しました。' }
+# 3D ビューアー（FileDock3D.exe、DESIGN 4.14.1）も同じフォルダーへ
+dotnet publish (Join-Path $root 'src\FileDock.ModelViewer\FileDock.ModelViewer.csproj') -c Release -r win-x64 --self-contained true @versionProps -o $payloadDir
+if ($LASTEXITCODE -ne 0) { throw 'FileDock3D の dotnet publish に失敗しました。' }
+# STEP・IGES の変換プログラム（native/step2mesh/build.ps1 で先にビルドしておく）。配る物には必ず入れる（-NoStep で外せる）
+$stepOut = Join-Path $root 'native\step2mesh\out'
+if (Test-Path (Join-Path $stepOut 'fd-step2mesh.exe')) {
+    Copy-Item $stepOut (Join-Path $payloadDir 'step2mesh') -Recurse
+} elseif (-not $NoStep) {
+    throw 'native\step2mesh\out が無い（先に pwsh native/step2mesh/build.ps1 を実行する。外すなら -NoStep）。'
+}
 
 # 版（version.txt・source.json。DESIGN 8.1）。version.txt はインストーラーの画面と「設定 > アプリ」に出る。
 # タグの版なら "2026.12.13"、ローカルのビルドなら日付と commit（未 commit の変更があれば +）

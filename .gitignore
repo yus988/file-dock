@@ -486,3 +486,7 @@ $RECYCLE.BIN/
 
 # Claude Code（作業用 worktree など）
 .claude/
+
+# STEP の変換プログラム（native/step2mesh）のビルドの出力
+native/step2mesh/build/
+native/step2mesh/out/

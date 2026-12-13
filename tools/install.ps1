@@ -40,6 +40,18 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
 dotnet publish (Join-Path $root 'src\FileDock.Cli\FileDock.Cli.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'filedock-tag の dotnet publish に失敗しました。' }
 
+# 3D ビューアー（FileDock3D.exe、DESIGN 4.14.1）も同じフォルダへ
+dotnet publish (Join-Path $root 'src\FileDock.ModelViewer\FileDock.ModelViewer.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
+if ($LASTEXITCODE -ne 0) { throw 'FileDock3D の dotnet publish に失敗しました。' }
+
+# STEP・IGES の変換プログラム（native/step2mesh。ビルドは native/step2mesh/build.ps1）。無ければ STEP の表示だけが使えない
+$stepOut = Join-Path $root 'native\step2mesh\out'
+if (Test-Path (Join-Path $stepOut 'fd-step2mesh.exe')) {
+    Copy-Item $stepOut (Join-Path $publishDir 'step2mesh') -Recurse
+} else {
+    Write-Warning 'native\step2mesh\out が無いので、STEP・IGES の変換プログラムを入れません（pwsh native/step2mesh/build.ps1 でビルドできます）。'
+}
+
 # 版の情報（version.txt・source.json。DESIGN 8.1）。ローカルのビルドは開発版として書く
 . (Join-Path $PSScriptRoot 'buildinfo.ps1')
 $version = Write-BuildInfo -Root $root -OutDir $publishDir
