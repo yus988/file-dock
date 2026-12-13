@@ -10,6 +10,7 @@
 - 右クリックはエクスプローラーと同じメニュー（シェル拡張込み）、コピー・移動・削除はエクスプローラーと同じ進捗ダイアログと「元に戻す」
 - 表示モード: 詳細 / タイル / 中・大・特大アイコン（サムネイル）。フォルダごとに記憶（Ctrl+Shift+1/2/3/6/7、Ctrl+ホイール）
 - プレビュー パネル（Alt+P）: 中身だけを表示（画像・動画・音声の波形・PDF・行番号付きのテキスト・Office や PSD などのシェルのサムネイル）。一覧の音声・動画はマウスを載せた ▶ でその場で再生
+- 3D モデル（STL・OBJ・3MF・STEP・IGES）をプレビューでマウスで回して見る。単体のビューアー FileDock 3D Viewer でも開ける
 - クイックアクセスにエクスプローラーのピン留めをそのまま表示。Tablacus Explorer のお気に入りを取り込める（ファイル > お気に入りを取り込む）
 
 設計と仕様は [docs/DESIGN.md](docs/DESIGN.md)。
@@ -78,6 +79,42 @@ dotnet run --project tests/FileDock.Shell.Smoke
 
 画面の確認は、画面外に描画して PNG に保存するキャプチャモードで行う（DESIGN.md 6 章）。
 
+## 通信について
+
+FileDock が自分から通信するのは、**新しい版の確認だけ**です。ファイルの名前・中身・タグ・設定・使い方の記録などを、どこかへ送ることはありません。利用状況の収集や、エラーの報告の送信もしません。
+
+| いつ | 行き先 | 送るもの |
+|---|---|---|
+| 起動の 10 秒後（設定でオフにできる）と「ヘルプ > 更新を確認」 | `api.github.com`（この repo の最新の Release） | ふつうの HTTPS の要求だけ（`User-Agent: FileDock-UpdateCheck/1.0`。版・PC・利用者を表す値は付けない） |
+| 更新の窓で「更新」を押した時 | `github.com` の Release のファイル | インストーラーのダウンロードの要求だけ |
+
+GitHub には、ほかの Web サイトと同じく、接続元の IP アドレスが伝わります。
+
+FileDock の外の部品の通信は、FileDock では止められません。
+
+- **右クリックのメニューとサムネイル**: エクスプローラーと同じ仕組みを使うので、ほかのアプリが Windows に足した項目（Dropbox・OneDrive など）は FileDock の中で動きます。その項目が通信するかは、それぞれのアプリによります（エクスプローラーで使う時と同じです）。
+- **ネットワーク上のフォルダ**: 開いたネットワークのフォルダ（`\\server\share` など）やクラウドのフォルダは、ふつうにそこを読みに行きます。
+
+STEP・IGES の変換プログラム（`step2mesh\fd-step2mesh.exe`）は通信しません。
+
+### 確かめ方
+
+1. **通信を止めて使う**: 設定の「起動時に新しい版を確認する」をオフにすると、FileDock は自分からは一切通信しません。Windows Defender ファイアウォールで `FileDock.exe` の送信を止めても、更新の確認のほかは同じように使えます。
+2. **通信を見る**: リソース モニター（`resmon`）の「ネットワーク」タブで `FileDock.exe` を選ぶと、つないでいる相手が出ます。PowerShell なら次のとおりです。
+
+   ```powershell
+   Get-NetTCPConnection -OwningProcess (Get-Process FileDock).Id -ErrorAction SilentlyContinue
+   ```
+
+3. **ソースを読む**: 通信の部品（HttpClient など）を使ってよいのは `src/FileDock.App/Services/UpdateService.cs` だけ、と自動テスト（`tests/FileDock.Core.Tests/NetworkAccessTests.cs`）で決めています。ほかのファイルで使うとテストが失敗します。
+4. **配っている exe がこのソースから作られたかを確かめる**: Release のインストーラーは GitHub Actions がこの repo から作り、出どころの証明（build provenance）を付けています。[GitHub CLI](https://cli.github.com/) で確かめられます。
+
+   ```powershell
+   gh attestation verify FileDock-Setup.exe --repo yus988/file-dock
+   ```
+
 ## ライセンス
 
 MIT（[LICENSE](LICENSE)）。使っているライブラリ（CommunityToolkit.Mvvm・Markdig・NAudio）はそれぞれのライセンスに従う。
+
+STEP・IGES の変換プログラム（`step2mesh\`）は [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT)（LGPL-2.1 と Open CASCADE の例外）を DLL のまま同梱しています。ライセンス文は `step2mesh\THIRD-PARTY-NOTICES.txt`、作り方は [native/step2mesh/README.md](native/step2mesh/README.md)。
