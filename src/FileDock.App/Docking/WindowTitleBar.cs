@@ -65,6 +65,7 @@ public sealed class WindowTitleBar : Grid
     private readonly ContentControl _menuHost;
     private readonly TextBlock _title;
     private readonly Button _copyPath;
+    private readonly ContentControl _noticeHost;
     private readonly CaptionButton _minimize;
     private readonly CaptionButton _maximize;
     private readonly CaptionButton _close;
@@ -80,6 +81,7 @@ public sealed class WindowTitleBar : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         _icon = new Image
@@ -137,6 +139,11 @@ public sealed class WindowTitleBar : Grid
         SetColumn(titleArea, 2);
         Children.Add(titleArea);
 
+        _noticeHost = new ContentControl { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+        WindowChrome.SetIsHitTestVisibleInChrome(_noticeHost, true);
+        SetColumn(_noticeHost, 3);
+        Children.Add(_noticeHost);
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         _minimize = Caption("\uE921", "最小化", "CaptionButton");
         _maximize = Caption("\uE922", "最大化", "CaptionButton");
@@ -144,7 +151,7 @@ public sealed class WindowTitleBar : Grid
         buttons.Children.Add(_minimize);
         buttons.Children.Add(_maximize);
         buttons.Children.Add(_close);
-        SetColumn(buttons, 3);
+        SetColumn(buttons, 4);
         Children.Add(buttons);
 
         _minimize.Click += (_, _) => { if (_window is { } w) SystemCommands.MinimizeWindow(w); };
@@ -191,6 +198,16 @@ public sealed class WindowTitleBar : Grid
     {
         get => _menuHost.Content as UIElement;
         set => _menuHost.Content = value;
+    }
+
+    /// <summary>
+    /// キャプションボタンの左に置く知らせ（メインウィンドウの「更新があります」。DESIGN 8.1）。知らせが無いときも場所を取ったまま
+    /// （Visibility.Hidden）にして、出たときにタイトルを動かさないようにする。フローティングウィンドウでは null。
+    /// </summary>
+    public UIElement? Notice
+    {
+        get => _noticeHost.Content as UIElement;
+        set => _noticeHost.Content = value;
     }
 
     public string Title

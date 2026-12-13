@@ -38,6 +38,9 @@
                             <Separator />
                             <MenuItem Header="レイアウトをリセット(_L)" Click="OnResetLayoutClick" />
                         </MenuItem>
+                        <MenuItem Header="ヘルプ(_H)" Style="{StaticResource TitleMenuItem}">
+                            <MenuItem Header="更新を確認(_U)..." Click="OnCheckUpdatesClick" />
+                        </MenuItem>
                     </Menu>
                 </dock:WindowTitleBar.Menu>
             </dock:WindowTitleBar>

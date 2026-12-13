@@ -103,6 +103,8 @@ public partial class App : Application
             window.Tabs.OpenFolderTab(start);
         }
         window.Show();
+        // DESIGN 8.1: 起動して少し後に、新しい版があるかを確かめる（キャプチャモードでは確かめない）
+        if (_services.Settings.CheckUpdatesOnStartup) _services.Updates.ScheduleStartupCheck();
     }
 
     /// <summary>

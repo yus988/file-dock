@@ -45,6 +45,9 @@ public sealed class AppSettings
     /// <summary>空なら %USERPROFILE%。</summary>
     public string? StartupFolder { get; set; }
 
+    /// <summary>起動して少し後に、GitHub Releases に新しい版があるかを確かめる（DESIGN 8.1）。</summary>
+    public bool CheckUpdatesOnStartup { get; set; } = true;
+
     /// <summary>GPU で描画する。既定はソフトウェア描画（環境によってハードウェア描画で表示が乱れたため）。再起動で反映。</summary>
     public bool UseHardwareRendering { get; set; }
 

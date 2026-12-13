@@ -17,7 +17,7 @@ Unity のようにパネルを上下左右へ自由にドッキングでき、ma
 ## 2. 技術選定
 
 - **C# / WPF / .NET 9（net9.0-windows）**。ユーザーの既存ツール（codex-window-switcher）と同じ。シェル連携（コンテキストメニュー・ファイル操作・アイコン）は COM / P/Invoke で直接扱える。
-- **ドッキング: 自前実装（4.1）**。初版は AvalonDock（Visual Studio 型: ドッキングガイドの十字に落とす、ドラッグ中にタブがフローティング窓になる）だったが、ユーザーが Unity / Unreal 型（Hapbeat Studio が使う dockview と同じ操作感）を望んだため置き換えた（2026-10-10）。
+- **ドッキング: 自前実装（4.1）**。初版は AvalonDock（Visual Studio 型: ドッキングガイドの十字に落とす、ドラッグ中にタブがフローティング窓になる）だったが、ユーザーが Unity / Unreal 型（dockview と同じ操作感）を望んだため置き換えた（2026-10-10）。
 - **描画: 既定はソフトウェア描画**（`RenderOptions.ProcessRenderMode = SoftwareOnly`）。ユーザー環境（NVIDIA RTX 5070 + Meta Virtual Monitor + 3 画面）で、ハードウェア描画時に描画の欠け・ホバーでのちらつきが出たため。設定で GPU 描画に戻せる。
 - **一覧は自前の ListView（GridView）**。エクスプローラーのビューを埋め込む方式（Tablacus と同じ）は、タグ表示・自動更新・パスコピーを制御できないため採らない。そのぶん、右クリックはシェルの IContextMenu、コピー・移動・削除は IFileOperation を使い、エクスプローラーと同じ動作（シェル拡張メニュー、進捗ダイアログ、元に戻す）を保つ。
 - **タグ DB: SQLite（Microsoft.Data.Sqlite）**。ファイル本体（代替データストリーム等）には書かない（Dropbox の同期・更新日時に影響させないため）。
@@ -38,6 +38,7 @@ file-dock/
     Settings/AppSettings.cs, ISettingsStore.cs, JsonSettingsStore.cs
     Text/TitleAbbreviator.cs, TabTitleBuilder.cs, NaturalStringComparer.cs, SizeFormatter.cs
     Navigation/NavigationHistory.cs
+    Updates/BuildInfo.cs, ReleaseInfo.cs, SetupDownloadVerifier.cs ← 更新の確認の判定（8.1）
   src/FileDock.Shell/            ← Win32 / COM 連携（Core に依存しない）
     ShellContracts.cs            ← インターフェース一式
     Interop/…                    ← P/Invoke・COM インターフェース定義
@@ -334,7 +335,7 @@ file-dock/
 
 ### 4.11 設定画面（P1）
 
-- 起動時に前回のタブを復元 / 隠しファイル / 拡張子 / 空き部分のダブルクリックで上の階層へ / 既定の表示モード / タブの並べ方（1 行（スクロール）/ 複数行に折り返す）・最大行数（1〜5）・同じフォルダーが開いていれば、そのタブを使う（4.1・4.10）/ プレビューで動画・音声を自動再生する / Space で大きなプレビュー（クイックルック、4.15）/ タブ名の最大幅 / 一覧のフォントサイズ / パスコピーの既定形式 / タグ DB の場所（表示と「フォルダを開く」）/ ポーリング間隔 / GPU で描画する（既定オフ。「表示が乱れる場合はオフ」。再起動で反映）。
+- 起動時に前回のタブを復元 / 隠しファイル / 拡張子 / 空き部分のダブルクリックで上の階層へ / 既定の表示モード / タブの並べ方（1 行（スクロール）/ 複数行に折り返す）・最大行数（1〜5）・同じフォルダーが開いていれば、そのタブを使う（4.1・4.10）/ プレビューで動画・音声を自動再生する / Space で大きなプレビュー（クイックルック、4.15）/ タブ名の最大幅 / 一覧のフォントサイズ / パスコピーの既定形式 / タグ DB の場所（表示と「フォルダを開く」）/ ポーリング間隔 / GPU で描画する（既定オフ。「表示が乱れる場合はオフ」。再起動で反映）/ 起動時に新しい版を確認する（8.1。既定オン）と、この版の表示。
 - 保存は `ISettingsStore.Save`。変更は即時に全タブへ反映。画面の高さは作業領域まで（中身はスクロール、「閉じる」は常に表示）。
 - **既定のアプリ**（2026-10-10）: 「フォルダを開くときに FileDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `filedock` にし、`filedock`（(既定) = 「FileDock で開く」）と `filedock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\FileDock\FileDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\FileDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。FileDock の「エクスプローラーで開く」「エクスプローラーで表示」は `explorer.exe "<フォルダ>"` / `explorer.exe /select,"<ファイル>"` で本物のエクスプローラーを開く（explorer.exe はコマンドラインを ExplorerLauncher に直接渡すので既定の動詞を使わず、既存のウィンドウも探さない。`explore` 動詞と `SHOpenFolderAndSelectItems` は同じフォルダを表示中の FileDock のタブを前に出すだけになるため使わない。2026-10-12 確認）。
 - **ShellWindows への登録**（2026-10-12）: オンの間、フォルダのタブを ShellWindows（`CLSID_ShellWindows`）に `SWC_BROWSER` で 1 タブ 1 件載せる（`ShellWindowsBridge` → `Shell/ShellWindowsRegistrar`）。他のアプリの「エクスプローラーで表示」（`SHOpenFolderAndSelectItems`。Claude Code・ブラウザーの「フォルダーに表示」・Electron の `showItemInFolder`）は FindWindowSW でフォルダの PIDL が一致するウィンドウを探し、`get_HWND` で前面に出し、`get_Document` → `QueryService(SID_SFolderView, IShellView)` → `SelectItem(子の PIDL, SVSI_*)` で選ぶ。見つからなければフォルダを既定の動詞で開き（= FileDock に新しいタブ）、WindowRegistered を 20 秒待つ（2026-10 の shell32 / windows.storage / explorerframe で確認）。登録しないと FileDock でフォルダは開くが選択されず、呼び出し元は E_ABORT で失敗を表示していた。
@@ -452,6 +453,7 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。`--theme light|dark` はその実行だけテーマを固定する（設定・システムより優先。保存しない。DESIGN 4.12）。
 - 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。枠のドラッグの計測は `resizesteps[:N[:x:y:w:h]]`（`ResizeCapture`。WM_ENTERSIZEMOVE → 左の辺を 10 px ずつ N 段動かす SetWindowPos → WM_EXITSIZEMOVE を送り、1 段ごとの WM_SIZE→LayoutUpdated と SetWindowPos 全体の時間を出す。マウスは使わない。x:y:w:h は物理ピクセルで、画面に出すときの置き場所）。間引き（4.1）の確認は `resizerate[:N[:x:y:w:h]]`（実際のループと同じ WM_SIZING → SetWindowPos を約 60 Hz で N 段送り、実際に大きさが変わった回数/秒、止まった後にタイマーで最後の矩形へ追いつくか、間隔内に WM_EXITSIZEMOVE を送ったときに最後の矩形がすぐ当たるかを出す。`resizesteps` は WM_SIZING を送らないので間引かれず、1 段の重さを測る）。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。タブ帯（4.1、`TabStripCapture`）は `tabstrip`（各グループの行数・タブの幅を出力）、`tabsearch[:文字]`（Ctrl+E の一覧を開いて絞り込む）、`overflow[:文字]`（「▾」の一覧を絞り込んで `<出力名>-overflow.png` に保存。Popup なので画面の (-1000,-1300) 物理ピクセルに出す）。
 - ShellWindows（4.11）の確認用の `--capture-ui shellwindows[:x:y:w:h]`: 設定に関係なくタブを ShellWindows に載せ、シェルから選択させられたら 1.5 秒後のそのタブの選択を標準出力へ出す。生かす時間は `--capture-delay-ms`。
+- 更新（8.1）の確認用の `--capture-ui`: `updatenotice`（タイトルバーの「更新があります」）、`updatewindow`（見本のリリースを出した更新の窓を `<出力名>-update.png` に保存。ネットワークは使わない）。
 - クイックルック（4.15）の確認用の `--capture-ui`: `qlspace`（一覧で Space）、`qlspace:filter`（絞り込みの入力欄で Space）、`previewspace`（プレビュー パネルで Space）、`qlkey:キー名`、`qlstate`（状態を出力）。保存する絵には中身に重ねた表示（`AdornerLayer`）も含める。
 - 指定時間後に MainWindow を `RenderTargetBitmap` で PNG に保存して終了（終了コード 0。失敗は 1 と stderr）。
 
@@ -481,3 +483,19 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - 「設定 > アプリ」から消せるように `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDock` に登録する（UninstallString は `FileDock.exe --uninstall`）。`--uninstall` は確認の後、「フォルダを開くときに FileDock を使う」を戻し、FileDock を指すショートカットと登録を消し、終了を待ってからインストール先を消す（中にジャンクション・シンボリックリンクがあれば消さない）。設定・タグ・タブは残す。
 - 署名はしていない。ブラウザでダウンロードした exe は SmartScreen の確認（「詳細情報」→「実行」）が出る。Dropbox などの同期フォルダーで渡せば出ない（ダウンロードの印が付かないため）。
 - インストーラーの画面も本体の既定と同じソフトウェア描画（GPU 描画で表示が乱れたため。2026-10-29）。
+
+### 8.1 更新の確認と、ボタンだけで済む更新（2026-12-13）
+
+起動したときに新しい版があるかを確かめ、画面の操作だけで更新できるようにする（ユーザー指示「一般的なアプリみたいに」「GUI だけで完結」）。新しい版の置き場は GitHub Releases（repo `yus988/file-dock`。ほかの人も使える自作ツールとして公開する予定のため。Dropbox などの同期フォルダーには頼らない）。
+
+- **版**: 出力先に `version.txt`（表示用）と `source.json`（`version` = 比べるための版の数字、`dev` = 開発版か、`commit`・`branch`・`dirty`・`built`）を書く（`tools/buildinfo.ps1` を `install.ps1` と `build-setup.ps1` が使う）。FileDock は自分の exe と同じフォルダーから読む（`Core.Updates.BuildInfo`）。
+  - リリースのビルド: タグ `vYYYY.M.D`（同じ日の 2 つ目以降は `vYYYY.M.D.N`）。`build-setup.ps1 -Version 2026.12.13` で、version.txt は `2026.12.13`、exe の AssemblyVersion・FileVersion・InformationalVersion にも同じ版を入れる。
+  - ローカルのビルド（`install.ps1`、`-Version` なしの `build-setup.ps1`）: version.txt は今までどおり `2026.12.13 (abc1234+)`、source.json の `version` は日付、`dev` は true。
+  - source.json の無い古い版は version.txt から読む（空白より前が版の数字。空白があれば開発版）。どちらも無ければ「版が分からない」。
+- **確かめ方**: 起動して 10 秒後に、UI スレッドの外で `https://api.github.com/repos/yus988/file-dock/releases/latest` を認証なしで読む（owner/repo は `UpdateService` の定数だけ。User-Agent は `FileDock-UpdateCheck`。15 秒で諦める）。404・ネットワークの失敗はログだけで、画面には出さない。設定 `CheckUpdatesOnStartup`（既定オン）で切れる。キャプチャモードでは確かめない。
+- **知らせる条件**（`UpdateDecision`）: タグが版の形で、`FileDock-Setup.exe` が付いていて、プレリリース・draft でなく、入っている版より新しいとき。開発版は日付だけで比べ、リリースの日付の方が新しいときだけ知らせる（同じ日のビルドは、リリースと同じかより新しいコードの見込み）。版が分からないときは起動時には知らせない（手動の確認では「更新」を選べる）。
+- **知らせ方**: タイトルバーの閉じるボタンなどの左に「更新があります」のボタン（アクセント色の枠と文字）。メインウィンドウでは知らせが無いときも場所を取っておき（Hidden）、出ても周りを動かさない（4.12）。押すと更新の窓。「ヘルプ > 更新を確認」はいつでも確かめ、「最新です」「確認できませんでした（理由）」も同じ窓に出す。
+- **更新の窓**（`Views/UpdateWindow`、テーマのブラシ）: 入っている版・最新の版・状態の文・リリースの本文（Markdown のプレビューと同じ `MarkdownFlowRenderer`。リンクは http(s) だけ既定のブラウザーで開く）と「更新」「閉じる」。「更新」で `FileDock-Setup.exe` を `%TEMP%\FileDock-Update\` に落とし（進捗の帯は常に場所を取る。「閉じる」が「取り消し」になる）、大きさと、asset に `digest`（`sha256:…`）があれば SHA-256 を照合する（`SetupDownloadVerifier`）。合わなければ消して止める。合えば `FileDock-Setup.exe --update` を起動し、FileDock は通常どおり閉じる（タブ・レイアウトを保存する）。
+- **インストーラーの `--update`**: 「更新」だけの画面（デスクトップのショートカットの選択は出さず、今の有無を引き継ぐ）。入れ替えは通常のインストールと同じ（起動中の FileDock を閉じ、`.new` と入れ替え、「設定 > アプリ」の版も書き換える）。入れ終えたら FileDock を起動して閉じる。
+- **リリースの作り方**: `.github/workflows/release.yml` が `v*` のタグの push で windows-latest で `build-setup.ps1 -Version <タグの版>` を動かし、`FileDock-Setup.exe` を付けた Release を作る。タグは、ユーザーが手元で動作を確かめてから付ける。
+- git の fetch・pull と手元でのビルドによる更新は採らなかった（ほかの人の PC には clone も .NET SDK も無い。インストーラーの更新なら Setup と同じ道を通る）。

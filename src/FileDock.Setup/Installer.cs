@@ -48,7 +48,7 @@ internal static class Installer
         return reader.ReadToEnd().Trim();
     }
 
-    /// <summary>入っている版（無ければ null。tools\install.ps1 で入れた物は version.txt が無いので「不明」）。</summary>
+    /// <summary>入っている版（無ければ null。version.txt が無い古い版は「不明」）。</summary>
     public static string? InstalledVersion()
     {
         if (!File.Exists(ExePath)) return null;

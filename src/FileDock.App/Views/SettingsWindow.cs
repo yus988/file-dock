@@ -80,6 +80,14 @@ public sealed partial class SettingsWindow : Window
             Update(s => s.StartupFolder = text.Length == 0 ? null : text);
         };
         root.Children.Add(Row("復元しないときに開くフォルダー（空ならユーザーフォルダー）", startup));
+        root.Children.Add(Check("起動時に新しい版を確認する（GitHub のリリース。「ヘルプ > 更新を確認」でいつでも確認できます）",
+            S.CheckUpdatesOnStartup, v => Update(s => s.CheckUpdatesOnStartup = v)));
+        var installed = _services.Updates.Installed;
+        root.Children.Add(Subtle(new TextBlock
+        {
+            Text = "この版: " + (installed.IsKnown ? installed.Display + (installed.IsDevBuild ? "（開発版）" : string.Empty) : "不明"),
+            Margin = new Thickness(0, 2, 0, 0),
+        }));
 
         root.Children.Add(Section("表示"));
         root.Children.Add(Row("テーマ", ThemeChoice()));

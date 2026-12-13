@@ -155,6 +155,7 @@ public static partial class CaptureRunner
     /// rename = 選択項目の名前変更、address = アドレスバーの編集、toast = トースト、filter:文字列 = 絞り込み、
     /// resetlayout = 既定レイアウトへ戻す、settings = 設定画面を別の PNG（&lt;出力名&gt;-settings.png）に保存、
     /// menu = 「表示」メニューを &lt;出力名&gt;-menu.png に、float = アクティブなタブを切り離したウィンドウを &lt;出力名&gt;-float.png に保存。
+    /// updatenotice = タイトルバーの「更新があります」、updatewindow = 更新の窓（見本のリリース）を &lt;出力名&gt;-update.png に保存。
     /// lock = アクティブなタブをロック、goto:パス = アクティブなタブでそのフォルダへ移動（ロック中なら新しいタブで開く）。
     /// perf / perf:手順+手順… = 並べ替え・「▾ すべてのタブ」の性能を測って標準出力へ（PerfCapture）。
     /// </summary>
@@ -242,6 +243,26 @@ public static partial class CaptureRunner
                     break;
                 case "lock":
                     window.Tabs.SetTabLocked(view, true);
+                    break;
+                case "updatenotice":
+                    // タイトルバーの「更新があります」（DESIGN 8.1）
+                    window.ShowUpdateNotice();
+                    break;
+                case "updatewindow":
+                    // 更新の窓に見本のリリースを出し、<出力名>-update.png に保存する（ネットワークは使わない）
+                    var sample = new Services.UpdateCheckResult(Core.Updates.UpdateStatus.Available, Core.Updates.ReleaseInfo.Parse("""
+                        {"tag_name":"v2026.12.20","body":"## 変更点\n\n- 起動時に新しい版を確かめるようにした\n- タブの **ロック** を直した\n\n[リリースのページ](https://example.com/)",
+                         "assets":[{"name":"FileDock-Setup.exe","size":125829120,"browser_download_url":"https://example.com/FileDock-Setup.exe"}]}
+                        """), null);
+                    var updateWindow = Views.UpdateWindow.CreateForCapture(window.Services, sample);
+                    updateWindow.Left = window.Left;
+                    updateWindow.Top = window.Top;
+                    updateWindow.Show();
+                    await Task.Delay(600);
+                    var updatePath = Path.Combine(Path.GetDirectoryName(_output!)!, Path.GetFileNameWithoutExtension(_output) + "-update.png");
+                    Save(updateWindow, updatePath);
+                    Console.Out.WriteLine($"保存しました: {updatePath}");
+                    updateWindow.Close();
                     break;
                 case "toast":
                     view.ShowToast(@"パスをコピーしました: C:\Users\example\Documents\とても長いフォルダー名_プロジェクト資料\報告書.docx");

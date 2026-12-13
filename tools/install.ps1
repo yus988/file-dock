@@ -40,6 +40,10 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
 dotnet publish (Join-Path $root 'src\FileDock.Cli\FileDock.Cli.csproj') -c Release -r win-x64 --self-contained false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'filedock-tag の dotnet publish に失敗しました。' }
 
+# 版の情報（version.txt・source.json。DESIGN 8.1）。ローカルのビルドは開発版として書く
+. (Join-Path $PSScriptRoot 'buildinfo.ps1')
+$version = Write-BuildInfo -Root $root -OutDir $publishDir
+
 # 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）。
 # 使用中のファイルがあると robocopy の既定（100 万回・30 秒間隔）では事実上止まるので、短く再試行して失敗させる
 robocopy $publishDir $installDir /MIR /XJ /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -65,5 +69,5 @@ if ($Desktop) {
     Write-Host "デスクトップ: $desktopLink"
 }
 
-Write-Host "インストール先: $installDir"
+Write-Host "インストール先: $installDir（版 $version）"
 Write-Host "タグ CLI: $(Join-Path $installDir 'filedock-tag.exe')"

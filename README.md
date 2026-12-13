@@ -77,3 +77,7 @@ dotnet run --project tests/FileDock.Shell.Smoke
 ```
 
 画面の確認は、画面外に描画して PNG に保存するキャプチャモードで行う（DESIGN.md 6 章）。
+
+## ライセンス
+
+MIT（[LICENSE](LICENSE)）。使っているライブラリ（CommunityToolkit.Mvvm・Markdig・NAudio）はそれぞれのライセンスに従う。

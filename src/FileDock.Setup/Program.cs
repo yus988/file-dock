@@ -7,26 +7,30 @@ namespace FileDock.Setup;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         // 本体（App.ApplyRenderMode の既定）と同じソフトウェア描画。環境によってハードウェア描画で欠け・ちらつきが出る
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
-        return new Application().Run(new SetupWindow());
+        // --update: FileDock の「ヘルプ > 更新を確認」から起動された（DESIGN 8.1）。「更新」だけの画面で、入れた後に FileDock を起動する
+        var update = args.Any(a => string.Equals(a, "--update", StringComparison.OrdinalIgnoreCase));
+        return new Application().Run(new SetupWindow(update));
     }
 }
 
-/// <summary>インストーラーの画面（1 枚。インストール → 起動）。</summary>
+/// <summary>インストーラーの画面（1 枚。インストール → 起動。--update では更新して、そのまま FileDock を起動して閉じる）。</summary>
 internal sealed class SetupWindow : Window
 {
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, MinHeight = 40, Margin = new Thickness(0, 12, 0, 0) };
     private readonly CheckBox _desktop = new() { Content = "デスクトップにショートカットを作成", Margin = new Thickness(0, 12, 0, 0) };
     private readonly Button _primary = new() { MinWidth = 120, Padding = new Thickness(12, 4, 12, 4), IsDefault = true };
     private readonly Button _secondary = new() { Content = "キャンセル", MinWidth = 90, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
+    private readonly bool _updateMode;
     private bool _installed;
 
-    public SetupWindow()
+    public SetupWindow(bool updateMode)
     {
-        Title = "FileDock のインストール";
+        _updateMode = updateMode;
+        Title = updateMode ? "FileDock の更新" : "FileDock のインストール";
         Width = 500;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -49,7 +53,8 @@ internal sealed class SetupWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 12, 0, 0),
         });
-        panel.Children.Add(_desktop);
+        // 更新ではショートカットの選択を出さない（今のデスクトップのショートカットの有無をそのまま引き継ぐ）
+        if (!updateMode) panel.Children.Add(_desktop);
         panel.Children.Add(_status);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(_primary);
@@ -57,7 +62,7 @@ internal sealed class SetupWindow : Window
         panel.Children.Add(buttons);
         Content = panel;
 
-        _primary.Content = current is null ? "インストール" : "更新";
+        _primary.Content = current is null && !updateMode ? "インストール" : "更新";
         _primary.Click += OnPrimary;
         _secondary.Click += (_, _) => Close();
         if (!Installer.HasPayload)
@@ -83,6 +88,12 @@ internal sealed class SetupWindow : Window
         {
             await Task.Run(() => Installer.Install(desktop, text => Dispatcher.Invoke(() => _status.Text = text)));
             _installed = true;
+            if (_updateMode)
+            {
+                Installer.Launch();
+                Close();
+                return;
+            }
             _status.Text = "インストールしました。スタートメニューの「FileDock」から起動できます。";
             _primary.Content = "FileDock を起動";
             _secondary.Content = "閉じる";

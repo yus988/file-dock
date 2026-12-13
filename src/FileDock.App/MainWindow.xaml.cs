@@ -85,6 +85,7 @@ public partial class MainWindow : Window
         };
         Activated += OnWindowActivated;
         InstallViewModeMenu();
+        InitializeUpdateNotice();
         Loaded += (_, _) => OpenPendingFloating();
         ContentRendered += async (_, _) =>
         {
