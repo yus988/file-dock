@@ -17,6 +17,9 @@
   <ItemGroup>
     <ProjectReference Include="..\FileDock.Core\FileDock.Core.csproj" />
     <ProjectReference Include="..\FileDock.Shell\FileDock.Shell.csproj" />
+    <ProjectReference Include="..\FileDock.Model3D\FileDock.Model3D.csproj" />
+    <!-- 単体の 3D ビューアー（FileDock3D.exe）を同じフォルダに置く（「ビューアーで開く」で起動する） -->
+    <ProjectReference Include="..\FileDock.ModelViewer\FileDock.ModelViewer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

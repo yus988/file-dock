@@ -16,6 +16,8 @@ namespace FileDock.App.Capture;
 /// クイックルック（DESIGN 4.15）: qlspace = 一覧で Space を押したのと同じ、qlspace:filter = 絞り込みの入力欄で Space（開かないこと）、
 /// previewspace = プレビュー パネルで Space（再生 / 一時停止）、qlkey:キー名 = クイックルックでそのキー（Right・Left・Space・Escape など）、
 /// qlstate = クイックルックとプレビュー パネルの状態を出力する。
+/// 3D モデル: model3d:パス[:方位角:仰角] = そのファイルを選んでプレビューに出し（読み終わるまで待つ）、向きを決めて描き終わるまで待ち、状態を出力する。
+/// model3dperf = 出している 3D モデルを 1280x800 で描く時間を測って出力する。
 /// </summary>
 public static partial class CaptureRunner
 {
@@ -83,8 +85,16 @@ public static partial class CaptureRunner
             await Task.Delay(900);
             return true;
         }
+        if (state.StartsWith("model3d:", StringComparison.OrdinalIgnoreCase))
+        {
+            await ShowModelForCapture(window, view, state["model3d:".Length..]);
+            return true;
+        }
         switch (state.ToLowerInvariant())
         {
+            case "model3dperf":
+                MeasureModelForCapture(window);
+                return true;
             case "qlspace":
                 PressKey(view.List, Key.Space);
                 await Task.Delay(1500);
@@ -129,6 +139,64 @@ public static partial class CaptureRunner
             default:
                 return false;
         }
+    }
+
+    private static async Task ShowModelForCapture(MainWindow window, FolderView view, string spec)
+    {
+        // 末尾の 2 つが数なら方位角・仰角（パスの "C:" の ":" と区別するため後ろから見る）
+        float? azimuth = null, elevation = null;
+        var parts = spec.Split(':');
+        if (parts.Length >= 3
+            && float.TryParse(parts[^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var az)
+            && float.TryParse(parts[^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var el))
+        {
+            azimuth = az;
+            elevation = el;
+            spec = string.Join(':', parts[..^2]);
+        }
+        var path = Path.GetFullPath(spec);
+        var folder = Path.GetDirectoryName(path)!;
+        if (!string.Equals(view.ViewModel.CurrentPath?.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            await view.NavigateTo(folder);
+        await Task.Delay(300);
+        view.SelectByNames([Path.GetFileName(path)]);
+        var panel = window.PreviewPanel;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await Task.Delay(200);
+        while (sw.Elapsed < TimeSpan.FromSeconds(60) && panel.ModelState is "loading" or "-") await Task.Delay(50);
+        var loadMs = sw.ElapsedMilliseconds;
+        if (panel.ModelView is { } model && panel.ModelState == "shown")
+        {
+            if (azimuth is { } a && elevation is { } e) model.SetView(a, e);
+            await Task.Delay(100);
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (wait.Elapsed < TimeSpan.FromSeconds(10) && !model.IsRenderIdle) await Task.Delay(30);
+            var m = model.Model!;
+            Console.Out.WriteLine(FormattableString.Invariant(
+                $"model3d: shown {Path.GetFileName(path)} tris={m.Mesh.TriangleCount:N0} verts={m.Mesh.VertexCount:N0} edges={m.Mesh.EdgeCount:N0} parts={m.PartCount} read={m.ReadTime.TotalMilliseconds:0}ms prepare={m.PrepareTime.TotalMilliseconds:0}ms untilShown~{loadMs}ms render={model.LastRenderDescription}"));
+        }
+        else
+        {
+            Console.Out.WriteLine($"model3d: {panel.ModelState} {Path.GetFileName(path)}（{loadMs} ms）");
+        }
+    }
+
+    private static void MeasureModelForCapture(MainWindow window)
+    {
+        if (window.PreviewPanel.ModelView?.Model is not { } model)
+        {
+            Console.Error.WriteLine("model3dperf: 3D モデルを出していません");
+            return;
+        }
+        var camera = window.PreviewPanel.ModelView.Camera;
+        var mesh = model.Mesh;
+        var cam = camera.Fit(mesh, 1280 / 800.0);
+        var style = FileDock.Model3D.Rendering.RenderStyle.Light;
+        var (drag, dragMax) = FileDock.Model3D.Rendering.RenderBenchmark.Measure(mesh, cam, 1280, 800, 1, style, 30);
+        var (half, halfMax) = FileDock.Model3D.Rendering.RenderBenchmark.Measure(mesh, cam, 640, 400, 1, style, 30);
+        var (still, stillMax) = FileDock.Model3D.Rendering.RenderBenchmark.Measure(mesh, cam, 1280, 800, 2, style, 10);
+        Console.Out.WriteLine(FormattableString.Invariant(
+            $"model3dperf: tris={mesh.TriangleCount:N0} 1280x800 x1 avg {drag:0.0} ms (max {dragMax:0.0})、640x400 avg {half:0.0} ms (max {halfMax:0.0})、1280x800 x2 avg {still:0.0} ms (max {stillMax:0.0})"));
     }
 
     /// <summary>target にフォーカスがあるときにそのキーを押したのと同じ（PreviewKeyDown → KeyDown を target から流す）。</summary>

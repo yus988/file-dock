@@ -14,6 +14,12 @@ public class PreviewClassifierTests
     [InlineData(@"C:\a\Makefile", PreviewKind.Text)]
     [InlineData(@"C:\a\doc.pdf", PreviewKind.Pdf)]
     [InlineData(@"C:\a\book.docx", PreviewKind.Other)]
+    [InlineData(@"C:\a\part.STL", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\plate.3mf", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\body.step", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\body.stp", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\body.iges", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\body.igs", PreviewKind.Model3D)]
     public void FromExtension_KnownTypes(string path, PreviewKind expected)
     {
         Assert.Equal(expected, PreviewClassifier.FromExtension(path));
@@ -23,6 +29,7 @@ public class PreviewClassifierTests
     [InlineData(@"C:\a\data.unknownext")]
     [InlineData(@"C:\a\noext")]
     [InlineData(@"C:\a\app.ts")]
+    [InlineData(@"C:\a\mesh.obj")]
     public void FromExtension_UnknownIsNull(string path)
     {
         Assert.Null(PreviewClassifier.FromExtension(path));
@@ -33,6 +40,17 @@ public class PreviewClassifierTests
     {
         Assert.Equal(PreviewKind.Text, PreviewClassifier.Classify("app.ts", "export const a = 1;\n"u8));
         Assert.Equal(PreviewKind.Video, PreviewClassifier.Classify("clip.ts", new byte[] { 0x47, 0x40, 0x00, 0x10, 0x00, 0x00 }));
+    }
+
+    [Fact]
+    public void Classify_ObjIsModelWhenText_OtherWhenBinary()
+    {
+        // Wavefront OBJ はテキスト、C / C++ のオブジェクト ファイルはバイナリ
+        Assert.Equal(PreviewKind.Model3D, PreviewClassifier.Classify("mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"u8));
+        Assert.Equal(PreviewKind.Other, PreviewClassifier.Classify("main.obj", new byte[] { 0x64, 0x86, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00 }));
+        Assert.True(PreviewClassifier.IsModel3DExtension("mesh.OBJ"));
+        Assert.True(PreviewClassifier.IsModel3DExtension("part.stl"));
+        Assert.False(PreviewClassifier.IsModel3DExtension("photo.jpg"));
     }
 
     [Fact]

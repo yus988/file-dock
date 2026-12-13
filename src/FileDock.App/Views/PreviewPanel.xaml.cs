@@ -19,7 +19,7 @@ namespace FileDock.App.Views;
 /// 選択の変化は 120ms まとめてから反映。読み込みはすべて UI スレッド外で行い、ファイルはロックしない
 /// （動画・音声の再生中だけ開いている。移動・名前変更・削除の前には AppServices.FileLocksReleaseRequested で閉じる）。
 /// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
-/// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）。
+/// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）、.Model3D.cs（3D モデルを回して見る）。
 /// </summary>
 public partial class PreviewPanel : UserControl
 {
@@ -212,6 +212,7 @@ public partial class PreviewPanel : UserControl
         ClearText();
         ClearThumbnail();
         ClearIcon();
+        ClearModel();
         WatchItem(null);
         _shownKey = null;
         _shownKind = null;
@@ -283,6 +284,9 @@ public partial class PreviewPanel : UserControl
                 break;
             case PreviewKind.Text:
                 await ShowTextAsync(item, gen, ct);
+                break;
+            case PreviewKind.Model3D:
+                await ShowModelAsync(item, gen, ct);
                 break;
             default:
                 // Office・PSD・STL など: シェルのサムネイルを大きく（無ければ何も出さない。クイックルックは大きなアイコンと名前）
@@ -407,8 +411,8 @@ public partial class PreviewPanel : UserControl
 
     private void OnFileLocksReleaseRequested(object? sender, FileLockReleaseEventArgs e)
     {
-        // 開いているのは再生中のメディアと、計算中の波形（取り消せばすぐ閉じる）
-        var open = _mediaPath ?? WaveformBusyPath;
+        // 開いているのは再生中のメディアと、計算中の波形・3D モデルの変換（取り消せばすぐ閉じる）
+        var open = _mediaPath ?? WaveformBusyPath ?? ModelBusyPath;
         if (open is not { } path) return;
         if (!e.Paths.Any(p => PathUtil.IsSameOrDescendant(p, path))) return;
         // 操作の後に開き直す（FileOperationFinished）。表示は空にして、何が起きたかだけ出す

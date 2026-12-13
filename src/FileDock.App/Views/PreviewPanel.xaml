@@ -62,6 +62,9 @@
             </Border>
         </Grid>
 
+        <!-- 3D モデル: 回して見る表示（ModelViewport。PreviewPanel.Model3D.cs で必要になったときに作る）。余白なしで端まで使う -->
+        <Grid x:Name="ModelHost" Visibility="Collapsed" />
+
         <Grid x:Name="ContentHost" Margin="10,10,10,10" ClipToBounds="True">
             <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly"
                    RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />

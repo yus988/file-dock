@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>FileDock3D</AssemblyName>
+    <RootNamespace>FileDock.ModelViewer</RootNamespace>
+    <ApplicationIcon>..\FileDock.App\Assets\FileDock.ico</ApplicationIcon>
+    <Product>FileDock 3D Viewer</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\FileDock.App\Assets\FileDock.ico" Link="Assets\FileDock.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FileDock.Model3D\FileDock.Model3D.csproj" />
+  </ItemGroup>
+
+</Project>
