@@ -7,9 +7,10 @@ using Microsoft.Win32;
 namespace FileDock.ModelViewer;
 
 /// <summary>
-/// FileDock 3D Viewer（FileDock3D.exe）。STL・OBJ・3MF・STEP・IGES を回して見る単体のビューアー。FileDock と同じフォルダに置く。
+/// FileDock 3D Viewer（FileDock3D.exe）。STL・OBJ・3MF・STEP・IGES を回して見る・DXF の図面を見る単体のビューアー。FileDock と同じフォルダに置く。
 /// 使い方: FileDock3D.exe [ファイル]
-/// 確認用: FileDock3D.exe ファイル --capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--theme light|dark]
+/// 確認用: FileDock3D.exe ファイル --capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--zoom 倍率:横:縦] [--theme light|dark]
+///   （--zoom は DXF 用: 全体を収めた倍率 × 倍率で、全体の中の (横, 縦)（0〜1、左下が 0）を中央にする）
 ///   窓を画面に出さずに描き、描き終わったら PNG に保存して終わる。
 /// </summary>
 public partial class App : Application
@@ -25,6 +26,7 @@ public partial class App : Application
         string? file = null, capture = null, theme = null;
         (int W, int H) size = (1280, 800);
         (float Az, float El)? view = null;
+        (double Factor, double X, double Y)? zoom = null;
         for (var i = 0; i < e.Args.Length; i++)
         {
             var arg = e.Args[i];
@@ -41,6 +43,11 @@ public partial class App : Application
                     break;
                 case "--view" when next is not null && TryParsePair(next, ':', out var az, out var el):
                     view = ((float)az, (float)el);
+                    i++;
+                    break;
+                case "--zoom" when next?.Split(':') is { Length: 3 } z && TryParsePair($"{z[0]}:{z[1]}", ':', out var factor, out var zx)
+                                   && TryParsePair($"0:{z[2]}", ':', out _, out var zy):
+                    zoom = (factor, zx, zy);
                     i++;
                     break;
                 case "--theme" when next is not null:
@@ -65,7 +72,7 @@ public partial class App : Application
                 Shutdown(1);
                 return;
             }
-            _ = window.RunCaptureAsync(file, capture, size.W, size.H, view);
+            _ = window.RunCaptureAsync(file, capture, size.W, size.H, view, zoom);
             return;
         }
         window.Show();

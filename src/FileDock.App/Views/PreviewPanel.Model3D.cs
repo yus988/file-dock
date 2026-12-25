@@ -14,7 +14,6 @@ namespace FileDock.App.Views;
 public partial class PreviewPanel
 {
     private ModelViewport? _modelView;
-    private Button? _openViewerButton;
     private string? _modelPath;
 
     /// <summary>キャプチャ・確認用: 出している 3D の表示（作っていなければ null）。</summary>
@@ -29,7 +28,17 @@ public partial class PreviewPanel
     private ModelViewport EnsureModelView()
     {
         if (_modelView is not null) return _modelView;
-        _openViewerButton = new Button
+        _modelView = new ModelViewport { ToolbarExtra = CreateOpenViewerButton(() => _modelPath) };
+        ModelHost.Children.Add(_modelView);
+        // テーマの切り替え（背景・ツールバーの色はリソースの参照ではなくコードで作るため）
+        _services.Theme.Changed += (_, _) => _modelView.RefreshTheme();
+        return _modelView;
+    }
+
+    /// <summary>「ビューアーで開く」のボタン（3D モデルと図面の表示のツールバーの右端）。</summary>
+    private Button CreateOpenViewerButton(Func<string?> path)
+    {
+        var button = new Button
         {
             // OpenInNewWindow（狭いパネルでも並びに収まるよう記号にする）
             Content = "",
@@ -39,15 +48,11 @@ public partial class PreviewPanel
             Width = 28,
             Style = ModelViewport.ToolbarButtonStyle,
         };
-        _openViewerButton.Click += (_, _) =>
+        button.Click += (_, _) =>
         {
-            if (_modelPath is { } path) OpenInModelViewer(path);
+            if (path() is { } file) OpenInModelViewer(file);
         };
-        _modelView = new ModelViewport { ToolbarExtra = _openViewerButton };
-        ModelHost.Children.Add(_modelView);
-        // テーマの切り替え（背景・ツールバーの色はリソースの参照ではなくコードで作るため）
-        _services.Theme.Changed += (_, _) => _modelView.RefreshTheme();
-        return _modelView;
+        return button;
     }
 
     private async Task ShowModelAsync(FileItemViewModel item, int gen, CancellationToken ct)

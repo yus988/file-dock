@@ -49,8 +49,8 @@ file-dock/
   src/FileDock.App/              ← WPF アプリ本体（AssemblyName=FileDock）
     Docking/                     ← 自前のドッキング（4.1）
   src/FileDock.Cli/              ← タグ CLI（AssemblyName=filedock-tag、4.13）
-  src/FileDock.Model3D/          ← 3D モデルの読み込み・描画（4.14.1）。Geometry・IO・Rendering は WPF の型を使わない、Wpf/ModelViewport が表示部品
-  src/FileDock.ModelViewer/      ← 単体の 3D ビューアー（AssemblyName=FileDock3D、4.14.1）
+  src/FileDock.Model3D/          ← 3D モデルの読み込み・描画（4.14.1）と、DXF の図面（Drawing/、4.14.2）。Geometry・IO・Rendering は WPF の型を使わない、Wpf/ModelViewport が表示部品
+  src/FileDock.ModelViewer/      ← 単体の 3D モデル・図面のビューアー（AssemblyName=FileDock3D、4.14.1）
   tests/FileDock.Core.Tests/
   tests/FileDock.Model3D.Tests/
 ```
@@ -393,6 +393,7 @@ file-dock/
     - **色付け**（2026-10-12 ユーザー指示）: 拡張子で言語を決める（JSON、JavaScript / TypeScript、C#、C / C++、Python、PowerShell、シェル、バッチ、HTML / XML / XAML / SVG / csproj / props、CSS、YAML、INI / TOML / .editorconfig、Markdown のソース、SQL）。知らない拡張子は色を付けない。種類はコメント・文字列・数値・キーワード・型（タグ名）・キー（JSON・YAML・INI のキー、XML の属性名、変数）。字句解析は Core の言語ごとの小さな手書きの解析（`FileDock.Core.Preview.Syntax`）で、ブロックコメント・複数行の文字列・XML のコメント / CDATA などは行頭の状態で引き継ぐ。全行の行頭の状態は読み込みと一緒に UI スレッド外で求め、描く行だけをその状態から字句に分けて範囲ごとに文字色を変える（選択の塗りはそのまま）。色はテーマのブラシ（`Syntax*Brush`。VS Code の Light+ / Dark+ に寄せ、地とコードの地に対して 4.5:1 以上）。
     - **Markdown**（.md .markdown）: 上端に「プレビュー | ソース」の切り替え（固定の位置・幅）。既定はプレビューで、最後に選んだ方を覚える（`AppSettings.MarkdownPreviewRendered`）。ソースは色付けしたテキスト。プレビューは Markdig の構文木から FlowDocument を自前で組み立て（Markdig.Wpf は 2021 年から更新がなく色が固定のため使わない）、読み取り専用の `FlowDocumentScrollViewer` で出す（選択・コピー可）。見出し・段落・強調・取り消し線・インラインコード・コードブロック（等幅、言語名が分かれば色付け）・リスト（タスクリストはチェックボックスのアイコン）・引用・表（パイプテーブル。列の寄せ）・リンク・区切り線。色はすべてテーマのリソースの参照で、テーマの切り替えに追従する。リンクは http・https・mailto だけ既定のアプリで開き、相対パスのファイル・フォルダは FileDock のタブで開く（ファイルは選んだ状態）。ページ内の #見出しとその他の方式は何もしない。画像はローカルの相対パスのものだけ UI スレッド外で読み（長辺 1,600 px まで、ロックしない、100 枚まで）、リモートの画像は取りに行かず「[画像: 代替テキスト]」を出す。HTML のブロックは書いたままを薄く出す（コメントは出さない）。YAML の前付けは出さない。
   - **3D モデル**（.stl .obj .3mf .step .stp .iges .igs。2026-12-13 ユーザー指示）: 回して見る表示（4.14.1 の ModelViewport）。パネルの端まで使う。読み込み中は「読み込み中…」「STEP を変換中…」。読めなければ一行の注記と、シェルのサムネイルがあればそれ。ツールバーの右端のボタンで単体のビューアー（FileDock3D.exe）で開く。.obj は C / C++ のオブジェクト ファイルと重なるので、中身がテキストのときだけ 3D モデル（バイナリならその他）。
+  - **図面**（.dxf。2026-12-26 ユーザー指示）: 拡大・移動して見る表示（4.14.2 の DrawingViewport）。パネルの端まで使う。読めなければ一行の注記とシェルのサムネイル。
   - **その他のファイル**（Office・PSD・Affinity など）: シェルのサムネイル（`IShellItemImageFactory`、実物のサムネイルだけ＝`SIIGBF_THUMBNAILONLY`）を表示域の大きさ（物理ピクセル、256 刻みに切り上げ、256〜2048）で取り、画像と同じく収まるよう縮小して出す（取れた大きさより拡大しない）。アイコンしか無い種類は何も出さない。UI スレッド外で取り、選択が変わったら取り消す。キャッシュはアイコン表示とは別枠（64 MB）。ネットワーク上のパスは低優先度のワーカー。Office は文書に埋め込まれたサムネイル（保存時の「縮小版を保存」）があるときだけ出る。WIC で読めない画像も同じ扱い。
   - **フォルダ・複数選択**: 何も出さない（フォルダの合計サイズはステータスバー。2026-10-12 ユーザー指示）。
   - シェルのプレビュー ハンドラー（`IPreviewHandler`、エクスプローラーのプレビュー ウィンドウの仕組み）は使わない。別ウィンドウ（HwndHost）になり、クイックルックの暗い幕・ドッキングの組み直し・キャプチャ（`RenderTargetBitmap`）と両立しないため。
@@ -404,7 +405,7 @@ file-dock/
 
 ### 4.14.1 3D モデルの表示と単体のビューアー（2026-12-13 ユーザー指示）
 
-STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）・クイックルック（4.15）と、単体のビューアー FileDock3D.exe で同じ表示部品（`ModelViewport`）を使う。
+STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）・クイックルック（4.15）と、単体のビューアー FileDock3D.exe で同じ表示部品（`ModelViewport`）を使う。DXF の図面は 4.14.2。
 
 - 形式: STL（バイナリ・ASCII。大きさが 84 + 50n ならヘッダーが "solid" でもバイナリ）、OBJ（v・f、多角形は扇形に分割、負の番号、.mtl の Kd の色。テクスチャの材質は既定の色）、3MF（`3D/3dmodel.model`、部品・組み合わせ・配置の変換、basematerials・colorgroup の色、単位を mm へ）、STEP・IGES（外部の変換プログラム、下記）。2,000 万三角形を超えるものは読まずに一行の注記。STL・OBJ は単位を持たないので mm とみなす。
 - 描画: CPU のソフトウェアのラスタライザで BGRA に描いて WriteableBitmap に写す（Viewport3D・D3DImage・HwndHost は使わない。ソフトウェア描画・クイックルックの幕・キャプチャと両立させるため）。z バッファ、帯に分けて並列、裏表とも照らす。ファイルの法線は使わず、頂点を溶接して折れ角 30° で法線を作る（平面は平らに、曲面は滑らかに）。折れ角の辺と境界の辺を輪郭の線として描く（既定でオン）。止まっている時は 2 倍で描いて縮め、操作中は 1 倍（前の描画が 33 ms を超えたら半分の解像度）。描画は UI スレッドの外で、頼みはまとめて最新だけ。背景はテーマの明暗に合わせた薄いグラデーション。
@@ -413,6 +414,19 @@ STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）�
 - STEP・IGES: `step2mesh\fd-step2mesh.exe <入力> <出力> [--deflection <相対>] [--angle <ラジアン>]`（FileDock.exe と同じフォルダの下）で FDMESH（部品ごとの名前・色・位置・法線・三角形）に変換して読む。標準エラーの `progress: <段階>` を表示に出す。終了コード 0 成功・1 引数・2 読めない・3 形が空・4 書けない。無ければ「STEP の表示には変換プログラムが要ります」。変換結果は `%LOCALAPPDATA%\FileDock\model-cache\`（名前はパス・大きさ・更新日時のハッシュ。合計 1 GB を超えたら古いものから消す）。
 - 変換プログラム（`native/step2mesh`）: C++ と Open CASCADE（OCCT 8.0.1、vcpkg の manifest で版を固定）。STEP は XCAF で組立・部品の名前・色を読み、`BRepMesh_IncrementalMesh` で三角形に分ける。色は sRGB で書く。部品の名前はインスタンスの名前を先に使い、OCCT が自動で付ける `=>[0:1:1:5]` の形なら部品の名前を使う。OCCT は LGPL-2.1（＋OCCT の例外）なので静的リンクせず DLL のまま同梱し（約 41 MB）、`THIRD-PARTY-NOTICES.txt` を添える。ビルドは `pwsh native/step2mesh/build.ps1`（初回は OCCT のビルドで 30 分ほど）。`install.ps1`・`build-setup.ps1` が出力（`native/step2mesh/out`）を `step2mesh\` に写す（無ければ install.ps1 は警告だけ、build-setup.ps1 は止まる）。KiCad の基板の STEP（約 10 MB・536 部品）の変換は約 8 秒、2 回目からはキャッシュ。
 - 単体のビューアー（`FileDock3D.exe`、FileDock.exe と同じフォルダ）: 引数のファイル・窓へのドロップ・「開く」（Ctrl+O）で開く。タイトルはファイル名と版。一覧の右クリック「3D ビューアーで開く」とプレビューのボタンから開く。拡張子の関連付けはしない。確認用に `--capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--theme light|dark]`（画面の外で描いて保存して終わる）。
+
+### 4.14.2 図面（DXF）の表示（2026-12-26 ユーザー指示）
+
+DXF はシェルのプレビューもサムネイルも出ないことが多い。3D モデルと同じく、プレビュー・クイックルック・単体のビューアー（FileDock3D.exe。右クリック「図面ビューアーで開く」）で同じ表示部品（`DrawingViewport`）を使う。
+
+- 読み取りは自前（`FileDock.Model3D/Drawing/DxfReader`。外部のライブラリを使わない）。文字の DXF とバイナリの DXF、R12 から今の版まで。文字コードは `$ACADVER`・`$DWGCODEPAGE`（R2007 以降は UTF-8、日本語の古いファイルは Shift_JIS）で、合わなければもう一方で読み直す。600 MB まで。点 600 万・文字 5 万（か、ブロックの展開で見る図形の延べ 300 万）を超えたとき、途中で壊れている・切れているファイルは、そこまでを表示し、情報の行に出す。
+- 描く図形: LINE・LWPOLYLINE・POLYLINE（膨らみ・幅・3D・面）・CIRCLE・ARC・ELLIPSE・SPLINE・POINT・TEXT・MTEXT・ATTRIB・INSERT（入れ子・並べ置き）・DIMENSION・LEADER・MULTILEADER・HATCH・SOLID・TRACE・3DFACE・表。真上から見た平面にする（押し出し方向が下向きの図形は左右を反転）。円弧・楕円・スプラインは 3 次のベジエに直して持つので、拡大しても角張らない。
+- 描かない図形（3DSOLID・MESH・XLINE・RAY・画像など）は種類と数を数え、情報の行に「表示していない種類あり」と出して、ツールチップに内訳を書く。何も描けなければ一行の注記。DWG は対象外（形式が公開されていない）。
+- 色・線種・表示の有無は画層・ブロックの指定に従う（非表示・フリーズの画層と、寸法の基準点の画層 DEFPOINTS は描かない）。CAD の色は黒い地が前提なので、白い地で薄すぎる色（黄・水色など）は読める濃さまで暗くする。線は常に細い線で、幅の指定がある線だけ実際の幅。破線は、模様が見て分かる大きさになってから破線で描く。模様のハッチングは薄い塗りにする。文字の書体は Yu Gothic UI に置き換え、MTEXT の中の色・大きさ・書体の切り替えと段組は無視する。
+- モデル空間だけを描く。モデル空間が空なら、ペーパー空間（図面枠）を描く。
+- 描画: 図形を凍結した `StreamGeometry` にし、専用の STA のスレッドで `RenderTargetBitmap` に描いて WriteableBitmap に写す。頼みは最新だけ。描き終わるまでは前の絵を動かして・伸ばして追従させる（線 20 万本で 1 回 0.7 秒ほどかかるが、画面は固まらない）。座標は図面の中心からの差で持つ（測量図のような大きな座標でも形が崩れないように）。
+- 操作: 左・右・中ドラッグで移動、ホイールでカーソルの位置へ拡大縮小、ダブルクリック・F で全体、B で地の明暗。矢印キーと Space は扱わない。左上のツールバーは「収める」「明暗」（とビューアーで開くボタン）、左下に「幅 × 高さ 単位 · 図形の数」（大きさは文字を除く。単位の指定が無ければそう書く）。
+- 確認用: `FileDock3D.exe 図面.dxf --capture 出力.png [--zoom 倍率:横:縦]`、`--capture-ui "drawing:パス[|倍率:横:縦]"`。形の確認は、KiCad の書き出し・ezdxf の見本を ezdxf の描画と並べて行った。
 
 ### 4.15 クイックルック（P1、2026-10-11 ユーザー指示）
 

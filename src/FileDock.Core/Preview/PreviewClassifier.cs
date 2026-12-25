@@ -13,6 +13,8 @@ public enum PreviewKind
     Pdf,
     /// <summary>3D モデル（STL・OBJ・3MF・STEP・IGES。回して見る）。</summary>
     Model3D,
+    /// <summary>2 次元の図面（DXF。動かして・拡大して見る）。</summary>
+    Drawing,
 }
 
 /// <summary>拡張子・中身の先頭からプレビューの種類を決める。</summary>
@@ -54,6 +56,7 @@ public static class PreviewClassifier
         if (TextExtensions.Contains(ext)) return PreviewKind.Text;
         if (ext == "pdf") return PreviewKind.Pdf;
         if (Model3DExtensions.Contains(ext)) return PreviewKind.Model3D;
+        if (ext == "dxf") return PreviewKind.Drawing;
         if (BinaryExtensions.Contains(ext)) return PreviewKind.Other;
         return null;
     }
@@ -95,6 +98,9 @@ public static class PreviewClassifier
         var ext = ExtensionOf(path);
         return ext == "obj" || Model3DExtensions.Contains(ext);
     }
+
+    /// <summary>単体のビューアーで開ける 2 次元の図面（DXF）か。</summary>
+    public static bool IsDrawingExtension(string path) => ExtensionOf(path) == "dxf";
 
     /// <summary>Markdown（.md .markdown）か。プレビューで「プレビュー | ソース」を切り替えられる。</summary>
     public static bool IsMarkdown(string path) => ExtensionOf(path) is "md" or "markdown";

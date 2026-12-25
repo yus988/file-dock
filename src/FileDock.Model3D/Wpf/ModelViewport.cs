@@ -672,6 +672,7 @@ public sealed class ModelViewport : UserControl
               <Setter Property='FontSize' Value='12' />
               <Setter Property='Focusable' Value='False' />
               <Setter Property='Background' Value='Transparent' />
+              <Setter Property='Foreground' Value='{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=StackPanel} }' />
               <Setter Property='Cursor' Value='Hand' />
               <Setter Property='Template'>
                 <Setter.Value>

@@ -17,6 +17,7 @@ namespace FileDock.App.Capture;
 /// previewspace = プレビュー パネルで Space（再生 / 一時停止）、qlkey:キー名 = クイックルックでそのキー（Right・Left・Space・Escape など）、
 /// qlstate = クイックルックとプレビュー パネルの状態を出力する。
 /// 3D モデル: model3d:パス[:方位角:仰角] = そのファイルを選んでプレビューに出し（読み終わるまで待つ）、向きを決めて描き終わるまで待ち、状態を出力する。
+/// drawing:パス[|倍率:横:縦] = その DXF を選んでプレビューに出し、全体を収めた倍率 × 倍率で、全体の中の (横, 縦)（0〜1、左下が 0）を中央にして、描き終わるまで待つ。
 /// model3dperf = 出している 3D モデルを 1280x800 で描く時間を測って出力する。
 /// </summary>
 public static partial class CaptureRunner
@@ -88,6 +89,11 @@ public static partial class CaptureRunner
         if (state.StartsWith("model3d:", StringComparison.OrdinalIgnoreCase))
         {
             await ShowModelForCapture(window, view, state["model3d:".Length..]);
+            return true;
+        }
+        if (state.StartsWith("drawing:", StringComparison.OrdinalIgnoreCase))
+        {
+            await ShowDrawingForCapture(window, view, state["drawing:".Length..]);
             return true;
         }
         switch (state.ToLowerInvariant())
@@ -179,6 +185,34 @@ public static partial class CaptureRunner
         {
             Console.Out.WriteLine($"model3d: {panel.ModelState} {Path.GetFileName(path)}（{loadMs} ms）");
         }
+    }
+
+    private static async Task ShowDrawingForCapture(MainWindow window, FolderView view, string spec)
+    {
+        var parts = spec.Split('|');
+        var path = Path.GetFullPath(parts[0]);
+        var folder = Path.GetDirectoryName(path)!;
+        if (!string.Equals(view.ViewModel.CurrentPath?.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            await view.NavigateTo(folder);
+        await Task.Delay(300);
+        view.SelectByNames([Path.GetFileName(path)]);
+        var panel = window.PreviewPanel;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await Task.Delay(200);
+        while (sw.Elapsed < TimeSpan.FromSeconds(60) && panel.DrawingState is "loading" or "-") await Task.Delay(50);
+        if (panel.DrawingView is not { } drawing || panel.DrawingState != "shown")
+        {
+            Console.Out.WriteLine($"drawing: {panel.DrawingState} {Path.GetFileName(path)}");
+            return;
+        }
+        if (parts.Length > 1 && parts[1].Split(':') is { Length: 3 } v
+            && double.TryParse(v[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var factor)
+            && double.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var fx)
+            && double.TryParse(v[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var fy))
+            drawing.SetViewForCapture(factor, fx, fy);
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (wait.Elapsed < TimeSpan.FromSeconds(10) && !drawing.IsRenderIdle) await Task.Delay(30);
+        Console.Out.WriteLine($"drawing: shown {Path.GetFileName(path)} entities={drawing.Drawing!.EntityCount} render={drawing.LastRenderDescription}");
     }
 
     private static void MeasureModelForCapture(MainWindow window)

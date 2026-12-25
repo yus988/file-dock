@@ -12,7 +12,7 @@ using Microsoft.Win32;
 namespace FileDock.ModelViewer;
 
 /// <summary>
-/// ビューアーの窓: 上に「開く」とファイルのパス、下に ModelViewport。ファイルは引数・窓へのドロップ・「開く」で開く。
+/// ビューアーの窓: 上に「開く」とファイルのパス、下に 3D モデルの表示（ModelViewport）か 2 次元の図面の表示（DrawingViewport。DXF）。ファイルは引数・窓へのドロップ・「開く」で開く。
 /// タイトルはファイル名と版（例「part.stl — FileDock 3D Viewer 1.0.0（fd9c4a8）」）。
 /// </summary>
 public sealed class MainWindow : Window
@@ -20,6 +20,7 @@ public sealed class MainWindow : Window
     private const string AppName = "FileDock 3D Viewer";
 
     private readonly ModelViewport _viewport;
+    private readonly DrawingViewport _drawing;
     private readonly TextBlock _pathText;
     private CancellationTokenSource? _loadCts;
 
@@ -61,10 +62,14 @@ public sealed class MainWindow : Window
         barBorder.SetResourceReference(Border.BorderBrushProperty, "SeparatorBrush");
 
         _viewport = new ModelViewport();
+        _drawing = new DrawingViewport { Visibility = Visibility.Collapsed };
+        var views = new Grid();
+        views.Children.Add(_viewport);
+        views.Children.Add(_drawing);
         var root = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(barBorder, Dock.Top);
         root.Children.Add(barBorder);
-        root.Children.Add(_viewport);
+        root.Children.Add(views);
         Content = root;
 
         UpdateTitle(null);
@@ -90,8 +95,24 @@ public sealed class MainWindow : Window
         path = Path.GetFullPath(path);
         _pathText.Text = path;
         UpdateTitle(path);
-        var result = await _viewport.LoadAsync(path, ct);
-        if (!result.Success && !result.Canceled) _viewport.ShowStatus(result.Message);
+        var isDrawing = DrawingViewport.IsSupported(path);
+        _viewport.Visibility = isDrawing ? Visibility.Collapsed : Visibility.Visible;
+        _drawing.Visibility = isDrawing ? Visibility.Visible : Visibility.Collapsed;
+        ModelLoadResult result;
+        if (isDrawing)
+        {
+            _viewport.Clear();
+            _drawing.Focus();
+            result = await _drawing.LoadAsync(path, ct);
+            if (!result.Success && !result.Canceled) _drawing.ShowStatus(result.Message);
+        }
+        else
+        {
+            _drawing.Clear();
+            _viewport.Focus();
+            result = await _viewport.LoadAsync(path, ct);
+            if (!result.Success && !result.Canceled) _viewport.ShowStatus(result.Message);
+        }
         return result;
     }
 
@@ -99,8 +120,8 @@ public sealed class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "3D モデルを開く",
-            Filter = "3D モデル|*.stl;*.obj;*.3mf;*.step;*.stp;*.iges;*.igs|すべてのファイル|*.*",
+            Title = "3D モデル・図面を開く",
+            Filter = "3D モデル・図面|*.stl;*.obj;*.3mf;*.step;*.stp;*.iges;*.igs;*.dxf|すべてのファイル|*.*",
         };
         if (_pathText.Text is { Length: > 0 } current && Path.GetDirectoryName(current) is { } dir && Directory.Exists(dir))
             dialog.InitialDirectory = dir;
@@ -146,7 +167,7 @@ public sealed class MainWindow : Window
     // ---- 確認用のキャプチャ ----
 
     /// <summary>窓を画面の外に出して描き、描き終わったら PNG に保存してアプリを終える。</summary>
-    public async Task RunCaptureAsync(string file, string output, int width, int height, (float Az, float El)? view)
+    public async Task RunCaptureAsync(string file, string output, int width, int height, (float Az, float El)? view, (double Factor, double X, double Y)? zoom)
     {
         var exitCode = 0;
         try
@@ -162,13 +183,16 @@ public sealed class MainWindow : Window
             var sw = Stopwatch.StartNew();
             var result = await OpenAsync(file);
             var loadMs = sw.ElapsedMilliseconds;
-            if (result.Success && view is { } v) _viewport.SetView(v.Az, v.El);
+            if (result.Model is not null && view is { } v) _viewport.SetView(v.Az, v.El);
+            if (_drawing.Drawing is not null && zoom is { } z) _drawing.SetViewForCapture(z.Factor, z.X, z.Y);
             var wait = Stopwatch.StartNew();
             await Task.Delay(100);
-            while (wait.Elapsed < TimeSpan.FromSeconds(15) && !_viewport.IsRenderIdle) await Task.Delay(30);
+            while (wait.Elapsed < TimeSpan.FromSeconds(15) && !(_drawing.Drawing is null ? _viewport.IsRenderIdle : _drawing.IsRenderIdle)) await Task.Delay(30);
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             if (result.Model is { } m)
                 Console.Out.WriteLine($"FileDock3D: {Path.GetFileName(file)} tris={m.Mesh.TriangleCount:N0} load={loadMs}ms render={_viewport.LastRenderDescription}");
+            else if (_drawing.Drawing is { } d)
+                Console.Out.WriteLine(FormattableString.Invariant($"FileDock3D: {Path.GetFileName(file)} entities={d.EntityCount} size={d.ShapeBounds.Width:0.###}x{d.ShapeBounds.Height:0.###}{d.Unit} skipped=[{string.Join(", ", d.Skipped.Select(p => $"{p.Key} {p.Value}"))}] load={loadMs}ms render={_drawing.LastRenderDescription}"));
             else
                 Console.Out.WriteLine($"FileDock3D: {Path.GetFileName(file)}: {result.Message}");
             SaveSnapshot(output);

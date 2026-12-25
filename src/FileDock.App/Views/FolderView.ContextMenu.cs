@@ -198,6 +198,9 @@ public partial class FolderView
         // 3D モデル（STL・OBJ・3MF・STEP・IGES）は単体の 3D ビューアーで開ける
         if (single is { IsDirectory: false } && PreviewClassifier.IsModel3DExtension(single.FullPath))
             list.Add(new ShellMenuItem("3D ビューアーで開く", () => OpenInModelViewer(single.FullPath)));
+        // 2 次元の図面（DXF）も同じビューアーで開く
+        else if (single is { IsDirectory: false } && PreviewClassifier.IsDrawingExtension(single.FullPath))
+            list.Add(new ShellMenuItem("図面ビューアーで開く", () => OpenInModelViewer(single.FullPath)));
         list.AddRange(
         [
             ShellMenuItem.Separator,
