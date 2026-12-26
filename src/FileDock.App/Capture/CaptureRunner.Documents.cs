@@ -43,6 +43,12 @@ public static partial class CaptureRunner
             case "pagebutton":
                 panel.PressDocumentButtonForCapture();
                 break;
+            case "key":
+                // 例: key:PageDown、key:Ctrl+PageDown（パネルにフォーカスがあるときのページ・シートの操作）
+                var control = value.StartsWith("Ctrl+", StringComparison.OrdinalIgnoreCase);
+                if (Enum.TryParse<System.Windows.Input.Key>(control ? value[5..] : value, ignoreCase: true, out var key))
+                    Console.Out.WriteLine($"key:{value}: 扱った = {panel.HandleDocumentKey(key, control ? System.Windows.Input.ModifierKeys.Control : System.Windows.Input.ModifierKeys.None)}");
+                break;
             case "mode":
                 panel.ChooseModeForCapture(value != "second");
                 break;

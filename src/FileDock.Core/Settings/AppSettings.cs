@@ -71,6 +71,9 @@ public sealed class AppSettings
     /// <summary>HTML・SVG のプレビューを描画した表示で出す（false ならソース。DESIGN 4.14.4）。最後に選んだ方を覚える。</summary>
     public bool HtmlPreviewRendered { get; set; } = true;
 
+    /// <summary>CSV・TSV を表で出す（false ならテキスト。DESIGN 4.14.5）。最後に選んだ方を覚える。</summary>
+    public bool CsvPreviewAsTable { get; set; } = true;
+
     /// <summary>ページのある文書で、ページの一覧を出す（プレビュー パネル。狭いので既定はオフ。DESIGN 4.14.3）。</summary>
     public bool PreviewPageList { get; set; }
 

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using FileDock.Documents.Mail;
 
 namespace FileDock.Documents.Conversion;
 
@@ -13,7 +14,9 @@ namespace FileDock.Documents.Conversion;
 internal static class SafeCopy
 {
     private const int BufferSize = 1 << 20;
+    public const string PasswordMessage = "パスワードで保護されているため表示できません";
     public const long MaxBytes = 512L * 1024 * 1024;
+    private const long MaxLegacyBytes = 256L * 1024 * 1024;
     private const long MaxRelsBytes = 16L * 1024 * 1024;
     private static readonly byte[] OleHeader = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -44,11 +47,11 @@ internal static class SafeCopy
         {
             throw new DocumentReadException("ファイルを読み込めませんでした", ex);
         }
-        if (!OoxmlExtensions.Contains(extension)) return copy;
-
         await Task.Run(() =>
         {
-            if (IsEncryptedOoxml(copy)) throw new DocumentReadException("パスワードで保護されているため表示できません");
+            if (IsEncryptedLegacy(copy)) throw new DocumentReadException(PasswordMessage);
+            if (!OoxmlExtensions.Contains(extension)) return;
+            if (IsEncryptedOoxml(copy)) throw new DocumentReadException(PasswordMessage);
             BlockExternalReferences(copy, cancellationToken);
         }, cancellationToken);
         return copy;
@@ -71,6 +74,42 @@ internal static class SafeCopy
             if (buffer.AsSpan(0, length).IndexOf(name) >= 0) return true;
             kept = Math.Min(name.Length - 1, length);
             buffer.AsSpan(length - kept, kept).CopyTo(buffer);
+        }
+    }
+
+    /// <summary>
+    /// 古い形式（.doc・.ppt）の暗号化。PowerPoint は、開くときにパスワードを渡せず、尋ねる窓を画面に出して待つので、渡す前に見分ける。
+    /// （書き込みだけのパスワードを付けた .ppt も暗号化されるので、ここで断る。LibreOffice でも開けない。）.xls は、パスワードを渡して開けるので見ない。
+    /// </summary>
+    internal static bool IsEncryptedLegacy(string path)
+    {
+        try
+        {
+            using (var stream = File.OpenRead(path))
+            {
+                Span<byte> head = stackalloc byte[8];
+                if (stream.Length > MaxLegacyBytes || stream.ReadAtLeast(head, 8, throwOnEndOfStream: false) < 8 || !head.SequenceEqual(OleHeader)) return false;
+            }
+            var compound = new CompoundFile(File.ReadAllBytes(path), CancellationToken.None);
+            var streams = compound.Children(compound.Root);
+            // PowerPoint: 「Current User」の印（MS-PPT 2.3.2 の headerToken）が、暗号化したものだけ違う
+            if (streams.TryGetValue("Current User", out var user))
+            {
+                var data = compound.Read(user, 16, CancellationToken.None);
+                return data.Length >= 16 && BitConverter.ToUInt32(data, 12) == 0xF3D1C4DF;
+            }
+            // Word: 文書の見出し（MS-DOC 2.5.1 の FibBase）の fEncrypted
+            if (streams.TryGetValue("WordDocument", out var word))
+            {
+                var data = compound.Read(word, 12, CancellationToken.None);
+                return data.Length >= 12 && (BitConverter.ToUInt16(data, 10) & 0x0100) != 0;
+            }
+            return false;
+        }
+        catch (DocumentReadException)
+        {
+            // 壊れている: 変換プログラムに任せる
+            return false;
         }
     }
 

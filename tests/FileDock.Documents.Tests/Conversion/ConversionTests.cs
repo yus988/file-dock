@@ -126,6 +126,34 @@ public sealed class ConversionTests : IDisposable
         await Assert.ThrowsAsync<DocumentReadException>(() => SafeCopy.CreateAsync(_temp.File("broken.pptx"), _temp.File("work"), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task SafeCopy_EncryptedLegacyDocuments_AreReportedBeforeOfficeOpensThem()
+    {
+        Directory.CreateDirectory(_temp.File("work"));
+        async Task<bool> IsRejected(string name, string stream, byte[] head)
+        {
+            var compound = new CompoundBuilder();
+            compound.Stream(stream, [.. head, .. new byte[200]]);
+            File.WriteAllBytes(_temp.File(name), compound.Build());
+            try
+            {
+                await SafeCopy.CreateAsync(_temp.File(name), _temp.File("work"), CancellationToken.None);
+                return false;
+            }
+            catch (DocumentReadException ex)
+            {
+                Assert.Equal(SafeCopy.PasswordMessage, ex.Message);
+                return true;
+            }
+        }
+        byte[] CurrentUser(uint token) => [0, 0, 0xF6, 0x0F, 20, 0, 0, 0, 20, 0, 0, 0, .. BitConverter.GetBytes(token)];
+        byte[] Fib(ushort flags) => [0xEC, 0xA5, 0xC1, 0, 0, 0, 0, 0, 0, 0, .. BitConverter.GetBytes(flags)];
+        Assert.True(await IsRejected("a.ppt", "Current User", CurrentUser(0xF3D1C4DF)));
+        Assert.False(await IsRejected("b.ppt", "Current User", CurrentUser(0xE391C05F)));
+        Assert.True(await IsRejected("a.doc", "WordDocument", Fib(0x0300)));
+        Assert.False(await IsRejected("b.doc", "WordDocument", Fib(0x0200)));
+    }
+
     // ---- キャッシュ ----
 
     [Fact]
