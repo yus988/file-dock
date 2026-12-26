@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Documents;
+using System.Windows.Input;
 using FileDock.App.Services;
 using FileDock.App.ViewModels;
 using FileDock.Core.Preview;
@@ -171,6 +172,10 @@ public partial class PreviewPanel
     // ---- キー ----
 
     /// <summary>ページ送り・拡大・シートの切り替えのキー（パネルとクイックルックの両方から）。扱ったら true。</summary>
-    internal bool HandleDocumentKey(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers) =>
-        Pages.Visibility == Visibility.Visible && Pages.HandleKey(key, modifiers);
+    internal bool HandleDocumentKey(Key key, ModifierKeys modifiers)
+    {
+        if (Pages.Visibility == Visibility.Visible) return Pages.HandleKey(key, modifiers);
+        return IsSheetShown && modifiers == ModifierKeys.Control && key is Key.PageUp or Key.PageDown
+               && _sheetView!.MoveSheet(key == Key.PageDown ? 1 : -1);
+    }
 }

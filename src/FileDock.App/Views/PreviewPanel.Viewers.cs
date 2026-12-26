@@ -68,7 +68,7 @@ public partial class PreviewPanel
         _viewerBusyPath = null;
         if (result.Success)
         {
-            ViewerState = view.GetType().Name + ": shown";
+            ViewerState = view.GetType().Name + ": shown" + (IsSheetShown ? " " + _sheetView!.StateDescription : string.Empty);
             return true;
         }
         AppLog.Info($"{view.GetType().Name}: {path}: {result.Message}");

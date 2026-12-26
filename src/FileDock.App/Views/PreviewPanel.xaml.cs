@@ -21,7 +21,8 @@ namespace FileDock.App.Views;
 /// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pages.cs（PDF などのページ）、
 /// .Documents.cs（Office などの文書を変換して出す・HTML・SVG）、.Modes.cs（「プレビュー | ソース」などの切り替え）、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
 /// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）、.Model3D.cs（3D モデルを回して見る）、
-/// .Drawing.cs（DXF の図面を見る）、.Viewers.cs（圧縮ファイル・メール・フォント・動く GIF・PSD など）。
+/// .Drawing.cs（DXF の図面を見る）、.Sheets.cs（Excel・CSV の表）、
+/// .Viewers.cs（圧縮ファイル・メール・フォント・動く GIF・PSD など）。
 /// </summary>
 public partial class PreviewPanel : UserControl
 {
@@ -318,6 +319,9 @@ public partial class PreviewPanel : UserControl
             case PreviewKind.Html:
             case PreviewKind.Svg:
                 await ShowWebPageAsync(item, gen, ct);
+                break;
+            case PreviewKind.Sheet:
+                await ShowSheetAsync(item, gen, ct);
                 break;
             case PreviewKind.Archive:
                 await ShowArchiveAsync(item, gen, ct);
