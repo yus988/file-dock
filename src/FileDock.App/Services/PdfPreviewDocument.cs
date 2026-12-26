@@ -14,7 +14,7 @@ public sealed class PdfOpenException(string message, Exception? inner = null) : 
 /// （開いたままにしないので、表示中でも他のアプリでの上書き・名前変更・削除を妨げない）。
 /// ページの描画は 1 つずつ順に行う（同じ文書への同時の描画を避ける）。どのスレッドから呼んでもよい。
 /// </summary>
-public sealed class PdfPreviewDocument : IDisposable
+public sealed class PdfPreviewDocument : IPageSource
 {
     /// <summary>表示するページ数の上限。</summary>
     public const int MaxPages = 50;

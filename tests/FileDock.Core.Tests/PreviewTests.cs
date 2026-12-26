@@ -13,7 +13,7 @@ public class PreviewClassifierTests
     [InlineData(@"C:\a\.gitignore", PreviewKind.Text)]
     [InlineData(@"C:\a\Makefile", PreviewKind.Text)]
     [InlineData(@"C:\a\doc.pdf", PreviewKind.Pdf)]
-    [InlineData(@"C:\a\book.docx", PreviewKind.Other)]
+    [InlineData(@"C:\a\book.docx", PreviewKind.Document)]
     [InlineData(@"C:\a\part.STL", PreviewKind.Model3D)]
     [InlineData(@"C:\a\plate.3mf", PreviewKind.Model3D)]
     [InlineData(@"C:\a\body.step", PreviewKind.Model3D)]

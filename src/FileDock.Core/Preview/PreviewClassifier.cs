@@ -15,6 +15,20 @@ public enum PreviewKind
     Model3D,
     /// <summary>2 次元の図面（DXF。動かして・拡大して見る）。</summary>
     Drawing,
+    /// <summary>ページのある文書（Word・PowerPoint・OpenDocument・RTF など）。PDF に変換してページで見る。</summary>
+    Document,
+    /// <summary>表（Excel・CSV など。シートのタブと格子で見る）。</summary>
+    Sheet,
+    /// <summary>HTML（描画した表示とソースを切り替える）。</summary>
+    Html,
+    /// <summary>SVG（描画した表示とソースを切り替える）。</summary>
+    Svg,
+    /// <summary>圧縮ファイル・ディスク イメージ（中の一覧）。</summary>
+    Archive,
+    /// <summary>フォント（見本の文字）。</summary>
+    Font,
+    /// <summary>メール（.eml .msg）。</summary>
+    Mail,
 }
 
 /// <summary>拡張子・中身の先頭からプレビューの種類を決める。</summary>
@@ -30,17 +44,33 @@ public static class PreviewClassifier
         "mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "oga", "opus", "aif", "aiff", "mid", "midi");
 
     private static readonly HashSet<string> TextExtensions = Set(
-        "txt", "text", "md", "markdown", "csv", "tsv", "json", "jsonc", "xml", "xaml", "yaml", "yml", "toml", "ini", "cfg", "conf",
+        "txt", "text", "md", "markdown", "json", "jsonc", "xml", "xaml", "yaml", "yml", "toml", "ini", "cfg", "conf",
         "log", "cs", "csproj", "props", "targets", "sln", "cpp", "cc", "cxx", "c", "h", "hpp", "hh", "py", "js", "mjs", "cjs", "tsx",
-        "jsx", "html", "htm", "css", "scss", "less", "ps1", "psm1", "psd1", "bat", "cmd", "sh", "bash", "zsh", "rs", "go", "java", "kt",
-        "swift", "rb", "php", "lua", "sql", "r", "m", "vb", "fs", "gitignore", "gitattributes", "editorconfig", "env", "svg", "srt", "vtt",
+        "jsx", "css", "scss", "less", "ps1", "psm1", "psd1", "bat", "cmd", "sh", "bash", "zsh", "rs", "go", "java", "kt",
+        "swift", "rb", "php", "lua", "sql", "r", "m", "vb", "fs", "gitignore", "gitattributes", "editorconfig", "env", "srt", "vtt",
         "tex", "rst", "adoc", "gradle", "cmake", "mk", "makefile", "dockerfile", "reg", "inf", "nfo", "diff", "patch", "ino", "kicad_sch",
         "kicad_pcb", "kicad_pro", "hlsl", "glsl", "shader", "uxml", "uss", "asmdef", "meta", "unity", "prefab");
 
     // 中身を見るまでもなくテキストではないもの（サムネイルを出す）
     private static readonly HashSet<string> BinaryExtensions = Set(
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "psd", "ai", "fbx", "zip", "7z", "rar", "gz", "exe", "dll",
-        "msi", "iso", "lnk", "url", "db", "sqlite", "bin", "dat", "ttf", "otf", "woff", "woff2", "blend");
+        "psd", "psb", "fbx", "exe", "dll", "msi", "lnk", "url", "db", "sqlite", "bin", "dat", "woff", "woff2", "blend");
+
+    // PDF に変換してページで見る文書。.emf・.wmf は WIC では読めないので同じ道で出す
+    private static readonly HashSet<string> DocumentExtensions = Set(
+        "doc", "docx", "docm", "dot", "dotx", "dotm", "rtf", "odt", "ott", "fodt", "wps", "wpd",
+        "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "potm", "odp", "otp", "fodp",
+        "odg", "vsd", "vsdx", "pub", "emf", "wmf");
+
+    private static readonly HashSet<string> SheetExtensions = Set(
+        "xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "xlsb", "ods", "ots", "fods", "csv", "tsv");
+
+    private static readonly HashSet<string> HtmlExtensions = Set("html", "htm", "xhtml", "mht", "mhtml");
+
+    private static readonly HashSet<string> ArchiveExtensions = Set(
+        "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lzh", "lha", "cab", "iso",
+        "jar", "apk", "nupkg", "snupkg", "vsix", "whl", "cbz", "unitypackage", "kmz");
+
+    private static readonly HashSet<string> FontExtensions = Set("ttf", "otf", "ttc", "otc");
 
     // 3D モデル（回して見る）。".obj" は C / C++ のオブジェクト ファイル（バイナリ）とも重なるので中身で分ける（Classify）
     private static readonly HashSet<string> Model3DExtensions = Set("stl", "3mf", "step", "stp", "iges", "igs");
@@ -54,7 +84,15 @@ public static class PreviewClassifier
         if (VideoExtensions.Contains(ext)) return PreviewKind.Video;
         if (AudioExtensions.Contains(ext)) return PreviewKind.Audio;
         if (TextExtensions.Contains(ext)) return PreviewKind.Text;
-        if (ext == "pdf") return PreviewKind.Pdf;
+        // .ai（Illustrator）は、ふつう中に PDF を持つ。開けなければシェルのサムネイル
+        if (ext is "pdf" or "ai") return PreviewKind.Pdf;
+        if (DocumentExtensions.Contains(ext)) return PreviewKind.Document;
+        if (SheetExtensions.Contains(ext)) return PreviewKind.Sheet;
+        if (HtmlExtensions.Contains(ext)) return PreviewKind.Html;
+        if (ext == "svg") return PreviewKind.Svg;
+        if (ArchiveExtensions.Contains(ext)) return PreviewKind.Archive;
+        if (FontExtensions.Contains(ext)) return PreviewKind.Font;
+        if (ext is "eml" or "msg") return PreviewKind.Mail;
         if (Model3DExtensions.Contains(ext)) return PreviewKind.Model3D;
         if (ext == "dxf") return PreviewKind.Drawing;
         if (BinaryExtensions.Contains(ext)) return PreviewKind.Other;
