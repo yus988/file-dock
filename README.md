@@ -9,7 +9,11 @@
 - フォルダの変更を自動で反映（F5 不要）
 - 右クリックはエクスプローラーと同じメニュー（シェル拡張込み）、コピー・移動・削除はエクスプローラーと同じ進捗ダイアログと「元に戻す」
 - 表示モード: 詳細 / タイル / 中・大・特大アイコン（サムネイル）。フォルダごとに記憶（Ctrl+Shift+1/2/3/6/7、Ctrl+ホイール）
-- プレビュー パネル（Alt+P）: 中身だけを表示（画像・動画・音声の波形・PDF・行番号付きのテキスト・Office や PSD などのシェルのサムネイル）。一覧の音声・動画はマウスを載せた ▶ でその場で再生
+- プレビュー パネル（Alt+P）と、Space で大きく見るクイックルック: 中身だけを表示。一覧の音声・動画はマウスを載せた ▶ でその場で再生
+  - PDF・Word・PowerPoint・OpenDocument・RTF など: ページ送り・拡大・ページの一覧（Word などは、入っている Microsoft Office か LibreOffice で変換して表示）
+  - Excel・CSV: シートのタブ付きの表（Excel が無くても表示。印刷イメージにも切り替えられる）
+  - 画像（動く GIF・PSD・複数ページの TIFF も）・動画・音声の波形・行番号付きのテキスト・Markdown・HTML・SVG
+  - 圧縮ファイル（zip・7z・rar など）の中の一覧、メール（.eml・.msg）、フォントの見本。そのほかはシェルのサムネイル
 - 3D モデル（STL・OBJ・3MF・STEP・IGES）をプレビューでマウスで回して見る。単体のビューアー FileDock 3D Viewer でも開ける
 - 図面（DXF）をプレビューで拡大・移動して見る。線は拡大しても滑らか。同じビューアーで開ける
 - クイックアクセスにエクスプローラーのピン留めをそのまま表示。Tablacus Explorer のお気に入りを取り込める（ファイル > お気に入りを取り込む）
@@ -68,12 +72,14 @@ src\FileDock.App\bin\Release\net9.0-windows10.0.19041.0\FileDock.exe
 ## データの場所
 
 `%APPDATA%\FileDock`（settings.json / workspace.json / tags.db / folderviews.json / logs）。
+文書と 3D モデルの変換結果は `%LOCALAPPDATA%\FileDock`（`doc-cache`・`model-cache`）。文書の変換結果は、30 日使わないか、合計が 500 MB を超えると古い順に消えます。消しても、次に見る時に変換し直すだけです。
 
 ## テスト
 
 ```powershell
 dotnet test tests/FileDock.Core.Tests
 dotnet test tests/FileDock.Cli.Tests
+dotnet test tests/FileDock.Documents.Tests
 dotnet test tests/FileDock.App.Tests
 dotnet run --project tests/FileDock.Shell.Smoke
 ```
@@ -91,7 +97,15 @@ FileDock が自分から通信するのは、**新しい版の確認だけ**で�
 
 GitHub には、ほかの Web サイトと同じく、接続元の IP アドレスが伝わります。
 
+文書のプレビューも、外へ読みに行かないように作っています。
+
+- Word・PowerPoint・Excel の新しい形式は、リンクした画像・テンプレートなどの外部への参照を、変換に渡す写しの中で無効にします。
+- HTML・SVG は通信を止めた Edge で、LibreOffice は通信を止めた専用の設定で動かします。メールの中の画像は読みに行きません。
+- インターネットから入手した印のある Office などの文書は、「ページを表示」を押すまで変換しません（設定で変えられます）。
+
 FileDock の外の部品の通信は、FileDock では止められません。
+
+- **文書の変換に使う Microsoft Office**: Office 自身の通信（ライセンスの確認・利用状況の送信など）は、ふだん Office を使う時と同じです。古い形式（.doc・.ppt・.rtf など）の中の外部への参照は、FileDock では無効にできません。
 
 - **右クリックのメニューとサムネイル**: エクスプローラーと同じ仕組みを使うので、ほかのアプリが Windows に足した項目（Dropbox・OneDrive など）は FileDock の中で動きます。その項目が通信するかは、それぞれのアプリによります（エクスプローラーで使う時と同じです）。
 - **ネットワーク上のフォルダ**: 開いたネットワークのフォルダ（`\\server\share` など）やクラウドのフォルダは、ふつうにそこを読みに行きます。
