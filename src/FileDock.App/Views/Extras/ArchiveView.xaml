@@ -1,0 +1,89 @@
+<UserControl x:Class="FileDock.App.Views.Extras.ArchiveView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{DynamicResource UiFont}"
+             FontSize="12"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
+             UseLayoutRounding="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 見出し（右の余白はスクロールバーの幅。バーは常に出して、列の位置を行とそろえる） -->
+        <Border BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="0,4,12,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="84" />
+                    <ColumnDefinition Width="120" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="28,0,0,0" Text="名前" Foreground="{DynamicResource HintTextBrush}" />
+                <TextBlock Grid.Column="1" Margin="0,0,10,0" TextAlignment="Right" Text="大きさ" Foreground="{DynamicResource HintTextBrush}" />
+                <TextBlock Grid.Column="2" Margin="6,0,0,0" Text="更新日時" Foreground="{DynamicResource HintTextBrush}" />
+            </Grid>
+        </Border>
+
+        <!-- 行は選択もフォーカスも持たない（矢印キーと Space はプレビューの操作に残す） -->
+        <ItemsControl x:Name="Rows" Grid.Row="1" Focusable="False"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer x:Name="Scroll" CanContentScroll="True" Focusable="False"
+                                  VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border x:Name="Row" Height="22" Background="Transparent" MouseLeftButtonDown="OnRowClick">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="84" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Margin="4,0,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal">
+                                    <FrameworkElement Width="{Binding Indent, Mode=OneTime}" />
+                                    <TextBlock Width="14" Text="{Binding Chevron, Mode=OneTime}" FontFamily="{DynamicResource GlyphFont}" FontSize="9"
+                                               VerticalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource HintTextBrush}" />
+                                    <TextBlock Width="20" Text="{Binding Icon, Mode=OneTime}" FontFamily="{DynamicResource GlyphFont}" FontSize="13"
+                                               VerticalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource GlyphBrush}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Margin="4,0,6,0" VerticalAlignment="Center" Text="{Binding Name, Mode=OneTime}"
+                                           ToolTip="{Binding Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <TextBlock Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center" TextAlignment="Right"
+                                       Text="{Binding SizeText, Mode=OneTime}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Text="{Binding ModifiedText, Mode=OneTime}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </Grid>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}" />
+                        </Trigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="10,4,10,5">
+            <TextBlock x:Name="SummaryText" Foreground="{DynamicResource HintTextBrush}" TextTrimming="CharacterEllipsis" />
+        </Border>
+    </Grid>
+</UserControl>
