@@ -127,7 +127,14 @@ public partial class QuickLookView : UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.None || !IsOpen) return;
+        if (!IsOpen) return;
+        // ページ送り・拡大（PageUp / PageDown・Home / End・Ctrl と +・-・0）
+        if (e.OriginalSource is not TextBox && _panel.HandleDocumentKey(FolderView.RealKey(e), Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
         switch (FolderView.RealKey(e))
         {
             case Key.Escape:

@@ -18,6 +18,9 @@ namespace FileDock.App.Capture;
 /// qlstate = クイックルックとプレビュー パネルの状態を出力する。
 /// 3D モデル: model3d:パス[:方位角:仰角] = そのファイルを選んでプレビューに出し（読み終わるまで待つ）、向きを決めて描き終わるまで待ち、状態を出力する。
 /// drawing:パス[|倍率:横:縦] = その DXF を選んでプレビューに出し、全体を収めた倍率 × 倍率で、全体の中の (横, 縦)（0〜1、左下が 0）を中央にして、描き終わるまで待つ。
+/// doc:パス = その文書を選んでプレビューに出し、変換と描画が終わるまで待って状態を出力する。page:番号・page:next・page:prev = ページを送る、
+/// pagezoom:倍率|width|page|auto = ページの大きさ、pagelist:on|off = ページの一覧、pagebutton = 「ページを表示」を押す、mode:first|second = 上端の切り替え。
+/// 頭に ql を付けると（qlpage・qlpagezoom・qlpagelist）クイックルックの側。
 /// model3dperf = 出している 3D モデルを 1280x800 で描く時間を測って出力する。
 /// </summary>
 public static partial class CaptureRunner
@@ -96,6 +99,7 @@ public static partial class CaptureRunner
             await ShowDrawingForCapture(window, view, state["drawing:".Length..]);
             return true;
         }
+        if (await TryApplyDocumentUiState(window, view, state)) return true;
         switch (state.ToLowerInvariant())
         {
             case "model3dperf":

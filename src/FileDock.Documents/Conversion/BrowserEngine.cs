@@ -13,8 +13,8 @@ namespace FileDock.Documents.Conversion;
 internal sealed partial class BrowserEngine(string profileDirectory) : IDocumentEngine
 {
     // 画面で見るのに近い幅。高さは A4 の比（途中で切れても続けて見える）
-    private const int PageWidth = 1200;
-    private const int PageHeight = 1697;
+    private const int PageWidth = 1100;
+    private const int PageHeight = 1556;
 
     private readonly Lazy<string?> _program = new(FindProgram);
 

@@ -68,6 +68,21 @@ public sealed class AppSettings
     /// <summary>Markdown のプレビューを描画した表示で出す（false ならソース。DESIGN 4.14）。最後に選んだ方を覚える。</summary>
     public bool MarkdownPreviewRendered { get; set; } = true;
 
+    /// <summary>HTML・SVG のプレビューを描画した表示で出す（false ならソース。DESIGN 4.14.4）。最後に選んだ方を覚える。</summary>
+    public bool HtmlPreviewRendered { get; set; } = true;
+
+    /// <summary>ページのある文書で、ページの一覧を出す（プレビュー パネル。狭いので既定はオフ。DESIGN 4.14.3）。</summary>
+    public bool PreviewPageList { get; set; }
+
+    /// <summary>ページのある文書で、ページの一覧を出す（クイックルック）。</summary>
+    public bool QuickLookPageList { get; set; } = true;
+
+    /// <summary>
+    /// インターネットから入手した印のある Office などの文書も、確かめずに変換して表示する（DESIGN 4.14.4）。
+    /// 既定はオフ: 変換では Office の保護ビューのような隔離が無いので、ボタンを押したときだけ変換する。
+    /// </summary>
+    public bool ConvertInternetDocuments { get; set; }
+
     /// <summary>一覧の Space で大きなプレビュー（クイックルック、DESIGN 4.15）を開く。オフなら Space は一覧の既定の動作。</summary>
     public bool QuickLookOnSpace { get; set; } = true;
 

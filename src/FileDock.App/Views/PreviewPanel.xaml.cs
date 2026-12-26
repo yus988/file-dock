@@ -18,7 +18,8 @@ namespace FileDock.App.Views;
 /// （画像・動画・音声の波形・PDF・テキスト・シェルの大きなサムネイル。フォルダ・複数選択・サムネイルの無いファイルは何も出さない）。
 /// 選択の変化は 120ms まとめてから反映。読み込みはすべて UI スレッド外で行い、ファイルはロックしない
 /// （動画・音声の再生中だけ開いている。移動・名前変更・削除の前には AppServices.FileLocksReleaseRequested で閉じる）。
-/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pdf.cs、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
+/// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pages.cs（PDF などのページ）、
+/// .Documents.cs（Office などの文書を変換して出す・HTML・SVG）、.Modes.cs（「プレビュー | ソース」などの切り替え）、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
 /// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）、.Model3D.cs（3D モデルを回して見る）、
 /// .Drawing.cs（DXF の図面を見る）。
 /// </summary>
@@ -92,12 +93,14 @@ public partial class PreviewPanel : UserControl
         {
             if (_shownKind == PreviewKind.Image || _thumbnailSize > 0) _resizeTimer.Start();
         };
+        MessageButton.Click += (_, _) => _messageAction?.Invoke();
         PreviewKeyDown += OnPanelPreviewKeyDown;
         PreviewMouseDown += OnPanelPreviewMouseDown;
 
         InitializeMedia();
         InitializeWaveform();
-        InitializePdf();
+        InitializePages();
+        InitializeModes();
         InitializeText();
         if (!_quickLook) OnActiveTabChanged();
     }
@@ -209,7 +212,9 @@ public partial class PreviewPanel : UserControl
         _generation++;
         StopMedia();
         ClearWaveform();
-        ClearPdf();
+        ClearModes();
+        ClearPages();
+        ClearDocument();
         ClearText();
         ClearThumbnail();
         ClearIcon();
@@ -222,7 +227,7 @@ public partial class PreviewPanel : UserControl
         _imageLongSide = 0;
         PictureImage.Source = null;
         _resizeTimer.Stop();
-        MessageBorder.Visibility = Visibility.Collapsed;
+        HideMessage();
         PlaceholderText.Visibility = Visibility.Collapsed;
     }
 
@@ -282,7 +287,14 @@ public partial class PreviewPanel : UserControl
                 ShowMedia(path, kind, gen, ct);
                 break;
             case PreviewKind.Pdf:
-                await ShowPdfAsync(path, gen, ct);
+                await ShowPdfAsync(item, gen, ct);
+                break;
+            case PreviewKind.Document:
+                await ShowDocumentAsync(item, gen, ct);
+                break;
+            case PreviewKind.Html:
+            case PreviewKind.Svg:
+                await ShowWebPageAsync(item, gen, ct);
                 break;
             case PreviewKind.Text:
                 await ShowTextAsync(item, gen, ct);
@@ -342,10 +354,9 @@ public partial class PreviewPanel : UserControl
         _imageLongSide = Math.Max(image.PixelWidth, image.PixelHeight);
     }
 
-    /// <summary>ウィンドウの枠のドラッグが終わった: 控えていた PDF の並べ直し・描き直しと画像の読み直しを、最後の大きさで 1 回だけ行う。</summary>
+    /// <summary>ウィンドウの枠のドラッグが終わった: 控えていた画像の読み直しを、最後の大きさで 1 回だけ行う（ページの並べ直しは PageSurface）。</summary>
     private void OnInteractiveResizeEnded(object? sender, EventArgs e)
     {
-        ApplyDeferredPdfResize();
         if (_imageReloadPending)
         {
             _imageReloadPending = false;
@@ -404,10 +415,21 @@ public partial class PreviewPanel : UserControl
     }
 
     /// <summary>中身の上端に重ねて出す（下の表示は動かさない）。</summary>
-    private void ShowMessage(string text)
+    private void ShowMessage(string text, string? button = null, Action? action = null)
     {
         MessageText.Text = text;
+        MessageButton.Content = button;
+        MessageButton.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+        _messageAction = action;
         MessageBorder.Visibility = Visibility.Visible;
+    }
+
+    private Action? _messageAction;
+
+    private void HideMessage()
+    {
+        _messageAction = null;
+        MessageBorder.Visibility = Visibility.Collapsed;
     }
 
     // ---- ファイルを手放す ----
@@ -436,6 +458,11 @@ public partial class PreviewPanel : UserControl
         if (FolderView.RealKey(e) == Key.Space && Keyboard.Modifiers == ModifierKeys.None && _mediaPath is not null)
         {
             TogglePlayPause();
+            e.Handled = true;
+            return;
+        }
+        if (e.OriginalSource is not TextBox && HandleDocumentKey(FolderView.RealKey(e), Keyboard.Modifiers))
+        {
             e.Handled = true;
             return;
         }

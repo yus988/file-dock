@@ -21,20 +21,12 @@ public partial class PreviewPanel
     private string? _markdownDirectory;
     private int _markdownGeneration;
     private CancellationToken _markdownToken;
-    private bool _settingMarkdownMode;
 
     /// <summary>キャプチャ・確認用: "preview" / "source"、Markdown を出していなければ null。</summary>
     internal string? MarkdownMode => _markdown is null ? null : MarkdownViewer.Visibility == Visibility.Visible ? "preview" : "source";
 
-    private void InitializeMarkdown()
-    {
-        MarkdownRenderedButton.Checked += (_, _) => OnMarkdownModeChosen(rendered: true);
-        MarkdownSourceButton.Checked += (_, _) => OnMarkdownModeChosen(rendered: false);
-    }
-
     private void OnMarkdownModeChosen(bool rendered)
     {
-        if (_settingMarkdownMode) return;
         if (_services.Settings.MarkdownPreviewRendered != rendered) _services.UpdateSettings(s => s.MarkdownPreviewRendered = rendered);
         ApplyMarkdownMode(rendered);
     }
@@ -46,17 +38,13 @@ public partial class PreviewPanel
         _markdownDirectory = Path.GetDirectoryName(path) ?? string.Empty;
         _markdownGeneration = gen;
         _markdownToken = ct;
-        MarkdownModeBar.Visibility = Visibility.Visible;
+        ShowModes("プレビュー", "ソース", _services.Settings.MarkdownPreviewRendered, OnMarkdownModeChosen);
         ApplyMarkdownMode(_services.Settings.MarkdownPreviewRendered);
     }
 
     private void ApplyMarkdownMode(bool rendered)
     {
         if (_markdown is null) return;
-        _settingMarkdownMode = true;
-        MarkdownRenderedButton.IsChecked = rendered;
-        MarkdownSourceButton.IsChecked = !rendered;
-        _settingMarkdownMode = false;
         if (rendered && MarkdownViewer.Document is null) BuildMarkdownDocument(_markdown);
         MarkdownViewer.Visibility = rendered ? Visibility.Visible : Visibility.Collapsed;
         TextScroll.Visibility = rendered ? Visibility.Collapsed : Visibility.Visible;
@@ -127,10 +115,9 @@ public partial class PreviewPanel
         _markdownToken = CancellationToken.None;
         MarkdownViewer.Document = null;
         MarkdownViewer.Visibility = Visibility.Collapsed;
-        MarkdownModeBar.Visibility = Visibility.Collapsed;
         TextScroll.Visibility = Visibility.Visible;
     }
 
     /// <summary>キャプチャ用: 「プレビュー」「ソース」を押したのと同じ。</summary>
-    internal void SetMarkdownModeForCapture(bool rendered) => (rendered ? MarkdownRenderedButton : MarkdownSourceButton).IsChecked = true;
+    internal void SetMarkdownModeForCapture(bool rendered) => ChooseModeForCapture(rendered);
 }

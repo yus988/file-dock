@@ -4,6 +4,7 @@ using FileDock.Core.FileSystem;
 using FileDock.Core.Settings;
 using FileDock.Core.Tags;
 using FileDock.Core.Updates;
+using FileDock.Documents.Conversion;
 using FileDock.Shell;
 
 namespace FileDock.App.Services;
@@ -52,6 +53,8 @@ public sealed partial class AppServices : IDisposable
         Launcher = new ShellLauncher();
         KnownLocations = new KnownLocations();
         FolderSizes = new FolderSizeService();
+        // 既定のキャッシュは %LOCALAPPDATA%。データの場所を変えて起動したとき（検証など）は、その中に置く
+        Documents = Track(new DocumentConverter(dataDirectoryOverride is null ? null : Path.Combine(SettingsStore.DataDirectory, "doc-cache"), AppLog.Info));
         Updates = Track(new UpdateService(dispatcher, BuildInfo.Load(AppContext.BaseDirectory)));
         // 名前変更・移動・削除の前に、そのフォルダ（の配下・祖先）を数えている途中なら止める（開いたままにしない）
         FileLocksReleaseRequested += (_, e) =>
@@ -90,6 +93,9 @@ public sealed partial class AppServices : IDisposable
 
     /// <summary>フォルダの合計サイズ（プレビューとステータスバーで共有。DESIGN 4.3 / 4.14）。</summary>
     public FolderSizeService FolderSizes { get; }
+
+    /// <summary>文書を見るための変換（Office・LibreOffice・Edge。DESIGN 4.14.4）。</summary>
+    public DocumentConverter Documents { get; }
 
     /// <summary>更新の確認（DESIGN 8.1）。起動時の確認は App が通常の起動のときだけ始める。</summary>
     public UpdateService Updates { get; }

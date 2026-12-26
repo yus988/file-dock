@@ -20,10 +20,12 @@ public partial class PreviewPanel
     /// <summary>表示中のテキストの行数（キャプチャ・確認用。0 = テキストを出していない）。</summary>
     internal int TextLineCount => TextHost.Visibility == Visibility.Visible ? TextView.LineCount : 0;
 
+    private Action? _textBannerAction;
+
     private void InitializeText()
     {
         TextView.CopyText = text => _services.Clipboard.SetText(text);
-        InitializeMarkdown();
+        TextBannerButton.Click += (_, _) => _textBannerAction?.Invoke();
     }
 
     private async Task ShowTextAsync(FileItemViewModel item, int gen, CancellationToken ct)
@@ -79,6 +81,8 @@ public partial class PreviewPanel
         TextHost.Visibility = Visibility.Collapsed;
         TextView.SetLines([], 0);
         ClearMarkdown();
+        TextBanner.Visibility = Visibility.Collapsed;
+        _textBannerAction = null;
         TextNoteText.Text = string.Empty;
         TextNoteBorder.Visibility = Visibility.Collapsed;
     }

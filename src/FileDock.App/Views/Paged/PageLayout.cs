@@ -5,7 +5,7 @@ namespace FileDock.App.Views.Paged;
 /// <summary>ページの大きさの決め方。</summary>
 internal enum PageZoomMode
 {
-    /// <summary>幅に合わせる。ただし、広い表示では大きくしすぎない（ページ全体が入る大きさか 125% の、大きい方まで）。</summary>
+    /// <summary>幅に合わせる。ただし、広い表示では大きくしすぎない（横長はページ全体が入る大きさ、縦長はそれか 125% の大きい方まで）。</summary>
     Auto,
     /// <summary>幅いっぱい。</summary>
     FitWidth,
@@ -66,14 +66,15 @@ internal sealed class PageLayout
                 PageZoomMode.FitWidth => fitWidth,
                 PageZoomMode.FitPage => Math.Min(fitWidth, fitHeight),
                 PageZoomMode.Fixed => zoom,
-                _ => Math.Min(fitWidth, Math.Max(fitHeight, AutoMaxScale)),
+                // 横長（スライドなど）は全体が見える方がよい。縦長は、読める大きさまで広げて続けて送る
+                _ => Math.Min(fitWidth, w > h ? fitHeight : Math.Max(fitHeight, AutoMaxScale)),
             };
             scale = Math.Clamp(scale, MinScale, MaxScale);
             var size = new Size(Math.Max(1, Math.Round(w * scale)), Math.Max(1, Math.Round(h * scale)));
             pages[i] = new Rect(size);
             maxWidth = Math.Max(maxWidth, size.Width);
             // 1 ページが画面のほとんどを占め、かつ全体が入るなら、1 ページずつ送る方が見やすい（大きな表示でのスライド）
-            if (size.Height > availableHeight + 1 || size.Height < availableHeight * 0.6) allFit = false;
+            if (size.Height > availableHeight + 1 || size.Height < availableHeight * 0.8) allFit = false;
         }
         var snaps = mode == PageZoomMode.FitPage || (mode == PageZoomMode.Auto && allFit);
 

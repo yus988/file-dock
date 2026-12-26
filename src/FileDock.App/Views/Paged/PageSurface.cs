@@ -16,6 +16,8 @@ internal sealed class PageSurface : ScrollViewer
     // 描いた画像を残しておく範囲（見えているページの前後）。大きく描いているときはメモリを抑えるため前後 1 ページだけ
     private const int KeepDistance = 3;
     private const int LargePixelWidth = 2000;
+    // これより小さく出すページは、2 倍で描いて縮める（Windows の PDF の描画は、小さい文字がつぶれるため）
+    private const int SupersampleBelow = 1000;
     private const int MaxPixelWidth = 4096;
     private const double WheelStep = 120;
 
@@ -355,7 +357,7 @@ internal sealed class PageSurface : ScrollViewer
                 if (next is not { } index) break;
                 var slot = _slots[index];
                 var width = PixelWidth(index);
-                var bitmap = await source.RenderPageAsync(index, width, cts.Token);
+                var bitmap = await source.RenderPageAsync(index, width < SupersampleBelow ? width * 2 : width, cts.Token);
                 if (gen != _generation) return;
                 if (bitmap is null)
                 {
