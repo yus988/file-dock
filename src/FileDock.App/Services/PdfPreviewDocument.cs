@@ -16,8 +16,8 @@ public sealed class PdfOpenException(string message, Exception? inner = null) : 
 /// </summary>
 public sealed class PdfPreviewDocument : IPageSource
 {
-    /// <summary>表示するページ数の上限。</summary>
-    public const int MaxPages = 50;
+    /// <summary>表示するページ数の上限（部品と画像は見えている分しか作らないので、大きさを読む時間だけの問題）。</summary>
+    public const int MaxPages = 3000;
 
     /// <summary>これより大きいファイルは読み込まない（メモリに全部載せるため）。</summary>
     public const long MaxFileBytes = 512L * 1024 * 1024;
@@ -114,7 +114,12 @@ public sealed class PdfPreviewDocument : IPageSource
             if (_disposed || cancellationToken.IsCancellationRequested) return null;
             using var page = _document.GetPage((uint)index);
             using var output = new InMemoryRandomAccessStream();
-            var options = new PdfPageRenderOptions { DestinationWidth = (uint)Math.Clamp(pixelWidth, 16, 4096) };
+            var options = new PdfPageRenderOptions
+            {
+                DestinationWidth = (uint)Math.Clamp(pixelWidth, 16, 4096),
+                // 既定の PNG は圧縮と展開に時間がかかる（すぐ捨てる絵なので無圧縮で受け取る）
+                BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId,
+            };
             await page.RenderToStreamAsync(output, options).AsTask(cancellationToken);
             output.Seek(0);
             using var managed = output.AsStreamForRead();
