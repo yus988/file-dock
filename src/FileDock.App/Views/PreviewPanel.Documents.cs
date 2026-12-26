@@ -175,7 +175,6 @@ public partial class PreviewPanel
     internal bool HandleDocumentKey(Key key, ModifierKeys modifiers)
     {
         if (Pages.Visibility == Visibility.Visible) return Pages.HandleKey(key, modifiers);
-        return IsSheetShown && modifiers == ModifierKeys.Control && key is Key.PageUp or Key.PageDown
-               && _sheetView!.MoveSheet(key == Key.PageDown ? 1 : -1);
+        return IsSheetShown && _sheetView!.HandleKey(key, modifiers);
     }
 }
