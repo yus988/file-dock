@@ -47,13 +47,26 @@ public static partial class OfficeText
                     ReadParagraphs(entry, lines, cancellationToken);
                 }
             }
-            while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
-            return lines.Count == 0 ? null : lines;
+            return Tidy(lines);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or XmlException or NotSupportedException)
         {
             return null;
         }
+    }
+
+    /// <summary>先頭と末尾の空の行を除き、続く空の行は 1 つにする（レイアウト用の空の段落が多いため）。</summary>
+    private static List<string>? Tidy(List<string> lines)
+    {
+        var result = new List<string>(lines.Count);
+        foreach (var line in lines)
+        {
+            var blank = string.IsNullOrWhiteSpace(line);
+            if (blank && (result.Count == 0 || result[^1].Length == 0)) continue;
+            result.Add(blank ? string.Empty : line);
+        }
+        if (result.Count > 0 && result[^1].Length == 0) result.RemoveAt(result.Count - 1);
+        return result.Count == 0 ? null : result;
     }
 
     [GeneratedRegex(@"^ppt/slides/slide(\d{1,6})\.xml$")]

@@ -21,7 +21,7 @@ namespace FileDock.App.Views;
 /// 部分クラス: PreviewPanel.Media.cs（動画・音声の再生と操作部）、.Waveform.cs（音声の波形）、.Pages.cs（PDF などのページ）、
 /// .Documents.cs（Office などの文書を変換して出す・HTML・SVG）、.Modes.cs（「プレビュー | ソース」などの切り替え）、.Text.cs、.Thumbnail.cs、.PlayRequest.cs（一覧の ▶）、
 /// .QuickLook.cs（クイックルック用のインスタンスと、その間の一時停止。DESIGN 4.15）、.Model3D.cs（3D モデルを回して見る）、
-/// .Drawing.cs（DXF の図面を見る）。
+/// .Drawing.cs（DXF の図面を見る）、.Viewers.cs（圧縮ファイル・メール・フォント・動く GIF・PSD など）。
 /// </summary>
 public partial class PreviewPanel : UserControl
 {
@@ -215,6 +215,7 @@ public partial class PreviewPanel : UserControl
         ClearModes();
         ClearPages();
         ClearDocument();
+        ClearViewer();
         ClearText();
         ClearThumbnail();
         ClearIcon();
@@ -260,7 +261,29 @@ public partial class PreviewPanel : UserControl
             if (_quickLook) _ = ShowIconAsync(item, gen, ct);
             return;
         }
-        _ = ShowFileAsync(item, gen, ct);
+        _ = ShowFileGuardedAsync(item, gen, ct);
+    }
+
+    /// <summary>種類ごとの表示の思わぬ失敗で、読み込み中のまま止まらないようにする（理由は記録に残す）。</summary>
+    private async Task ShowFileGuardedAsync(FileItemViewModel item, int gen, CancellationToken ct)
+    {
+        try
+        {
+            await ShowFileAsync(item, gen, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // 次の選択に移った
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"プレビューに失敗: {item.FullPath}", ex);
+            if (!IsCurrent(gen)) return;
+            Clear();
+            WatchItem(item);
+            _shownKey = KeyOf(item);
+            ShowPlaceholder("プレビューを表示できません");
+        }
     }
 
     private async Task ShowFileAsync(FileItemViewModel item, int gen, CancellationToken ct)
@@ -295,6 +318,18 @@ public partial class PreviewPanel : UserControl
             case PreviewKind.Html:
             case PreviewKind.Svg:
                 await ShowWebPageAsync(item, gen, ct);
+                break;
+            case PreviewKind.Archive:
+                await ShowArchiveAsync(item, gen, ct);
+                break;
+            case PreviewKind.Mail:
+                await ShowMailAsync(item, gen, ct);
+                break;
+            case PreviewKind.Font:
+                await ShowFontAsync(item, gen, ct);
+                break;
+            case PreviewKind.Other when HasExtension(path, ".psd", ".psb"):
+                await ShowPsdAsync(item, gen, ct);
                 break;
             case PreviewKind.Text:
                 await ShowTextAsync(item, gen, ct);
@@ -336,6 +371,7 @@ public partial class PreviewPanel : UserControl
         PreviewImage? image;
         try
         {
+            if (await TryShowTiffPagesAsync(path, gen, ct) || !IsCurrent(gen)) return;
             image = await Task.Run(() => PreviewImageLoader.Load(path, size, ct), ct);
         }
         catch (OperationCanceledException)
@@ -352,6 +388,7 @@ public partial class PreviewPanel : UserControl
         PictureImage.Source = image.Image;
         _decodedImageSize = image.DecodedSize;
         _imageLongSide = Math.Max(image.PixelWidth, image.PixelHeight);
+        await TryPlayGifAsync(path, gen, ct);
     }
 
     /// <summary>ウィンドウの枠のドラッグが終わった: 控えていた画像の読み直しを、最後の大きさで 1 回だけ行う（ページの並べ直しは PageSurface）。</summary>
@@ -438,8 +475,8 @@ public partial class PreviewPanel : UserControl
 
     private void OnFileLocksReleaseRequested(object? sender, FileLockReleaseEventArgs e)
     {
-        // 開いているのは再生中のメディアと、計算中の波形・3D モデルの変換・読み込み中の図面（取り消せばすぐ閉じる）
-        var open = _mediaPath ?? WaveformBusyPath ?? ModelBusyPath ?? _drawingView?.LoadingPath;
+        // 開いているのは再生中のメディアと、計算中の波形・3D モデルの変換・読み込み中の図面や圧縮ファイル（取り消せばすぐ閉じる）
+        var open = _mediaPath ?? WaveformBusyPath ?? ModelBusyPath ?? _drawingView?.LoadingPath ?? _viewerBusyPath;
         if (open is not { } path) return;
         if (!e.Paths.Any(p => PathUtil.IsSameOrDescendant(p, path))) return;
         // 操作の後に開き直す（FileOperationFinished）。表示は空にして、何が起きたかだけ出す

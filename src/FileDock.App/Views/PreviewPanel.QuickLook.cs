@@ -46,10 +46,12 @@ public partial class PreviewPanel
             {
                 _debounce.Stop();
                 PausePlayback();
+                _gif?.Pause();
             }
-            else if (_dirty)
+            else
             {
-                ScheduleUpdate();
+                _gif?.Attach(PictureImage);
+                if (_dirty) ScheduleUpdate();
             }
         }
     }

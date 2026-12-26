@@ -235,7 +235,7 @@ public sealed class ConversionTests : IDisposable
         const string w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         const string a = "http://schemas.openxmlformats.org/drawingml/2006/main";
         var word = Zip("t.docx", ("word/document.xml",
-            $"<w:document xmlns:w=\"{w}\"><w:body><w:p><w:r><w:t>見出し</w:t></w:r><w:r><w:tab/><w:t xml:space=\"preserve\"> 続き</w:t></w:r></w:p><w:p/><w:p><w:r><w:t>本文</w:t></w:r></w:p></w:body></w:document>"));
+            $"<w:document xmlns:w=\"{w}\"><w:body><w:p/><w:p/><w:p><w:r><w:t>見出し</w:t></w:r><w:r><w:tab/><w:t xml:space=\"preserve\"> 続き</w:t></w:r></w:p><w:p/><w:p/><w:p><w:r><w:t>本文</w:t></w:r></w:p><w:p/></w:body></w:document>"));
         Assert.Equal(["見出し\t 続き", "", "本文"], OfficeText.Read(word));
 
         string Slide(string text) => $"<p xmlns:a=\"{a}\"><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p>";

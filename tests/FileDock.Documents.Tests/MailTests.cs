@@ -7,7 +7,7 @@ public sealed class MailTests : TempDirTest
 {
     private static string B(Encoding encoding, string text) => Convert.ToBase64String(encoding.GetBytes(text));
 
-    private MailMessage Eml(string text) => EmlReader.Read(Write("m.eml", Encoding.Latin1.GetBytes(text.Replace("\n", "\r\n"))), CancellationToken.None);
+    private MailMessage Eml(string text) => EmlReader.Read(Write("m.eml", Encoding.Latin1.GetBytes(text.ReplaceLineEndings("\r\n"))), CancellationToken.None);
 
     private static string Latin(byte[] bytes) => Encoding.Latin1.GetString(bytes);
 

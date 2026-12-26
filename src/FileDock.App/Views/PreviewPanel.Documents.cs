@@ -72,7 +72,7 @@ public partial class PreviewPanel
         }
         if (ask)
         {
-            await ShowDocumentTextAsync(item, $"インターネットから入手したファイルです。{engine} で開いて、ページで表示しますか", () =>
+            await ShowDocumentTextAsync(item, $"インターネットから入手したファイルです。ページの表示には {engine} を使います", () =>
             {
                 _confirmedDocument = path;
                 Reload();
@@ -123,7 +123,7 @@ public partial class PreviewPanel
         }
         PictureImage.Source = null;
         ClearIcon();
-        TextBannerText.Text = note + "（いまは本文の文字だけを表示しています）";
+        TextBannerText.Text = note + "（いまは本文の文字だけ）";
         TextBannerButton.Content = "ページを表示";
         TextBannerButton.Visibility = showPages is null ? Visibility.Collapsed : Visibility.Visible;
         _textBannerAction = showPages;
@@ -167,9 +167,6 @@ public partial class PreviewPanel
 
     /// <summary>キャプチャ用: 「ページを表示」を押したのと同じ。</summary>
     internal void PressDocumentButtonForCapture() => (_textBannerAction ?? _messageAction)?.Invoke();
-
-    /// <summary>キャプチャ・確認用: 種類ごとの表示部品の状態。</summary>
-    internal string ViewerState => "-";
 
     // ---- キー ----
 
