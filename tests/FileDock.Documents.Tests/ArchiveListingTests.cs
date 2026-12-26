@@ -61,6 +61,19 @@ public sealed class ArchiveListingTests : TempDirTest
     }
 
     [Fact]
+    public void DeepPathsAreCappedAndDotEntriesSkipped()
+    {
+        var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            zip.CreateEntry("./");
+            zip.CreateEntry(string.Join('/', Enumerable.Repeat("a", 100)));
+        }
+        var entry = Assert.Single(Read(Write("deep.zip", memory.ToArray())).Entries);
+        Assert.Equal(32, entry.Path.Split('/').Length);
+    }
+
+    [Fact]
     public void Gzip_SingleFileShowsNameAndSize()
     {
         var contents = Read(Write("log.txt.gz", Gzip(new byte[12345])));

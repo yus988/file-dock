@@ -308,6 +308,8 @@ public static class ArchiveListing
                 Truncated = true;
                 return false;
             }
+            // 上限の深さを超える残りは 1 つの名前にする
+            if (parts.Length == MaxDepth) parts[^1] = parts[^1].TrimEnd('/').Replace('/', '／');
             var path = string.Join('/', parts, start, parts.Length - start).TrimEnd('/');
             _entries.Add(new ArchiveEntry(path, size, modified, isFolder));
             if (!isFolder)

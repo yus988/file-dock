@@ -101,7 +101,7 @@ public static partial class EmlReader
 
             if (line[0] is (byte)' ' or (byte)'\t')
             {
-                if (name is not null && value.Length < MaxHeaderChars) value.Append(Encoding.Latin1.GetString(line));
+                if (name is not null && value.Length < MaxHeaderChars) value.Append(Encoding.Latin1.GetString(line[..Math.Min(line.Length, MaxHeaderChars - value.Length)]));
                 continue;
             }
             Commit();

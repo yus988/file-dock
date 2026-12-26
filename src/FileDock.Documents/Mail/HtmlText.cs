@@ -24,6 +24,7 @@ internal static class HtmlText
         var pre = 0;
         var i = 0;
         var steps = 0;
+        var noHeadEnd = false; // 閉じない head を何度も末尾まで探さない
         while (i < html.Length)
         {
             if ((++steps & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
@@ -71,8 +72,13 @@ internal static class HtmlText
             if (!closing && Hidden.Contains(name))
             {
                 // 中身ごと捨てる。閉じが無ければ最後まで（head は body が始まれば終わり）
-                var close = html.IndexOf("</" + name, i, StringComparison.OrdinalIgnoreCase);
-                if (close < 0 && name.Equals("head", StringComparison.OrdinalIgnoreCase)) close = html.IndexOf("<body", i, StringComparison.OrdinalIgnoreCase);
+                var isHead = name.Equals("head", StringComparison.OrdinalIgnoreCase);
+                var close = isHead && noHeadEnd ? -1 : html.IndexOf("</" + name, i, StringComparison.OrdinalIgnoreCase);
+                if (close < 0 && isHead)
+                {
+                    noHeadEnd = true;
+                    close = html.IndexOf("<body", i, StringComparison.OrdinalIgnoreCase);
+                }
                 i = close < 0 ? html.Length : close;
                 continue;
             }
