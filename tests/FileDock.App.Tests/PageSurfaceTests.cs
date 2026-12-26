@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -108,6 +109,38 @@ public sealed class PageSurfaceTests
         Assert.Equal(PageZoomMode.Fixed, surface.Mode);
         Assert.Equal(before.X, after.X, 0.01);
         Assert.Equal(before.Y, after.Y, 0.01);
+    });
+
+    private static void Wheel(PageSurface surface, int delta) => surface.RaiseEvent(
+        new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+
+    [Fact]
+    public void Wheel_ScrollsPortraitPages_AndFlipsWholePages() => Sta(() =>
+    {
+        var portrait = Create(new FakePages(5, 794, 1123), 420, 900);
+        Wheel(portrait, -120);
+        Settle(portrait);
+        Assert.Equal(120, portrait.VerticalOffset);
+        Wheel(portrait, 240);
+        Settle(portrait);
+        Assert.Equal(0, portrait.VerticalOffset);
+
+        // 広い表示のスライド: 1 段で 1 枚。細かい刻みのホイールは、1 段分たまってから
+        var slides = Create(new FakePages(5, 1280, 720), 1500, 800);
+        Assert.True(slides.PageLayout.SnapsToPage);
+        Wheel(slides, -120);
+        Settle(slides);
+        Assert.Equal(1, slides.CurrentPage);
+        Wheel(slides, -60);
+        Settle(slides);
+        Assert.Equal(1, slides.CurrentPage);
+        Wheel(slides, -60);
+        Settle(slides);
+        Assert.Equal(2, slides.CurrentPage);
+        Assert.Equal(slides.PageLayout.Stops[2], slides.VerticalOffset, 1.0);
+        Wheel(slides, 240);
+        Settle(slides);
+        Assert.Equal(0, slides.CurrentPage);
     });
 
     [Fact]
