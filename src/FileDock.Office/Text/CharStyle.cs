@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 
 namespace FileDock.Office.Text;
@@ -7,6 +8,12 @@ internal enum UnderlineKind { None, Single, Double, Thick, Dotted, Dash, DotDash
 internal enum StrikeKind { None, Single, Double }
 
 internal enum CapsKind { None, All, Small }
+
+/// <summary>文字の影。</summary>
+internal sealed record TextShadow(Color Color, Vector Offset, double Blur);
+
+/// <summary>下に映る姿（反射）。位置は、映るものの高さに対する割合。</summary>
+internal sealed record ReflectionStyle(double StartAlpha, double EndAlpha, double StartPosition, double EndPosition, double Distance);
 
 /// <summary>文字の書式（継承を決め終えた後のもの）。大きさは DIP。Brush は Freeze 済みにする。</summary>
 internal sealed record CharStyle
@@ -32,6 +39,10 @@ internal sealed record CharStyle
 
     /// <summary>文字の輪郭（ワードアートなど）。</summary>
     public Pen? Outline { get; init; }
+
+    public TextShadow? Shadow { get; init; }
+
+    public ReflectionStyle? Reflection { get; init; }
 
     public Brush? Highlight { get; init; }
     public CapsKind Caps { get; init; }

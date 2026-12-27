@@ -23,10 +23,10 @@ internal sealed record ShapeAppearance(IReadOnlyList<XElement> Chain, XElement? 
 internal static class ShapePainter
 {
     /// <summary>描いて、文字の入る範囲（bounds と同じ座標）を返す。</summary>
-    public static Rect Paint(DrawingContext dc, ShapeAppearance shape, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false)
+    public static Rect Paint(DrawingContext dc, ShapeAppearance shape, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false, double rotation = 0)
     {
         var geometry = ShapeGeometry.Create(shape.Geometry, bounds.Width, bounds.Height);
-        Paint(dc, geometry, shape, bounds, scope, flipH, flipV);
+        Paint(dc, geometry, shape, bounds, scope, flipH, flipV, rotation);
         var text = geometry.TextRect;
         if (flipH) text.X = bounds.Width - text.Right;
         if (flipV) text.Y = bounds.Height - text.Bottom;
@@ -37,7 +37,7 @@ internal static class ShapePainter
     /// <summary>
     /// 画像を描く。塗りは picture（blipFill）で、枠線は画像の外側に付ける（PowerPoint・Word と同じ。図形の線は、縁の両側に半分ずつ）。
     /// </summary>
-    public static void PaintPicture(DrawingContext dc, ShapeAppearance shape, XElement picture, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false)
+    public static void PaintPicture(DrawingContext dc, ShapeAppearance shape, XElement picture, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false, double rotation = 0)
     {
         // 透ける画像の下には、図形自身の塗りが見える
         var behind = shape.Chain.Select(FillReader.Find).FirstOrDefault(f => f is not null);
@@ -56,8 +56,8 @@ internal static class ShapePainter
             result.Chain[0].Add(new XElement(none));
             return result;
         }
-        if (behind is not null && behind.Name.LocalName != "noFill") Paint(dc, Unlined(behind), bounds, scope, flipH, flipV);
-        Paint(dc, Unlined(picture), bounds, scope, flipH, flipV);
+        if (behind is not null && behind.Name.LocalName != "noFill") Paint(dc, Unlined(behind), bounds, scope, flipH, flipV, rotation);
+        Paint(dc, Unlined(picture), bounds, scope, flipH, flipV, rotation);
         if (Line(shape, scope, new Rect(0, 0, bounds.Width, bounds.Height)) is not { } line) return;
         var outer = bounds;
         outer.Inflate(line.Pen.Thickness / 2, line.Pen.Thickness / 2);
@@ -80,7 +80,7 @@ internal static class ShapePainter
         return LineReader.Create([.. shape.Chain.Select(p => p.Child("ln")), scope.Theme.Line(Units.Int(reference.Attr("idx")))], scope, bounds, scope.Color(reference));
     }
 
-    public static void Paint(DrawingContext dc, ShapeGeometry geometry, ShapeAppearance shape, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false)
+    public static void Paint(DrawingContext dc, ShapeGeometry geometry, ShapeAppearance shape, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false, double rotation = 0)
     {
         // 線の道すじは左上を原点にして組んであるので、座標を動かす。反転もここで済ませる（塗りのグラデーションも一緒に反転する）
         var move = new Matrix(flipH ? -1 : 1, 0, 0, flipV ? -1 : 1, flipH ? bounds.Right : bounds.X, flipV ? bounds.Bottom : bounds.Y);
@@ -95,32 +95,103 @@ internal static class ShapePainter
         var fill = Fill(shape, localScope, local);
         var line = Line(shape, localScope, local);
         if (fill is null && line is null) return;
+        var (effects, placeholder) = Effects(shape, scope);
+        if (EffectReader.Reflection(effects) is { } reflection) EffectReader.PaintReflection(dc, reflection, bounds.Bottom, bounds.Height, PaintBody);
         dc.PushTransform(new MatrixTransform(move));
-        Shadow(dc, geometry, shape, scope, fill is not null, line, flipH, flipV);
-        foreach (var path in geometry.Paths)
-        {
-            if (fill is not null && path.Fill != "none")
-            {
-                dc.DrawGeometry(fill, null, path.Geometry);
-                var shade = path.Fill switch
-                {
-                    "lighten" => Color.FromArgb(102, 255, 255, 255),
-                    "lightenLess" => Color.FromArgb(51, 255, 255, 255),
-                    "darken" => Color.FromArgb(102, 0, 0, 0),
-                    "darkenLess" => Color.FromArgb(51, 0, 0, 0),
-                    _ => default,
-                };
-                if (shade.A > 0) dc.DrawGeometry(ColorReader.Brush(shade), null, path.Geometry);
-            }
-            if (line is not null && path.Stroke) Stroke(dc, path.Geometry, line);
-        }
+        if (effects is not null) PaintBehind();
         dc.Pop();
+        PaintBody();
+
+        void PaintBody()
+        {
+            dc.PushTransform(new MatrixTransform(move));
+            // 縁のぼかし: 縁から内側へ向かって、だんだん濃くなるマスクを掛ける
+            var soft = fill is null || effects?.Child("softEdge") is not { } edge ? 0 : Math.Min(Units.Emu(edge.Attr("rad")), Math.Min(local.Width, local.Height) / 2);
+            if (soft >= 0.5)
+            {
+                var mask = new DrawingGroup();
+                using (var m = mask.Open())
+                {
+                    m.DrawRectangle(Brushes.Transparent, null, local);
+                    foreach (var path in geometry.Paths.Where(p => p.Fill != "none")) EffectReader.PaintLayers(m, Colors.Black, 12, i => EffectReader.Resize(path.Geometry, -soft * (i + 0.5) / 12));
+                }
+                dc.PushOpacityMask(new DrawingBrush(mask) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = local, ViewportUnits = BrushMappingMode.Absolute, Viewport = local });
+            }
+            foreach (var path in geometry.Paths)
+            {
+                if (fill is not null && path.Fill != "none")
+                {
+                    dc.DrawGeometry(fill, null, path.Geometry);
+                    var shade = path.Fill switch
+                    {
+                        "lighten" => Color.FromArgb(102, 255, 255, 255),
+                        "lightenLess" => Color.FromArgb(51, 255, 255, 255),
+                        "darken" => Color.FromArgb(102, 0, 0, 0),
+                        "darkenLess" => Color.FromArgb(51, 0, 0, 0),
+                        _ => default,
+                    };
+                    if (shade.A > 0) dc.DrawGeometry(ColorReader.Brush(shade), null, path.Geometry);
+                    if (effects is not null) PaintInnerShadow(path.Geometry);
+                }
+                if (line is not null && path.Stroke) Stroke(dc, path.Geometry, line);
+            }
+            if (soft >= 0.5) dc.Pop();
+            dc.Pop();
+        }
+
+        void PaintBehind()
+        {
+            if (effects.Child("glow") is { } glow && fill is not null && scope.Color(glow, placeholder) is { A: > 0 } light && Units.Emu(glow.Attr("rad")) is > 0.5 and var radius)
+                foreach (var path in geometry.Paths.Where(p => p.Fill != "none")) EffectReader.PaintLayers(dc, light, 10, i => EffectReader.Resize(path.Geometry, Math.Min(radius, 500) * (1 - i / 10.0)));
+            if (EffectReader.Shadow(effects, scope, local, placeholder, rotation) is not { } shadow) return;
+            dc.PushTransform(new TranslateTransform(shadow.Offset.X * (flipH ? -1 : 1), shadow.Offset.Y * (flipV ? -1 : 1)));
+            if (fill is not null)
+            {
+                foreach (var path in geometry.Paths.Where(p => p.Fill != "none")) EffectReader.PaintBlurred(dc, EffectReader.Transformed(path.Geometry, shadow.Transform), shadow.Color, shadow.Blur);
+            }
+            else if (line is not null)
+            {
+                var pen = line.Pen.Clone();
+                pen.Brush = ColorReader.Brush(shadow.Color);
+                foreach (var path in geometry.Paths.Where(p => p.Stroke)) dc.DrawGeometry(null, pen, EffectReader.Transformed(path.Geometry, shadow.Transform));
+            }
+            dc.Pop();
+        }
+
+        void PaintInnerShadow(System.Windows.Media.Geometry path)
+        {
+            if (EffectReader.Shadow(effects, scope, local, placeholder, rotation, "innerShdw") is not { } inner) return;
+            var moved = EffectReader.Transformed(path, new Matrix(1, 0, 0, 1, inner.Offset.X * (flipH ? -1 : 1), inner.Offset.Y * (flipV ? -1 : 1)));
+            var count = inner.Blur < 0.5 ? 1 : 8;
+            EffectReader.PaintLayers(dc, inner.Color, count, i => System.Windows.Media.Geometry.Combine(path, EffectReader.Resize(moved, count == 1 ? 0 : -inner.Blur * (i + 0.5) / count), GeometryCombineMode.Exclude, null));
+        }
+    }
+
+    /// <summary>効果（図形の effectLst → style の effectRef の順）。</summary>
+    private static (XElement? Effects, Color? Placeholder) Effects(ShapeAppearance shape, DrawingScope scope)
+    {
+        if (shape.Chain.Select(p => p.Child("effectLst")).FirstOrDefault(e => e is not null) is { } own) return (own, null);
+        var reference = shape.Style?.Child("effectRef");
+        return (scope.Theme.Effect(Units.Int(reference.Attr("idx"))), scope.Color(reference));
+    }
+
+    /// <summary>塗りも線も無い図形に付けた効果は、中の文字に付く。それ以外は null。</summary>
+    public static XElement? EffectsForText(ShapeAppearance shape, DrawingScope scope)
+    {
+        if (shape.Chain.Select(p => p.Child("effectLst")).FirstOrDefault(e => e is not null) is not { HasElements: true } own) return null;
+        var unit = new Rect(0, 0, 1, 1);
+        return Fill(shape, scope, unit) is null && Line(shape, scope, unit) is null ? own : null;
     }
 
     // ---- 線と矢印 ----
 
     public static void Stroke(DrawingContext dc, System.Windows.Media.Geometry geometry, LineStyle line)
     {
+        if (line.Compound is { } parts && line.Head.Kind == ArrowKind.None && line.Tail.Kind == ArrowKind.None)
+        {
+            StrokeCompound(dc, geometry, line.Pen, parts);
+            return;
+        }
         if (line.Head.Kind == ArrowKind.None && line.Tail.Kind == ArrowKind.None)
         {
             dc.DrawGeometry(null, line.Pen, geometry);
@@ -154,6 +225,23 @@ internal static class ShapePainter
             }
             dc.DrawGeometry(null, line.Pen, path);
         }
+    }
+
+    /// <summary>二重線・三重線。太さの違う帯を引き算して、線を分ける（太さの違う二重線は、真ん中で分かれた二重線で近づける）。</summary>
+    private static void StrokeCompound(DrawingContext dc, System.Windows.Media.Geometry geometry, Pen pen, double[] parts)
+    {
+        System.Windows.Media.Geometry Band(double share)
+        {
+            var part = pen.Clone();
+            part.Thickness = pen.Thickness * share;
+            return geometry.GetWidenedPathGeometry(part, 0.05, ToleranceType.Absolute);
+        }
+        var gap = parts.Length == 3 ? parts[1] : parts[2] + parts[1] * 2;
+        dc.DrawGeometry(pen.Brush, null, System.Windows.Media.Geometry.Combine(Band(1), Band(gap), GeometryCombineMode.Exclude, null, 0.05, ToleranceType.Absolute));
+        if (parts.Length == 3) return;
+        var middle = pen.Clone();
+        middle.Thickness = pen.Thickness * parts[2];
+        dc.DrawGeometry(null, middle, geometry);
     }
 
     /// <summary>points の終わりに矢印を描き、その分だけ points を縮める。</summary>
@@ -224,55 +312,5 @@ internal static class ShapePainter
         }
         index = 1;
         return points[0];
-    }
-
-    // ---- 影 ----
-
-    private static void Shadow(DrawingContext dc, ShapeGeometry geometry, ShapeAppearance shape, DrawingScope scope, bool filled, LineStyle? line, bool flipH, bool flipV)
-    {
-        Color? placeholder = null;
-        var effects = shape.Chain.Select(p => p.Child("effectLst")).FirstOrDefault(e => e is not null);
-        if (effects is null)
-        {
-            var reference = shape.Style?.Child("effectRef");
-            effects = scope.Theme.Effect(Units.Int(reference.Attr("idx")));
-            placeholder = scope.Color(reference);
-        }
-        if (effects?.Child("outerShdw") is not { } shadow || scope.Color(shadow, placeholder) is not { A: > 0 } color) return;
-        double blur = Units.Emu(shadow.Attr("blurRad")), distance = Units.Emu(shadow.Attr("dist")), angle = Units.Angle(shadow.Attr("dir")) * Math.PI / 180;
-        double dx = Math.Cos(angle) * distance * (flipH ? -1 : 1), dy = Math.Sin(angle) * distance * (flipV ? -1 : 1);
-        if (distance < 0.1 && blur < 0.1) return;
-        // 倒れた影（遠近の影）は、形の変え方が違うので描かない
-        if (shadow.Attr("kx") is not (null or "0") || (Units.Percent(shadow.Attr("sy")) ?? 1) < 0.5) return;
-        dc.PushTransform(new TranslateTransform(dx, dy));
-        if (filled)
-        {
-            // ぼかしは、縁の内側から外側まで少しずつ大きさを変えた形を薄く重ねて近づける（ベクターのまま拡大できるように、画像の効果は使わない）
-            // 広がりは正規分布にする（Steps は、その等分点の位置。外側から順に重ねる）
-            double[] steps = blur < 0.5 ? [0] : [1.73, 1.15, 0.81, 0.55, 0.32, 0.105, -0.105, -0.32, -0.55, -0.81, -1.15, -1.73];
-            var total = color.A / 255.0;
-            for (var i = 0; i < steps.Length; i++)
-            {
-                var spread = blur * 0.45 * steps[i];
-                var alpha = total / steps.Length / (1 - total * i / steps.Length);
-                var brush = ColorReader.Brush(Color.FromArgb((byte)Math.Clamp(Math.Round(255 * alpha), 1, 255), color.R, color.G, color.B));
-                foreach (var path in geometry.Paths.Where(p => p.Fill != "none")) dc.DrawGeometry(brush, null, Resize(path.Geometry, spread));
-            }
-        }
-        else if (line is not null)
-        {
-            var pen = line.Pen.Clone();
-            pen.Brush = ColorReader.Brush(color);
-            foreach (var path in geometry.Paths.Where(p => p.Stroke)) dc.DrawGeometry(null, pen, path.Geometry);
-        }
-        dc.Pop();
-    }
-
-    /// <summary>縁を外へ amount だけ広げた形（負なら縮める）。</summary>
-    private static System.Windows.Media.Geometry Resize(StreamGeometry geometry, double amount)
-    {
-        if (Math.Abs(amount) < 0.05) return geometry;
-        var edge = geometry.GetWidenedPathGeometry(new Pen(Brushes.Black, Math.Abs(amount) * 2) { LineJoin = PenLineJoin.Round }, 0.2, ToleranceType.Absolute);
-        return System.Windows.Media.Geometry.Combine(geometry, edge, amount > 0 ? GeometryCombineMode.Union : GeometryCombineMode.Exclude, null, 0.2, ToleranceType.Absolute);
     }
 }

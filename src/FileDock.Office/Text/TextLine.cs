@@ -224,10 +224,34 @@ internal sealed class TextLine
     private static GlyphRun CreateRun(FontFace face, double size, IList<ushort> indices, IList<double> advances, Point origin) =>
         new(face.Glyphs, 0, false, size, 1, indices, origin, advances, null, null, null, null, null, null);
 
-    private static void Paint(DrawingContext dc, GlyphRun run, CharStyle style, bool asOutline)
+    /// <param name="turned">左に 90 度回した座標で描いている（影の向きを戻す）。</param>
+    private static void Paint(DrawingContext dc, GlyphRun run, CharStyle style, bool asOutline, bool turned = false)
     {
-        if (style.Outline is null && !asOutline) dc.DrawGlyphRun(style.Fill, run);
-        else dc.DrawGeometry(style.Fill, style.Outline, run.BuildGeometry());
+        var geometry = style.Outline is null && !asOutline ? null : run.BuildGeometry();
+        if (style.Shadow is { } shadow) PaintShadow(dc, run, geometry, shadow, turned);
+        if (geometry is null) dc.DrawGlyphRun(style.Fill, run);
+        else dc.DrawGeometry(style.Fill, style.Outline, geometry);
+    }
+
+    // ぼかしの半径に対する、重ねる位置
+    private static readonly Vector[] ShadowOffsets = [new(0, 0), new(0.3, 0), new(-0.3, 0), new(0, 0.3), new(0, -0.3), new(0.4, 0.4), new(-0.4, 0.4), new(0.4, -0.4), new(-0.4, -0.4)];
+
+    /// <summary>影。ぼかしは、少しずつずらした薄い文字を重ねて近づける。</summary>
+    private static void PaintShadow(DrawingContext dc, GlyphRun run, Geometry? geometry, TextShadow shadow, bool turned)
+    {
+        var count = shadow.Blur < 0.5 ? 1 : ShadowOffsets.Length;
+        var alpha = 1 - Math.Pow(1 - shadow.Color.A / 255.0, 1.0 / count);
+        var brush = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(Math.Round(alpha * 255), 1, 255), shadow.Color.R, shadow.Color.G, shadow.Color.B));
+        brush.Freeze();
+        for (var i = 0; i < count; i++)
+        {
+            var offset = shadow.Offset + ShadowOffsets[i] * shadow.Blur * 0.6;
+            if (turned) offset = new Vector(-offset.Y, offset.X);
+            dc.PushTransform(new TranslateTransform(offset.X, offset.Y));
+            if (geometry is null) dc.DrawGlyphRun(brush, run);
+            else dc.DrawGeometry(brush, null, geometry);
+            dc.Pop();
+        }
     }
 
     /// <summary>縦書きの漢字・かな。呼ぶ側が全体を右に 90 度回すので、ここで左に 90 度回しておく。</summary>
@@ -241,7 +265,7 @@ internal sealed class TextLine
         if (Kinsoku.CanHang(glyph.CodePoint)) (dx, dy) = (dx + 0.6 * size, dy - 0.6 * size);
         else if ("ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ".Contains((char)Math.Min(glyph.CodePoint, 0xFFFF))) (dx, dy) = (dx + 0.1 * size, dy - 0.1 * size);
         dc.PushTransform(new RotateTransform(-90, centerX, centerY));
-        Paint(dc, CreateRun(face, size, [glyph.Index], [size], new Point(centerX + dx, centerY + dy)), glyph.Style, face.HasBitmaps);
+        Paint(dc, CreateRun(face, size, [glyph.Index], [size], new Point(centerX + dx, centerY + dy)), glyph.Style, face.HasBitmaps, turned: true);
         dc.Pop();
     }
 

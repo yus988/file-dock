@@ -13,12 +13,16 @@ namespace FileDock.Office.Text;
 internal sealed class FontFace
 {
     private readonly IDictionary<int, ushort> _map;
+    private readonly IDictionary<ushort, double> _advances;
 
     private FontFace(GlyphTypeface glyphs, string name)
     {
         Glyphs = glyphs;
         Name = name;
         _map = glyphs.CharacterToGlyphMap;
+        _advances = glyphs.AdvanceWidths;
+        // 太字の無い書体を太らせるとき、WPF は字の幅も広げるが、Office は広げない（PowerPoint の行の幅を測って確認）
+        if (glyphs.StyleSimulations.HasFlag(StyleSimulations.BoldSimulation)) _advances = new GlyphTypeface(glyphs.FontUri, glyphs.StyleSimulations & ~StyleSimulations.BoldSimulation).AdvanceWidths;
     }
 
     public GlyphTypeface Glyphs { get; }
@@ -67,7 +71,7 @@ internal sealed class FontFace
         return codePoint is >= 0xF020 and < 0xF100 && _map.TryGetValue(codePoint - 0xF000, out glyph) && glyph != 0 && IsSymbol;
     }
 
-    public double Advance(ushort glyph) => Glyphs.AdvanceWidths[glyph];
+    public double Advance(ushort glyph) => _advances[glyph];
 
     private void ReadMetrics()
     {
