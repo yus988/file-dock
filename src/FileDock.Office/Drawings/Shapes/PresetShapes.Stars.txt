@@ -1,0 +1,1446 @@
+# 星・リボン・巻物・波（書き方は PresetShapes.txt）
+# 星の形は、外側と内側の 2 つの楕円の上に、角を等間隔に置いたもの。hf・vf は、角が図形の端に届くように楕円を広げる割合
+
+shape star4
+av adj 12500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 18900000
+gd i0b sin iy 18900000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 0
+gd o1b sin hd2 0
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 2700000
+gd i1b sin iy 2700000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 5400000
+gd o2b sin hd2 5400000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 8100000
+gd i2b sin iy 8100000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 10800000
+gd o3b sin hd2 10800000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 13500000
+gd i3b sin iy 13500000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+rect i3x i3y i1x i1y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y Z
+
+shape star5
+av adj 19098
+av hf 105146
+av vf 110557
+gd a pin 0 adj 50000
+gd rx */ wd2 hf 100000
+gd ry */ hd2 vf 100000
+gd cy */ vc vf 100000
+gd ix */ rx a 50000
+gd iy */ ry a 50000
+gd o0a cos rx 16200000
+gd o0b sin ry 16200000
+gd o0x +- hc o0a 0
+gd o0y +- cy o0b 0
+gd i0a cos ix 18360000
+gd i0b sin iy 18360000
+gd i0x +- hc i0a 0
+gd i0y +- cy i0b 0
+gd o1a cos rx 20520000
+gd o1b sin ry 20520000
+gd o1x +- hc o1a 0
+gd o1y +- cy o1b 0
+gd i1a cos ix 1080000
+gd i1b sin iy 1080000
+gd i1x +- hc i1a 0
+gd i1y +- cy i1b 0
+gd o2a cos rx 3240000
+gd o2b sin ry 3240000
+gd o2x +- hc o2a 0
+gd o2y +- cy o2b 0
+gd i2a cos ix 5400000
+gd i2b sin iy 5400000
+gd i2x +- hc i2a 0
+gd i2y +- cy i2b 0
+gd o3a cos rx 7560000
+gd o3b sin ry 7560000
+gd o3x +- hc o3a 0
+gd o3y +- cy o3b 0
+gd i3a cos ix 9720000
+gd i3b sin iy 9720000
+gd i3x +- hc i3a 0
+gd i3y +- cy i3b 0
+gd o4a cos rx 11880000
+gd o4b sin ry 11880000
+gd o4x +- hc o4a 0
+gd o4y +- cy o4b 0
+gd i4a cos ix 14040000
+gd i4b sin iy 14040000
+gd i4x +- hc i4a 0
+gd i4y +- cy i4b 0
+rect i3x i4y i1x i2y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y Z
+
+shape star6
+av adj 28868
+av hf 115470
+gd a pin 0 adj 50000
+gd rx */ wd2 hf 100000
+gd ix */ rx a 50000
+gd iy */ hd2 a 50000
+gd o0a cos rx 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 18000000
+gd i0b sin iy 18000000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos rx 19800000
+gd o1b sin hd2 19800000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 0
+gd i1b sin iy 0
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos rx 1800000
+gd o2b sin hd2 1800000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 3600000
+gd i2b sin iy 3600000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos rx 5400000
+gd o3b sin hd2 5400000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 7200000
+gd i3b sin iy 7200000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos rx 9000000
+gd o4b sin hd2 9000000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 10800000
+gd i4b sin iy 10800000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos rx 12600000
+gd o5b sin hd2 12600000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 14400000
+gd i5b sin iy 14400000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+rect i4x i5y i1x i2y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y Z
+
+shape star7
+av adj 34601
+av hf 102572
+av vf 105210
+gd a pin 0 adj 50000
+gd rx */ wd2 hf 100000
+gd ry */ hd2 vf 100000
+gd cy */ vc vf 100000
+gd ix */ rx a 50000
+gd iy */ ry a 50000
+gd o0a cos rx 16200000
+gd o0b sin ry 16200000
+gd o0x +- hc o0a 0
+gd o0y +- cy o0b 0
+gd i0a cos ix 17742857
+gd i0b sin iy 17742857
+gd i0x +- hc i0a 0
+gd i0y +- cy i0b 0
+gd o1a cos rx 19285714
+gd o1b sin ry 19285714
+gd o1x +- hc o1a 0
+gd o1y +- cy o1b 0
+gd i1a cos ix 20828571
+gd i1b sin iy 20828571
+gd i1x +- hc i1a 0
+gd i1y +- cy i1b 0
+gd o2a cos rx 771429
+gd o2b sin ry 771429
+gd o2x +- hc o2a 0
+gd o2y +- cy o2b 0
+gd i2a cos ix 2314286
+gd i2b sin iy 2314286
+gd i2x +- hc i2a 0
+gd i2y +- cy i2b 0
+gd o3a cos rx 3857143
+gd o3b sin ry 3857143
+gd o3x +- hc o3a 0
+gd o3y +- cy o3b 0
+gd i3a cos ix 5400000
+gd i3b sin iy 5400000
+gd i3x +- hc i3a 0
+gd i3y +- cy i3b 0
+gd o4a cos rx 6942857
+gd o4b sin ry 6942857
+gd o4x +- hc o4a 0
+gd o4y +- cy o4b 0
+gd i4a cos ix 8485714
+gd i4b sin iy 8485714
+gd i4x +- hc i4a 0
+gd i4y +- cy i4b 0
+gd o5a cos rx 10028571
+gd o5b sin ry 10028571
+gd o5x +- hc o5a 0
+gd o5y +- cy o5b 0
+gd i5a cos ix 11571429
+gd i5b sin iy 11571429
+gd i5x +- hc i5a 0
+gd i5y +- cy i5b 0
+gd o6a cos rx 13114286
+gd o6b sin ry 13114286
+gd o6x +- hc o6a 0
+gd o6y +- cy o6b 0
+gd i6a cos ix 14657143
+gd i6b sin iy 14657143
+gd i6x +- hc i6a 0
+gd i6y +- cy i6b 0
+rect i4x i6y i2x i2y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y Z
+
+shape star8
+av adj 37500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 17550000
+gd i0b sin iy 17550000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 18900000
+gd o1b sin hd2 18900000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 20250000
+gd i1b sin iy 20250000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 0
+gd o2b sin hd2 0
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 1350000
+gd i2b sin iy 1350000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 2700000
+gd o3b sin hd2 2700000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 4050000
+gd i3b sin iy 4050000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos wd2 5400000
+gd o4b sin hd2 5400000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 6750000
+gd i4b sin iy 6750000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos wd2 8100000
+gd o5b sin hd2 8100000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 9450000
+gd i5b sin iy 9450000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos wd2 10800000
+gd o6b sin hd2 10800000
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 12150000
+gd i6b sin iy 12150000
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos wd2 13500000
+gd o7b sin hd2 13500000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 14850000
+gd i7b sin iy 14850000
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+rect i5x i0y i2x i3y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y Z
+
+shape star10
+av adj 42533
+av hf 105146
+gd a pin 0 adj 50000
+gd rx */ wd2 hf 100000
+gd ix */ rx a 50000
+gd iy */ hd2 a 50000
+gd o0a cos rx 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 17280000
+gd i0b sin iy 17280000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos rx 18360000
+gd o1b sin hd2 18360000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 19440000
+gd i1b sin iy 19440000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos rx 20520000
+gd o2b sin hd2 20520000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 0
+gd i2b sin iy 0
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos rx 1080000
+gd o3b sin hd2 1080000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 2160000
+gd i3b sin iy 2160000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos rx 3240000
+gd o4b sin hd2 3240000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 4320000
+gd i4b sin iy 4320000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos rx 5400000
+gd o5b sin hd2 5400000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 6480000
+gd i5b sin iy 6480000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos rx 7560000
+gd o6b sin hd2 7560000
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 8640000
+gd i6b sin iy 8640000
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos rx 9720000
+gd o7b sin hd2 9720000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 10800000
+gd i7b sin iy 10800000
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+gd o8a cos rx 11880000
+gd o8b sin hd2 11880000
+gd o8x +- hc o8a 0
+gd o8y +- vc o8b 0
+gd i8a cos ix 12960000
+gd i8b sin iy 12960000
+gd i8x +- hc i8a 0
+gd i8y +- vc i8b 0
+gd o9a cos rx 14040000
+gd o9b sin hd2 14040000
+gd o9x +- hc o9a 0
+gd o9y +- vc o9b 0
+gd i9a cos ix 15120000
+gd i9b sin iy 15120000
+gd i9x +- hc i9a 0
+gd i9y +- vc i9b 0
+rect i8x i8y i1x i3y
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y L o8x o8y L i8x i8y L o9x o9y L i9x i9y Z
+
+shape star12
+av adj 37500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 17100000
+gd i0b sin iy 17100000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 18000000
+gd o1b sin hd2 18000000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 18900000
+gd i1b sin iy 18900000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 19800000
+gd o2b sin hd2 19800000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 20700000
+gd i2b sin iy 20700000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 0
+gd o3b sin hd2 0
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 900000
+gd i3b sin iy 900000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos wd2 1800000
+gd o4b sin hd2 1800000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 2700000
+gd i4b sin iy 2700000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos wd2 3600000
+gd o5b sin hd2 3600000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 4500000
+gd i5b sin iy 4500000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos wd2 5400000
+gd o6b sin hd2 5400000
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 6300000
+gd i6b sin iy 6300000
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos wd2 7200000
+gd o7b sin hd2 7200000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 8100000
+gd i7b sin iy 8100000
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+gd o8a cos wd2 9000000
+gd o8b sin hd2 9000000
+gd o8x +- hc o8a 0
+gd o8y +- vc o8b 0
+gd i8a cos ix 9900000
+gd i8b sin iy 9900000
+gd i8x +- hc i8a 0
+gd i8y +- vc i8b 0
+gd o9a cos wd2 10800000
+gd o9b sin hd2 10800000
+gd o9x +- hc o9a 0
+gd o9y +- vc o9b 0
+gd i9a cos ix 11700000
+gd i9b sin iy 11700000
+gd i9x +- hc i9a 0
+gd i9y +- vc i9b 0
+gd o10a cos wd2 12600000
+gd o10b sin hd2 12600000
+gd o10x +- hc o10a 0
+gd o10y +- vc o10b 0
+gd i10a cos ix 13500000
+gd i10b sin iy 13500000
+gd i10x +- hc i10a 0
+gd i10y +- vc i10b 0
+gd o11a cos wd2 14400000
+gd o11b sin hd2 14400000
+gd o11x +- hc o11a 0
+gd o11y +- vc o11b 0
+gd i11a cos ix 15300000
+gd i11b sin iy 15300000
+gd i11x +- hc i11a 0
+gd i11y +- vc i11b 0
+gd sa cos ix 2700000
+gd sb sin iy 2700000
+gd sl +- hc 0 sa
+gd sr +- hc sa 0
+gd st +- vc 0 sb
+gd sbm +- vc sb 0
+rect sl st sr sbm
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y L o8x o8y L i8x i8y L o9x o9y L i9x i9y L o10x o10y L i10x i10y L o11x o11y L i11x i11y Z
+
+shape star16
+av adj 37500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 16875000
+gd i0b sin iy 16875000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 17550000
+gd o1b sin hd2 17550000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 18225000
+gd i1b sin iy 18225000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 18900000
+gd o2b sin hd2 18900000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 19575000
+gd i2b sin iy 19575000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 20250000
+gd o3b sin hd2 20250000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 20925000
+gd i3b sin iy 20925000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos wd2 0
+gd o4b sin hd2 0
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 675000
+gd i4b sin iy 675000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos wd2 1350000
+gd o5b sin hd2 1350000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 2025000
+gd i5b sin iy 2025000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos wd2 2700000
+gd o6b sin hd2 2700000
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 3375000
+gd i6b sin iy 3375000
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos wd2 4050000
+gd o7b sin hd2 4050000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 4725000
+gd i7b sin iy 4725000
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+gd o8a cos wd2 5400000
+gd o8b sin hd2 5400000
+gd o8x +- hc o8a 0
+gd o8y +- vc o8b 0
+gd i8a cos ix 6075000
+gd i8b sin iy 6075000
+gd i8x +- hc i8a 0
+gd i8y +- vc i8b 0
+gd o9a cos wd2 6750000
+gd o9b sin hd2 6750000
+gd o9x +- hc o9a 0
+gd o9y +- vc o9b 0
+gd i9a cos ix 7425000
+gd i9b sin iy 7425000
+gd i9x +- hc i9a 0
+gd i9y +- vc i9b 0
+gd o10a cos wd2 8100000
+gd o10b sin hd2 8100000
+gd o10x +- hc o10a 0
+gd o10y +- vc o10b 0
+gd i10a cos ix 8775000
+gd i10b sin iy 8775000
+gd i10x +- hc i10a 0
+gd i10y +- vc i10b 0
+gd o11a cos wd2 9450000
+gd o11b sin hd2 9450000
+gd o11x +- hc o11a 0
+gd o11y +- vc o11b 0
+gd i11a cos ix 10125000
+gd i11b sin iy 10125000
+gd i11x +- hc i11a 0
+gd i11y +- vc i11b 0
+gd o12a cos wd2 10800000
+gd o12b sin hd2 10800000
+gd o12x +- hc o12a 0
+gd o12y +- vc o12b 0
+gd i12a cos ix 11475000
+gd i12b sin iy 11475000
+gd i12x +- hc i12a 0
+gd i12y +- vc i12b 0
+gd o13a cos wd2 12150000
+gd o13b sin hd2 12150000
+gd o13x +- hc o13a 0
+gd o13y +- vc o13b 0
+gd i13a cos ix 12825000
+gd i13b sin iy 12825000
+gd i13x +- hc i13a 0
+gd i13y +- vc i13b 0
+gd o14a cos wd2 13500000
+gd o14b sin hd2 13500000
+gd o14x +- hc o14a 0
+gd o14y +- vc o14b 0
+gd i14a cos ix 14175000
+gd i14b sin iy 14175000
+gd i14x +- hc i14a 0
+gd i14y +- vc i14b 0
+gd o15a cos wd2 14850000
+gd o15b sin hd2 14850000
+gd o15x +- hc o15a 0
+gd o15y +- vc o15b 0
+gd i15a cos ix 15525000
+gd i15b sin iy 15525000
+gd i15x +- hc i15a 0
+gd i15y +- vc i15b 0
+gd sa cos ix 2700000
+gd sb sin iy 2700000
+gd sl +- hc 0 sa
+gd sr +- hc sa 0
+gd st +- vc 0 sb
+gd sbm +- vc sb 0
+rect sl st sr sbm
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y L o8x o8y L i8x i8y L o9x o9y L i9x i9y L o10x o10y L i10x i10y L o11x o11y L i11x i11y L o12x o12y L i12x i12y L o13x o13y L i13x i13y L o14x o14y L i14x i14y L o15x o15y L i15x i15y Z
+
+shape star24
+av adj 37500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 16650000
+gd i0b sin iy 16650000
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 17100000
+gd o1b sin hd2 17100000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 17550000
+gd i1b sin iy 17550000
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 18000000
+gd o2b sin hd2 18000000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 18450000
+gd i2b sin iy 18450000
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 18900000
+gd o3b sin hd2 18900000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 19350000
+gd i3b sin iy 19350000
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos wd2 19800000
+gd o4b sin hd2 19800000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 20250000
+gd i4b sin iy 20250000
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos wd2 20700000
+gd o5b sin hd2 20700000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 21150000
+gd i5b sin iy 21150000
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos wd2 0
+gd o6b sin hd2 0
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 450000
+gd i6b sin iy 450000
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos wd2 900000
+gd o7b sin hd2 900000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 1350000
+gd i7b sin iy 1350000
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+gd o8a cos wd2 1800000
+gd o8b sin hd2 1800000
+gd o8x +- hc o8a 0
+gd o8y +- vc o8b 0
+gd i8a cos ix 2250000
+gd i8b sin iy 2250000
+gd i8x +- hc i8a 0
+gd i8y +- vc i8b 0
+gd o9a cos wd2 2700000
+gd o9b sin hd2 2700000
+gd o9x +- hc o9a 0
+gd o9y +- vc o9b 0
+gd i9a cos ix 3150000
+gd i9b sin iy 3150000
+gd i9x +- hc i9a 0
+gd i9y +- vc i9b 0
+gd o10a cos wd2 3600000
+gd o10b sin hd2 3600000
+gd o10x +- hc o10a 0
+gd o10y +- vc o10b 0
+gd i10a cos ix 4050000
+gd i10b sin iy 4050000
+gd i10x +- hc i10a 0
+gd i10y +- vc i10b 0
+gd o11a cos wd2 4500000
+gd o11b sin hd2 4500000
+gd o11x +- hc o11a 0
+gd o11y +- vc o11b 0
+gd i11a cos ix 4950000
+gd i11b sin iy 4950000
+gd i11x +- hc i11a 0
+gd i11y +- vc i11b 0
+gd o12a cos wd2 5400000
+gd o12b sin hd2 5400000
+gd o12x +- hc o12a 0
+gd o12y +- vc o12b 0
+gd i12a cos ix 5850000
+gd i12b sin iy 5850000
+gd i12x +- hc i12a 0
+gd i12y +- vc i12b 0
+gd o13a cos wd2 6300000
+gd o13b sin hd2 6300000
+gd o13x +- hc o13a 0
+gd o13y +- vc o13b 0
+gd i13a cos ix 6750000
+gd i13b sin iy 6750000
+gd i13x +- hc i13a 0
+gd i13y +- vc i13b 0
+gd o14a cos wd2 7200000
+gd o14b sin hd2 7200000
+gd o14x +- hc o14a 0
+gd o14y +- vc o14b 0
+gd i14a cos ix 7650000
+gd i14b sin iy 7650000
+gd i14x +- hc i14a 0
+gd i14y +- vc i14b 0
+gd o15a cos wd2 8100000
+gd o15b sin hd2 8100000
+gd o15x +- hc o15a 0
+gd o15y +- vc o15b 0
+gd i15a cos ix 8550000
+gd i15b sin iy 8550000
+gd i15x +- hc i15a 0
+gd i15y +- vc i15b 0
+gd o16a cos wd2 9000000
+gd o16b sin hd2 9000000
+gd o16x +- hc o16a 0
+gd o16y +- vc o16b 0
+gd i16a cos ix 9450000
+gd i16b sin iy 9450000
+gd i16x +- hc i16a 0
+gd i16y +- vc i16b 0
+gd o17a cos wd2 9900000
+gd o17b sin hd2 9900000
+gd o17x +- hc o17a 0
+gd o17y +- vc o17b 0
+gd i17a cos ix 10350000
+gd i17b sin iy 10350000
+gd i17x +- hc i17a 0
+gd i17y +- vc i17b 0
+gd o18a cos wd2 10800000
+gd o18b sin hd2 10800000
+gd o18x +- hc o18a 0
+gd o18y +- vc o18b 0
+gd i18a cos ix 11250000
+gd i18b sin iy 11250000
+gd i18x +- hc i18a 0
+gd i18y +- vc i18b 0
+gd o19a cos wd2 11700000
+gd o19b sin hd2 11700000
+gd o19x +- hc o19a 0
+gd o19y +- vc o19b 0
+gd i19a cos ix 12150000
+gd i19b sin iy 12150000
+gd i19x +- hc i19a 0
+gd i19y +- vc i19b 0
+gd o20a cos wd2 12600000
+gd o20b sin hd2 12600000
+gd o20x +- hc o20a 0
+gd o20y +- vc o20b 0
+gd i20a cos ix 13050000
+gd i20b sin iy 13050000
+gd i20x +- hc i20a 0
+gd i20y +- vc i20b 0
+gd o21a cos wd2 13500000
+gd o21b sin hd2 13500000
+gd o21x +- hc o21a 0
+gd o21y +- vc o21b 0
+gd i21a cos ix 13950000
+gd i21b sin iy 13950000
+gd i21x +- hc i21a 0
+gd i21y +- vc i21b 0
+gd o22a cos wd2 14400000
+gd o22b sin hd2 14400000
+gd o22x +- hc o22a 0
+gd o22y +- vc o22b 0
+gd i22a cos ix 14850000
+gd i22b sin iy 14850000
+gd i22x +- hc i22a 0
+gd i22y +- vc i22b 0
+gd o23a cos wd2 15300000
+gd o23b sin hd2 15300000
+gd o23x +- hc o23a 0
+gd o23y +- vc o23b 0
+gd i23a cos ix 15750000
+gd i23b sin iy 15750000
+gd i23x +- hc i23a 0
+gd i23y +- vc i23b 0
+gd sa cos ix 2700000
+gd sb sin iy 2700000
+gd sl +- hc 0 sa
+gd sr +- hc sa 0
+gd st +- vc 0 sb
+gd sbm +- vc sb 0
+rect sl st sr sbm
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y L o8x o8y L i8x i8y L o9x o9y L i9x i9y L o10x o10y L i10x i10y L o11x o11y L i11x i11y L o12x o12y L i12x i12y L o13x o13y L i13x i13y L o14x o14y L i14x i14y L o15x o15y L i15x i15y L o16x o16y L i16x i16y L o17x o17y L i17x i17y L o18x o18y L i18x i18y L o19x o19y L i19x i19y L o20x o20y L i20x i20y L o21x o21y L i21x i21y L o22x o22y L i22x i22y L o23x o23y L i23x i23y Z
+
+shape star32
+av adj 37500
+gd a pin 0 adj 50000
+gd ix */ wd2 a 50000
+gd iy */ hd2 a 50000
+gd o0a cos wd2 16200000
+gd o0b sin hd2 16200000
+gd o0x +- hc o0a 0
+gd o0y +- vc o0b 0
+gd i0a cos ix 16537500
+gd i0b sin iy 16537500
+gd i0x +- hc i0a 0
+gd i0y +- vc i0b 0
+gd o1a cos wd2 16875000
+gd o1b sin hd2 16875000
+gd o1x +- hc o1a 0
+gd o1y +- vc o1b 0
+gd i1a cos ix 17212500
+gd i1b sin iy 17212500
+gd i1x +- hc i1a 0
+gd i1y +- vc i1b 0
+gd o2a cos wd2 17550000
+gd o2b sin hd2 17550000
+gd o2x +- hc o2a 0
+gd o2y +- vc o2b 0
+gd i2a cos ix 17887500
+gd i2b sin iy 17887500
+gd i2x +- hc i2a 0
+gd i2y +- vc i2b 0
+gd o3a cos wd2 18225000
+gd o3b sin hd2 18225000
+gd o3x +- hc o3a 0
+gd o3y +- vc o3b 0
+gd i3a cos ix 18562500
+gd i3b sin iy 18562500
+gd i3x +- hc i3a 0
+gd i3y +- vc i3b 0
+gd o4a cos wd2 18900000
+gd o4b sin hd2 18900000
+gd o4x +- hc o4a 0
+gd o4y +- vc o4b 0
+gd i4a cos ix 19237500
+gd i4b sin iy 19237500
+gd i4x +- hc i4a 0
+gd i4y +- vc i4b 0
+gd o5a cos wd2 19575000
+gd o5b sin hd2 19575000
+gd o5x +- hc o5a 0
+gd o5y +- vc o5b 0
+gd i5a cos ix 19912500
+gd i5b sin iy 19912500
+gd i5x +- hc i5a 0
+gd i5y +- vc i5b 0
+gd o6a cos wd2 20250000
+gd o6b sin hd2 20250000
+gd o6x +- hc o6a 0
+gd o6y +- vc o6b 0
+gd i6a cos ix 20587500
+gd i6b sin iy 20587500
+gd i6x +- hc i6a 0
+gd i6y +- vc i6b 0
+gd o7a cos wd2 20925000
+gd o7b sin hd2 20925000
+gd o7x +- hc o7a 0
+gd o7y +- vc o7b 0
+gd i7a cos ix 21262500
+gd i7b sin iy 21262500
+gd i7x +- hc i7a 0
+gd i7y +- vc i7b 0
+gd o8a cos wd2 0
+gd o8b sin hd2 0
+gd o8x +- hc o8a 0
+gd o8y +- vc o8b 0
+gd i8a cos ix 337500
+gd i8b sin iy 337500
+gd i8x +- hc i8a 0
+gd i8y +- vc i8b 0
+gd o9a cos wd2 675000
+gd o9b sin hd2 675000
+gd o9x +- hc o9a 0
+gd o9y +- vc o9b 0
+gd i9a cos ix 1012500
+gd i9b sin iy 1012500
+gd i9x +- hc i9a 0
+gd i9y +- vc i9b 0
+gd o10a cos wd2 1350000
+gd o10b sin hd2 1350000
+gd o10x +- hc o10a 0
+gd o10y +- vc o10b 0
+gd i10a cos ix 1687500
+gd i10b sin iy 1687500
+gd i10x +- hc i10a 0
+gd i10y +- vc i10b 0
+gd o11a cos wd2 2025000
+gd o11b sin hd2 2025000
+gd o11x +- hc o11a 0
+gd o11y +- vc o11b 0
+gd i11a cos ix 2362500
+gd i11b sin iy 2362500
+gd i11x +- hc i11a 0
+gd i11y +- vc i11b 0
+gd o12a cos wd2 2700000
+gd o12b sin hd2 2700000
+gd o12x +- hc o12a 0
+gd o12y +- vc o12b 0
+gd i12a cos ix 3037500
+gd i12b sin iy 3037500
+gd i12x +- hc i12a 0
+gd i12y +- vc i12b 0
+gd o13a cos wd2 3375000
+gd o13b sin hd2 3375000
+gd o13x +- hc o13a 0
+gd o13y +- vc o13b 0
+gd i13a cos ix 3712500
+gd i13b sin iy 3712500
+gd i13x +- hc i13a 0
+gd i13y +- vc i13b 0
+gd o14a cos wd2 4050000
+gd o14b sin hd2 4050000
+gd o14x +- hc o14a 0
+gd o14y +- vc o14b 0
+gd i14a cos ix 4387500
+gd i14b sin iy 4387500
+gd i14x +- hc i14a 0
+gd i14y +- vc i14b 0
+gd o15a cos wd2 4725000
+gd o15b sin hd2 4725000
+gd o15x +- hc o15a 0
+gd o15y +- vc o15b 0
+gd i15a cos ix 5062500
+gd i15b sin iy 5062500
+gd i15x +- hc i15a 0
+gd i15y +- vc i15b 0
+gd o16a cos wd2 5400000
+gd o16b sin hd2 5400000
+gd o16x +- hc o16a 0
+gd o16y +- vc o16b 0
+gd i16a cos ix 5737500
+gd i16b sin iy 5737500
+gd i16x +- hc i16a 0
+gd i16y +- vc i16b 0
+gd o17a cos wd2 6075000
+gd o17b sin hd2 6075000
+gd o17x +- hc o17a 0
+gd o17y +- vc o17b 0
+gd i17a cos ix 6412500
+gd i17b sin iy 6412500
+gd i17x +- hc i17a 0
+gd i17y +- vc i17b 0
+gd o18a cos wd2 6750000
+gd o18b sin hd2 6750000
+gd o18x +- hc o18a 0
+gd o18y +- vc o18b 0
+gd i18a cos ix 7087500
+gd i18b sin iy 7087500
+gd i18x +- hc i18a 0
+gd i18y +- vc i18b 0
+gd o19a cos wd2 7425000
+gd o19b sin hd2 7425000
+gd o19x +- hc o19a 0
+gd o19y +- vc o19b 0
+gd i19a cos ix 7762500
+gd i19b sin iy 7762500
+gd i19x +- hc i19a 0
+gd i19y +- vc i19b 0
+gd o20a cos wd2 8100000
+gd o20b sin hd2 8100000
+gd o20x +- hc o20a 0
+gd o20y +- vc o20b 0
+gd i20a cos ix 8437500
+gd i20b sin iy 8437500
+gd i20x +- hc i20a 0
+gd i20y +- vc i20b 0
+gd o21a cos wd2 8775000
+gd o21b sin hd2 8775000
+gd o21x +- hc o21a 0
+gd o21y +- vc o21b 0
+gd i21a cos ix 9112500
+gd i21b sin iy 9112500
+gd i21x +- hc i21a 0
+gd i21y +- vc i21b 0
+gd o22a cos wd2 9450000
+gd o22b sin hd2 9450000
+gd o22x +- hc o22a 0
+gd o22y +- vc o22b 0
+gd i22a cos ix 9787500
+gd i22b sin iy 9787500
+gd i22x +- hc i22a 0
+gd i22y +- vc i22b 0
+gd o23a cos wd2 10125000
+gd o23b sin hd2 10125000
+gd o23x +- hc o23a 0
+gd o23y +- vc o23b 0
+gd i23a cos ix 10462500
+gd i23b sin iy 10462500
+gd i23x +- hc i23a 0
+gd i23y +- vc i23b 0
+gd o24a cos wd2 10800000
+gd o24b sin hd2 10800000
+gd o24x +- hc o24a 0
+gd o24y +- vc o24b 0
+gd i24a cos ix 11137500
+gd i24b sin iy 11137500
+gd i24x +- hc i24a 0
+gd i24y +- vc i24b 0
+gd o25a cos wd2 11475000
+gd o25b sin hd2 11475000
+gd o25x +- hc o25a 0
+gd o25y +- vc o25b 0
+gd i25a cos ix 11812500
+gd i25b sin iy 11812500
+gd i25x +- hc i25a 0
+gd i25y +- vc i25b 0
+gd o26a cos wd2 12150000
+gd o26b sin hd2 12150000
+gd o26x +- hc o26a 0
+gd o26y +- vc o26b 0
+gd i26a cos ix 12487500
+gd i26b sin iy 12487500
+gd i26x +- hc i26a 0
+gd i26y +- vc i26b 0
+gd o27a cos wd2 12825000
+gd o27b sin hd2 12825000
+gd o27x +- hc o27a 0
+gd o27y +- vc o27b 0
+gd i27a cos ix 13162500
+gd i27b sin iy 13162500
+gd i27x +- hc i27a 0
+gd i27y +- vc i27b 0
+gd o28a cos wd2 13500000
+gd o28b sin hd2 13500000
+gd o28x +- hc o28a 0
+gd o28y +- vc o28b 0
+gd i28a cos ix 13837500
+gd i28b sin iy 13837500
+gd i28x +- hc i28a 0
+gd i28y +- vc i28b 0
+gd o29a cos wd2 14175000
+gd o29b sin hd2 14175000
+gd o29x +- hc o29a 0
+gd o29y +- vc o29b 0
+gd i29a cos ix 14512500
+gd i29b sin iy 14512500
+gd i29x +- hc i29a 0
+gd i29y +- vc i29b 0
+gd o30a cos wd2 14850000
+gd o30b sin hd2 14850000
+gd o30x +- hc o30a 0
+gd o30y +- vc o30b 0
+gd i30a cos ix 15187500
+gd i30b sin iy 15187500
+gd i30x +- hc i30a 0
+gd i30y +- vc i30b 0
+gd o31a cos wd2 15525000
+gd o31b sin hd2 15525000
+gd o31x +- hc o31a 0
+gd o31y +- vc o31b 0
+gd i31a cos ix 15862500
+gd i31b sin iy 15862500
+gd i31x +- hc i31a 0
+gd i31y +- vc i31b 0
+gd sa cos ix 2700000
+gd sb sin iy 2700000
+gd sl +- hc 0 sa
+gd sr +- hc sa 0
+gd st +- vc 0 sb
+gd sbm +- vc sb 0
+rect sl st sr sbm
+path
+M o0x o0y L i0x i0y L o1x o1y L i1x i1y L o2x o2y L i2x i2y L o3x o3y L i3x i3y L o4x o4y L i4x i4y L o5x o5y L i5x i5y L o6x o6y L i6x i6y L o7x o7y L i7x i7y L o8x o8y L i8x i8y L o9x o9y L i9x i9y L o10x o10y L i10x i10y L o11x o11y L i11x i11y L o12x o12y L i12x i12y L o13x o13y L i13x i13y L o14x o14y L i14x i14y L o15x o15y L i15x i15y L o16x o16y L i16x i16y L o17x o17y L i17x i17y L o18x o18y L i18x i18y L o19x o19y L i19x i19y L o20x o20y L i20x i20y L o21x o21y L i21x i21y L o22x o22y L i22x i22y L o23x o23y L i23x i23y L o24x o24y L i24x i24y L o25x o25y L i25x i25y L o26x o26y L i26x i26y L o27x o27y L i27x i27y L o28x o28y L i28x i28y L o29x o29y L i29x i29y L o30x o30y L i30x i30y L o31x o31y L i31x i31y Z
+
+shape irregularSeal1
+gd il */ w 4627 21600
+gd it */ h 6320 21600
+gd ir */ w 16702 21600
+gd ib */ h 13937 21600
+rect il it ir ib
+path w=21600 h=21600
+M 10800 5800 L 14522 0 L 14155 5325 L 18380 4457 L 16702 7315 L 21097 8137 L 17607 10475 L 21600 13290 L 16837 12942 L 18145 18095 L 14020 14457 L 13247 19737
+L 10532 14935 L 8485 21600 L 7715 15627 L 4762 17617 L 5667 13937 L 135 14587 L 3722 11775 L 0 8615 L 4627 7617 L 370 2295 L 7312 6320 L 8352 2295 Z
+
+shape irregularSeal2
+gd il */ w 5372 21600
+gd it */ h 6382 21600
+gd ir */ w 14640 21600
+gd ib */ h 15935 21600
+rect il it ir ib
+path w=21600 h=21600
+M 11462 4342 L 14790 0 L 14525 5777 L 18007 3172 L 16380 6532 L 21600 6645 L 16985 9402 L 18270 11290 L 16380 12310 L 18877 15632 L 14640 14350 L 14942 17370
+L 12180 15935 L 11612 18842 L 9872 17370 L 8700 19712 L 7527 18125 L 4917 21600 L 4805 18240 L 1285 17825 L 3330 15370 L 0 12877 L 3935 11592 L 1172 8270
+L 5372 7817 L 4502 3625 L 8550 6382 L 9722 1887 Z
+
+# 光の先は図形の端、付け根は円から少し離れたところ
+shape sun
+av adj 25000
+gd a pin 12500 adj 46875
+gd g0 +- 50000 0 a
+gd g1 */ g0 30274 32768
+gd g2 */ g0 12540 32768
+gd g3 +- g1 50000 0
+gd g4 +- g2 50000 0
+gd g5 +- 50000 0 g1
+gd g6 +- 50000 0 g2
+gd g7 */ g0 23170 32768
+gd g8 +- 50000 g7 0
+gd g9 +- 50000 0 g7
+gd g10 */ g5 3 4
+gd g11 */ g6 3 4
+gd g12 +- g10 3662 0
+gd g13 +- g11 3662 0
+gd g14 +- g11 12500 0
+gd g15 +- 100000 0 g10
+gd g16 +- 100000 0 g12
+gd g17 +- 100000 0 g13
+gd g18 +- 100000 0 g14
+gd ox1 */ w 18436 21600
+gd oy1 */ h 3163 21600
+gd ox2 */ w 3163 21600
+gd oy2 */ h 18436 21600
+gd x8 */ w g8 100000
+gd x9 */ w g9 100000
+gd x10 */ w g10 100000
+gd x12 */ w g12 100000
+gd x13 */ w g13 100000
+gd x14 */ w g14 100000
+gd x15 */ w g15 100000
+gd x16 */ w g16 100000
+gd x17 */ w g17 100000
+gd x18 */ w g18 100000
+gd x19 */ w a 100000
+gd rx */ w g0 100000
+gd ry */ h g0 100000
+gd y8 */ h g8 100000
+gd y9 */ h g9 100000
+gd y10 */ h g10 100000
+gd y12 */ h g12 100000
+gd y13 */ h g13 100000
+gd y14 */ h g14 100000
+gd y15 */ h g15 100000
+gd y16 */ h g16 100000
+gd y17 */ h g17 100000
+gd y18 */ h g18 100000
+rect x9 y9 x8 y8
+path
+M r vc L x15 y18 L x15 y14 Z
+M ox1 oy1 L x16 y13 L x17 y12 Z
+M hc t L x18 y10 L x14 y10 Z
+M ox2 oy1 L x13 y12 L x12 y13 Z
+M l vc L x10 y14 L x10 y18 Z
+M ox2 oy2 L x12 y17 L x13 y16 Z
+M hc b L x14 y15 L x18 y15 Z
+M ox1 oy2 L x17 y16 L x16 y17 Z
+M x19 vc A rx ry cd2 21600000 Z
+
+# ---- リボン ----
+# 折り返しの角は、幅 w/32 の丸み。adj1 は帯の重なりの深さ、adj2 は手前の帯の幅
+
+shape ribbon
+av adj1 16667
+av adj2 50000
+gd a1 pin 0 adj1 33333
+gd a2 pin 25000 adj2 75000
+gd x10 +- r 0 wd8
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x9 +- hc half 0
+gd x3 +- x2 wd32 0
+gd x8 +- x9 0 wd32
+gd x5 +- x2 wd8 0
+gd x6 +- x9 0 wd8
+gd x4 +- x5 0 wd32
+gd x7 +- x6 wd32 0
+gd y1 */ h a1 200000
+gd y2 */ h a1 100000
+gd y4 +- b 0 y2
+gd y3 */ y4 1 2
+gd ry */ h a1 400000
+gd y5 +- b 0 ry
+gd y6 +- y2 0 ry
+rect x2 y2 x9 b
+path stroke=0
+M l t L x4 t A wd32 ry 3cd4 cd2 L x3 y1 A wd32 ry 3cd4 -10800000 L x8 y2 A wd32 ry cd4 -10800000 L x7 y1 A wd32 ry cd4 cd2 L r t L x10 y3 L r y4 L x9 y4
+L x9 y5 A wd32 ry 0 cd4 L x3 b A wd32 ry cd4 cd4 L x2 y4 L l y4 L wd8 y3 Z
+path fill=darkenLess stroke=0
+M x5 ry A wd32 ry 0 cd4 L x3 y1 A wd32 ry 3cd4 -10800000 L x5 y2 Z
+M x6 ry A wd32 ry cd2 -5400000 L x8 y1 A wd32 ry 3cd4 cd2 L x6 y2 Z
+path fill=none
+M l t L x4 t A wd32 ry 3cd4 cd2 L x3 y1 A wd32 ry 3cd4 -10800000 L x8 y2 A wd32 ry cd4 -10800000 L x7 y1 A wd32 ry cd4 cd2 L r t L x10 y3 L r y4 L x9 y4
+L x9 y5 A wd32 ry 0 cd4 L x3 b A wd32 ry cd4 cd4 L x2 y4 L l y4 L wd8 y3 Z
+M x5 ry L x5 y2 M x6 y2 L x6 ry M x2 y4 L x2 y6 M x9 y6 L x9 y4
+
+shape ribbon2
+av adj1 16667
+av adj2 50000
+gd a1 pin 0 adj1 33333
+gd a2 pin 25000 adj2 75000
+gd x10 +- r 0 wd8
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x9 +- hc half 0
+gd x3 +- x2 wd32 0
+gd x8 +- x9 0 wd32
+gd x5 +- x2 wd8 0
+gd x6 +- x9 0 wd8
+gd x4 +- x5 0 wd32
+gd x7 +- x6 wd32 0
+gd d1 */ h a1 200000
+gd y1 +- b 0 d1
+gd d2 */ h a1 100000
+gd y2 +- b 0 d2
+gd y4 +- t d2 0
+gd y3 +/ y4 b 2
+gd ry */ h a1 400000
+gd y6 +- b 0 ry
+gd y7 +- y1 0 ry
+rect x2 t x9 y2
+path stroke=0
+M l b L x4 b A wd32 ry cd4 -10800000 L x3 y1 A wd32 ry cd4 cd2 L x8 y2 A wd32 ry 3cd4 cd2 L x7 y1 A wd32 ry 3cd4 -10800000 L r b L x10 y3 L r y4 L x9 y4
+L x9 ry A wd32 ry 0 -5400000 L x3 t A wd32 ry 3cd4 -5400000 L x2 y4 L l y4 L wd8 y3 Z
+path fill=darkenLess stroke=0
+M x5 y6 A wd32 ry 0 -5400000 L x3 y1 A wd32 ry cd4 cd2 L x5 y2 Z
+M x6 y6 A wd32 ry cd2 cd4 L x8 y1 A wd32 ry cd4 -10800000 L x6 y2 Z
+path fill=none
+M l b L x4 b A wd32 ry cd4 -10800000 L x3 y1 A wd32 ry cd4 cd2 L x8 y2 A wd32 ry 3cd4 cd2 L x7 y1 A wd32 ry 3cd4 -10800000 L r b L x10 y3 L r y4 L x9 y4
+L x9 ry A wd32 ry 0 -5400000 L x3 t A wd32 ry 3cd4 -5400000 L x2 y4 L l y4 L wd8 y3 Z
+M x5 y2 L x5 y6 M x6 y6 L x6 y2 M x2 y7 L x2 y4 M x9 y4 L x9 y7
+
+shape leftRightRibbon
+av adj1 50000
+av adj2 50000
+av adj3 16667
+gd a3 pin 0 adj3 33333
+gd max1 +- 100000 0 a3
+gd a1 pin 0 adj1 max1
+gd w1 +- wd2 0 wd32
+gd max2 */ 100000 w1 ss
+gd a2 pin 0 adj2 max2
+gd x1 */ ss a2 100000
+gd x4 +- r 0 x1
+gd dy1 */ h a1 200000
+gd dy2 */ h a3 -200000
+gd ly1 +- vc dy2 dy1
+gd ry4 +- vc dy1 dy2
+gd ly2 +- ly1 dy1 0
+gd ry3 +- b 0 ly2
+gd ly4 */ ly2 2 1
+gd ry1 +- b 0 ly4
+gd ly3 +- ly4 0 ly1
+gd ry2 +- b 0 ly3
+gd ry */ a3 ss 400000
+gd x2 +- hc 0 wd32
+gd x3 +- hc wd32 0
+gd y1 +- ly1 ry 0
+gd y2 +- ry2 0 ry
+rect x1 ly1 x4 ry4
+path stroke=0
+M l ly2 L x1 t L x1 ly1 L hc ly1 A wd32 ry 3cd4 cd2 A wd32 ry 3cd4 -10800000 L x4 ry2 L x4 ry1 L r ry3 L x4 b L x4 ry4 L hc ry4 A wd32 ry cd4 cd4 L x2 ly3 L x1 ly3 L x1 ly4 Z
+path fill=darkenLess stroke=0
+M x3 y1 A wd32 ry 0 cd4 A wd32 ry 3cd4 -10800000 L x3 ry2 Z
+path fill=none
+M l ly2 L x1 t L x1 ly1 L hc ly1 A wd32 ry 3cd4 cd2 A wd32 ry 3cd4 -10800000 L x4 ry2 L x4 ry1 L r ry3 L x4 b L x4 ry4 L hc ry4 A wd32 ry cd4 cd4 L x2 ly3 L x1 ly3 L x1 ly4 Z
+M x3 y1 L x3 ry2 M x2 y2 L x2 ly3
+
+# ---- 巻物・波 ----
+
+shape verticalScroll
+av adj 12500
+gd a pin 0 adj 25000
+gd c */ ss a 100000
+gd c2 */ ss a 200000
+gd c4 */ ss a 400000
+gd x3 +- c c2 0
+gd x4 +- c c 0
+gd x6 +- r 0 c
+gd x7 +- r 0 c2
+gd x5 +- x6 0 c2
+gd y3 +- b 0 c
+gd y4 +- b 0 c2
+rect c c x6 y4
+path stroke=0
+M c2 b A c2 c2 cd4 -5400000 L c2 y4 A c4 c4 cd4 -10800000 L c y3 L c c2 A c2 c2 cd2 cd4 L x7 t A c2 c2 3cd4 cd2 L x6 c L x6 y4 A c2 c2 0 cd4 Z
+M x4 c2 A c2 c2 0 cd4 A c4 c4 cd4 cd2 Z
+path fill=darkenLess stroke=0
+M x4 c2 A c2 c2 0 cd4 A c4 c4 cd4 cd2 Z
+M c y4 A c2 c2 0 3cd4 A c4 c4 3cd4 cd2 Z
+path fill=none
+M c y3 L c c2 A c2 c2 cd2 cd4 L x7 t A c2 c2 3cd4 cd2 L x6 c L x6 y4 A c2 c2 0 cd4 L c2 b A c2 c2 cd4 cd2 Z
+M x3 t A c2 c2 3cd4 cd2 A c4 c4 cd4 cd2 L x4 c2
+M x6 c L x3 c
+M c2 y3 A c4 c4 3cd4 cd2 L c y4
+M c2 b A c2 c2 cd4 -5400000 L c y3
+
+shape horizontalScroll
+av adj 12500
+gd a pin 0 adj 25000
+gd c */ ss a 100000
+gd c2 */ ss a 200000
+gd c4 */ ss a 400000
+gd y3 +- c c2 0
+gd y4 +- c c 0
+gd y6 +- b 0 c
+gd y7 +- b 0 c2
+gd y5 +- y6 0 c2
+gd x3 +- r 0 c
+gd x4 +- r 0 c2
+rect c c x4 y6
+path stroke=0
+M r c2 A c2 c2 0 cd4 L x4 c2 A c4 c4 0 cd2 L x3 c L c2 c A c2 c2 3cd4 -5400000 L l y7 A c2 c2 cd2 -10800000 L c y6 L x4 y6 A c2 c2 cd4 -5400000 Z
+M c2 y4 A c2 c2 cd4 -5400000 A c4 c4 0 -10800000 Z
+path fill=darkenLess stroke=0
+M c2 y4 A c2 c2 cd4 -5400000 A c4 c4 0 -10800000 Z
+M x4 c A c2 c2 cd4 -16200000 A c4 c4 cd2 -10800000 Z
+path fill=none
+M l y3 A c2 c2 cd2 cd4 L x3 c L x3 c2 A c2 c2 cd2 cd2 L r y5 A c2 c2 0 cd4 L c y6 L c y7 A c2 c2 0 cd2 Z
+M x3 c L x4 c A c2 c2 cd4 -5400000
+M x4 c L x4 c2 A c4 c4 0 cd2
+M c2 y4 L c2 y3 A c4 c4 cd2 cd2 A c2 c2 0 cd2
+M c y3 L c y6
+
+# 波の上下の線は、同じ 3 次曲線を平行に動かしたもの。adj2 は横へのずらし
+shape wave
+av adj1 12500
+av adj2 0
+gd a1 pin 0 adj1 20000
+gd a2 pin -10000 adj2 10000
+gd y1 */ h a1 100000
+gd k */ y1 10 3
+gd y2 +- y1 0 k
+gd y3 +- y1 k 0
+gd y4 +- b 0 y1
+gd y5 +- y4 0 k
+gd y6 +- y4 k 0
+gd dx1 */ w a2 100000
+gd of2 */ w a2 50000
+gd half abs dx1
+gd dx2 ?: of2 0 of2
+gd x2 +- l 0 dx2
+gd dx5 ?: of2 of2 0
+gd x5 +- r 0 dx5
+gd third +/ dx2 x5 3
+gd x3 +- x2 third 0
+gd x4 +/ x3 x5 2
+gd x6 +- l dx5 0
+gd x10 +- r dx2 0
+gd x7 +- x6 third 0
+gd x8 +/ x7 x10 2
+gd x1 +- hc 0 half
+gd x9 +- hc half 0
+gd il max x2 x6
+gd ir min x5 x10
+gd it */ h a1 50000
+gd ib +- b 0 it
+rect il it ir ib
+path
+M x2 y1 C x3 y2 x4 y3 x5 y1 L x10 y4 C x8 y6 x7 y5 x6 y4 Z
+
+shape doubleWave
+av adj1 6250
+av adj2 0
+gd a1 pin 0 adj1 12500
+gd a2 pin -10000 adj2 10000
+gd y1 */ h a1 100000
+gd k */ y1 10 3
+gd y2 +- y1 0 k
+gd y3 +- y1 k 0
+gd y4 +- b 0 y1
+gd y5 +- y4 0 k
+gd y6 +- y4 k 0
+gd of2 */ w a2 50000
+gd dx2 ?: of2 0 of2
+gd x2 +- l 0 dx2
+gd dx8 ?: of2 of2 0
+gd x8 +- r 0 dx8
+gd dx3 +/ dx2 x8 6
+gd x3 +- x2 dx3 0
+gd dx4 +/ dx2 x8 3
+gd x4 +- x2 dx4 0
+gd x5 +/ x2 x8 2
+gd x6 +- x5 dx3 0
+gd x7 +/ x6 x8 2
+gd x9 +- l dx8 0
+gd x15 +- r dx2 0
+gd x10 +- x9 dx3 0
+gd x11 +- x9 dx4 0
+gd x12 +/ x9 x15 2
+gd x13 +- x12 dx3 0
+gd x14 +/ x13 x15 2
+gd il max x2 x9
+gd ir min x8 x15
+gd it */ h a1 50000
+gd ib +- b 0 it
+rect il it ir ib
+path
+M x2 y1 C x3 y2 x4 y3 x5 y1 C x6 y2 x7 y3 x8 y1 L x15 y4 C x14 y6 x13 y5 x12 y4 C x11 y6 x10 y5 x9 y4 Z

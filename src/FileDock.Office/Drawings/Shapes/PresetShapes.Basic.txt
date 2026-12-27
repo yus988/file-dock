@@ -1,0 +1,521 @@
+# 四角形の仲間と基本図形（書き方は PresetShapes.txt）
+
+# ---- 角を丸めた・切った四角形 ----
+
+shape round1Rect
+av adj 16667
+gd a pin 0 adj 50000
+gd c */ ss a 100000
+gd x1 +- r 0 c
+gd d */ c 29289 100000
+gd ir +- r 0 d
+rect l t ir b
+path
+M l t L x1 t A c c 3cd4 cd4 L r b L l b Z
+
+shape round2SameRect
+av adj1 16667
+av adj2 0
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd c1 */ ss a1 100000
+gd c2 */ ss a2 100000
+gd x1 +- r 0 c1
+gd x2 +- r 0 c2
+gd y2 +- b 0 c2
+gd big max c1 c2
+gd il */ big 29289 100000
+gd it */ c1 29289 100000
+gd ir +- r 0 il
+gd db */ c2 29289 100000
+gd ib +- b 0 db
+rect il it ir ib
+path
+M c1 t L x1 t A c1 c1 3cd4 cd4 L r y2 A c2 c2 0 cd4 L c2 b A c2 c2 cd4 cd4 L l c1 A c1 c1 cd2 cd4 Z
+
+shape round2DiagRect
+av adj1 16667
+av adj2 0
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd c1 */ ss a1 100000
+gd c2 */ ss a2 100000
+gd x1 +- r 0 c1
+gd y1 +- b 0 c1
+gd x2 +- r 0 c2
+gd y2 +- b 0 c2
+gd big max c1 c2
+gd il */ big 29289 100000
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M c1 t L x2 t A c2 c2 3cd4 cd4 L r y1 A c1 c1 0 cd4 L c2 b A c2 c2 cd4 cd4 L l c1 A c1 c1 cd2 cd4 Z
+
+shape snip1Rect
+av adj 16667
+gd a pin 0 adj 50000
+gd c */ ss a 100000
+gd x1 +- r 0 c
+gd it */ c 1 2
+gd ir +/ x1 r 2
+rect l it ir b
+path
+M l t L x1 t L r c L r b L l b Z
+
+shape snip2SameRect
+av adj1 16667
+av adj2 0
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd c1 */ ss a1 100000
+gd c2 */ ss a2 100000
+gd x1 +- r 0 c1
+gd x2 +- r 0 c2
+gd y2 +- b 0 c2
+gd big max c1 c2
+gd il */ big 1 2
+gd it */ c1 1 2
+gd ir +- r 0 il
+gd ib +/ y2 b 2
+rect il it ir ib
+path
+M c1 t L x1 t L r c1 L r y2 L x2 b L c2 b L l y2 L l c1 Z
+
+shape snip2DiagRect
+av adj1 0
+av adj2 16667
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd c1 */ ss a1 100000
+gd c2 */ ss a2 100000
+gd x1 +- r 0 c1
+gd y1 +- b 0 c1
+gd x2 +- r 0 c2
+gd y2 +- b 0 c2
+gd big max c1 c2
+gd il */ big 1 2
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M c1 t L x2 t L r c2 L r y1 L x1 b L c2 b L l y2 L l c1 Z
+
+shape snipRoundRect
+av adj1 16667
+av adj2 16667
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd c1 */ ss a1 100000
+gd c2 */ ss a2 100000
+gd x2 +- r 0 c2
+gd il */ c1 29289 100000
+gd ir +/ x2 r 2
+rect il il ir b
+path
+M c1 t L x2 t L r c2 L r b L l b L l c1 A c1 c1 cd2 cd4 Z
+
+shape plaque
+av adj 16667
+gd a pin 0 adj 50000
+gd c */ ss a 100000
+gd x2 +- r 0 c
+gd y2 +- b 0 c
+gd il */ c 70711 100000
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M l c A c c cd4 -5400000 L x2 t A c c cd2 -5400000 L r y2 A c c 3cd4 -5400000 L c b A c c 0 -5400000 Z
+
+shape frame
+av adj1 12500
+gd a pin 0 adj1 50000
+gd d */ ss a 100000
+gd x2 +- r 0 d
+gd y2 +- b 0 d
+rect d d x2 y2
+path
+M l t L r t L r b L l b Z
+M d d L d y2 L x2 y2 L x2 d Z
+
+shape halfFrame
+av adj1 33333
+av adj2 33333
+gd max2 */ 100000 w ss
+gd a2 pin 0 adj2 max2
+gd dx */ ss a2 100000
+gd used */ h dx w
+gd left +- h 0 used
+gd max1 */ 100000 left ss
+gd a1 pin 0 adj1 max1
+gd dy */ ss a1 100000
+gd cx */ dy w h
+gd x2 +- r 0 cx
+gd cy */ dx h w
+gd y2 +- b 0 cy
+path
+M l t L r t L x2 dy L dx dy L dx y2 L l b Z
+
+shape corner
+av adj1 50000
+av adj2 50000
+gd max1 */ 100000 h ss
+gd max2 */ 100000 w ss
+gd a1 pin 0 adj1 max1
+gd a2 pin 0 adj2 max2
+gd x1 */ ss a2 100000
+gd d1 */ ss a1 100000
+gd y1 +- b 0 d1
+gd wide +- w 0 h
+gd it ?: wide y1 t
+gd ir ?: wide r x1
+rect l it ir b
+path
+M l t L x1 t L x1 y1 L r y1 L r b L l b Z
+
+shape diagStripe
+av adj 50000
+gd a pin 0 adj 100000
+gd x2 */ w a 100000
+gd y2 */ h a 100000
+gd ir +/ x2 r 2
+gd ib +/ y2 b 2
+rect l t ir ib
+path
+M l y2 L x2 t L r t L l b Z
+
+shape bevel
+av adj 12500
+gd a pin 0 adj 50000
+gd d */ ss a 100000
+gd x2 +- r 0 d
+gd y2 +- b 0 d
+rect d d x2 y2
+path stroke=0
+M d d L x2 d L x2 y2 L d y2 Z
+path fill=lightenLess stroke=0
+M l t L r t L x2 d L d d Z
+path fill=darkenLess stroke=0
+M l b L d y2 L x2 y2 L r b Z
+path fill=lighten stroke=0
+M l t L d d L d y2 L l b Z
+path fill=darken stroke=0
+M r t L r b L x2 y2 L x2 d Z
+path fill=none
+M l t L r t L r b L l b Z
+M d d L x2 d L x2 y2 L d y2 Z
+M l t L d d M l b L d y2 M r t L x2 d M r b L x2 y2
+
+shape foldedCorner
+av adj 16667
+gd a pin 0 adj 50000
+gd d */ ss a 100000
+gd small */ d 1 5
+gd x1 +- r 0 d
+gd x2 +- x1 small 0
+gd y2 +- b 0 d
+gd y1 +- y2 small 0
+rect l t r y2
+path stroke=0
+M l t L r t L r y2 L x1 b L l b Z
+path fill=darkenLess stroke=0
+M x1 b L x2 y1 L r y2 Z
+path fill=none
+M x1 b L x2 y1 L r y2 L x1 b L l b L l t L r t L r y2
+
+# ---- 多角形 ----
+
+shape parallelogram
+av adj 25000
+gd max */ 100000 w ss
+gd a pin 0 adj max
+gd x1 */ ss a 100000
+gd x2 +- r 0 x1
+gd k0 */ 5 a max
+gd k +/ 1 k0 12
+gd il */ k w 1
+gd it */ k h 1
+gd ir +- r 0 il
+gd ib +- b 0 it
+rect il it ir ib
+path
+M l b L x1 t L r t L x2 b Z
+
+shape trapezoid
+av adj 25000
+gd max */ 50000 w ss
+gd a pin 0 adj max
+gd x1 */ ss a 100000
+gd x2 +- r 0 x1
+gd il */ wd3 a max
+gd it */ hd3 a max
+gd ir +- r 0 il
+rect il it ir b
+path
+M l b L x1 t L x2 t L r b Z
+
+shape nonIsoscelesTrapezoid
+av adj1 25000
+av adj2 25000
+gd max */ 50000 w ss
+gd a1 pin 0 adj1 max
+gd a2 pin 0 adj2 max
+gd x1 */ ss a1 100000
+gd d2 */ ss a2 100000
+gd x2 +- r 0 d2
+gd big max a1 a2
+gd il */ wd3 a1 max
+gd it */ hd3 big max
+gd dr */ wd3 a2 max
+gd ir +- r 0 dr
+rect il it ir b
+path
+M l b L x1 t L x2 t L r b Z
+
+shape hexagon
+av adj 25000
+av vf 115470
+gd max */ 50000 w ss
+gd a pin 0 adj max
+gd x1 */ ss a 100000
+gd x2 +- r 0 x1
+gd ry */ hd2 vf 100000
+gd dy sin ry 3600000
+gd y1 +- vc 0 dy
+gd y2 +- vc dy 0
+# 文字の範囲は、とがり方が半分を超えるかどうかで式が変わる
+gd half */ max 1 2
+gd over +- a 0 half
+gd k0 ?: over 4 2
+gd k1 ?: over 3 2
+gd k2 ?: over half 0
+gd k3 +- a 0 k2
+gd k4 */ k3 k1 half
+gd k +- k0 k4 0
+gd il */ w k 24
+gd it */ h k 24
+gd ir +- r 0 il
+gd ib +- b 0 it
+rect il it ir ib
+path
+M l vc L x1 y1 L x2 y1 L r vc L x2 y2 L x1 y2 Z
+
+shape octagon
+av adj 29289
+gd a pin 0 adj 50000
+gd c */ ss a 100000
+gd x2 +- r 0 c
+gd y2 +- b 0 c
+gd il */ c 1 2
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M l c L c t L x2 t L r c L r y2 L x2 b L c b L l y2 Z
+
+shape plus
+av adj 25000
+gd a pin 0 adj 50000
+gd c */ ss a 100000
+gd x2 +- r 0 c
+gd y2 +- b 0 c
+gd wide +- w 0 h
+gd il ?: wide l c
+gd ir ?: wide r x2
+gd it ?: wide c t
+gd ib ?: wide y2 b
+rect il it ir ib
+path
+M l c L c c L c t L x2 t L x2 c L r c L r y2 L x2 y2 L x2 b L c b L c y2 L l y2 Z
+
+shape homePlate
+av adj 50000
+gd max */ 100000 w ss
+gd a pin 0 adj max
+gd d */ ss a 100000
+gd x1 +- r 0 d
+gd ir +/ x1 r 2
+rect l t ir b
+path
+M l t L x1 t L r vc L x1 b L l b Z
+
+shape chevron
+av adj 50000
+gd max */ 100000 w ss
+gd a pin 0 adj max
+gd d */ ss a 100000
+gd x1 +- r 0 d
+gd room +- x1 0 d
+gd il ?: room d l
+gd ir ?: room x1 r
+rect il t ir b
+path
+M l t L x1 t L r vc L x1 b L l b L d vc Z
+
+# ---- 立体 ----
+
+shape cube
+av adj 25000
+gd a pin 0 adj 100000
+gd d */ ss a 100000
+gd x1 +- r 0 d
+gd y2 +- b 0 d
+rect l d x1 b
+path stroke=0
+M l d L x1 d L x1 b L l b Z
+path fill=darkenLess stroke=0
+M x1 d L r t L r y2 L x1 b Z
+path fill=lightenLess stroke=0
+M l d L d t L r t L x1 d Z
+path fill=none
+M l d L d t L r t L r y2 L x1 b L l b Z
+M l d L x1 d L r t
+M x1 d L x1 b
+
+shape can
+av adj 25000
+gd max */ 50000 h ss
+gd a pin 0 adj max
+gd ry */ ss a 200000
+gd y2 +- ry ry 0
+gd y3 +- b 0 ry
+rect l y2 r y3
+path stroke=0
+M l ry A wd2 ry cd2 -10800000 L r y3 A wd2 ry 0 cd2 Z
+path fill=lighten stroke=0
+M l ry A wd2 ry cd2 cd2 A wd2 ry 0 cd2 Z
+path fill=none
+M r ry A wd2 ry 0 cd2 A wd2 ry cd2 cd2 L r y3 A wd2 ry 0 cd2 L l ry
+
+# ---- 正多角形。頂点は楕円の上に等間隔に置く（hf・vf は、頂点が図形の端に届くように楕円を広げる割合） ----
+
+shape pentagon
+av hf 105146
+av vf 110557
+gd rx */ wd2 hf 100000
+gd ry */ hd2 vf 100000
+gd cy */ vc vf 100000
+gd p0a cos rx 16200000
+gd p0b sin ry 16200000
+gd p0x +- hc p0a 0
+gd p0y +- cy p0b 0
+gd p1a cos rx 20520000
+gd p1b sin ry 20520000
+gd p1x +- hc p1a 0
+gd p1y +- cy p1b 0
+gd p2a cos rx 3240000
+gd p2b sin ry 3240000
+gd p2x +- hc p2a 0
+gd p2y +- cy p2b 0
+gd p3a cos rx 7560000
+gd p3b sin ry 7560000
+gd p3x +- hc p3a 0
+gd p3y +- cy p3b 0
+gd p4a cos rx 11880000
+gd p4b sin ry 11880000
+gd p4x +- hc p4a 0
+gd p4y +- cy p4b 0
+gd it */ p1y p2a p1a
+rect p3x it p2x p2y
+path
+M p0x p0y L p1x p1y L p2x p2y L p3x p3y L p4x p4y Z
+
+shape heptagon
+av hf 102572
+av vf 105210
+gd rx */ wd2 hf 100000
+gd ry */ hd2 vf 100000
+gd cy */ vc vf 100000
+gd p0a cos rx 16200000
+gd p0b sin ry 16200000
+gd p0x +- hc p0a 0
+gd p0y +- cy p0b 0
+gd p1a cos rx 19285714
+gd p1b sin ry 19285714
+gd p1x +- hc p1a 0
+gd p1y +- cy p1b 0
+gd p2a cos rx 771429
+gd p2b sin ry 771429
+gd p2x +- hc p2a 0
+gd p2y +- cy p2b 0
+gd p3a cos rx 3857143
+gd p3b sin ry 3857143
+gd p3x +- hc p3a 0
+gd p3y +- cy p3b 0
+gd p4a cos rx 6942857
+gd p4b sin ry 6942857
+gd p4x +- hc p4a 0
+gd p4y +- cy p4b 0
+gd p5a cos rx 10028571
+gd p5b sin ry 10028571
+gd p5x +- hc p5a 0
+gd p5y +- cy p5b 0
+gd p6a cos rx 13114286
+gd p6b sin ry 13114286
+gd p6x +- hc p6a 0
+gd p6y +- cy p6b 0
+gd ib +- b 0 p1y
+rect p6x p1y p1x ib
+path
+M p0x p0y L p1x p1y L p2x p2y L p3x p3y L p4x p4y L p5x p5y L p6x p6y Z
+
+shape decagon
+av vf 105146
+gd ry */ hd2 vf 100000
+gd p0a cos wd2 0
+gd p0b sin ry 0
+gd p0x +- hc p0a 0
+gd p0y +- vc p0b 0
+gd p1a cos wd2 2160000
+gd p1b sin ry 2160000
+gd p1x +- hc p1a 0
+gd p1y +- vc p1b 0
+gd p2a cos wd2 4320000
+gd p2b sin ry 4320000
+gd p2x +- hc p2a 0
+gd p2y +- vc p2b 0
+gd p3a cos wd2 6480000
+gd p3b sin ry 6480000
+gd p3x +- hc p3a 0
+gd p3y +- vc p3b 0
+gd p4a cos wd2 8640000
+gd p4b sin ry 8640000
+gd p4x +- hc p4a 0
+gd p4y +- vc p4b 0
+gd p5a cos wd2 10800000
+gd p5b sin ry 10800000
+gd p5x +- hc p5a 0
+gd p5y +- vc p5b 0
+gd p6a cos wd2 12960000
+gd p6b sin ry 12960000
+gd p6x +- hc p6a 0
+gd p6y +- vc p6b 0
+gd p7a cos wd2 15120000
+gd p7b sin ry 15120000
+gd p7x +- hc p7a 0
+gd p7y +- vc p7b 0
+gd p8a cos wd2 17280000
+gd p8b sin ry 17280000
+gd p8x +- hc p8a 0
+gd p8y +- vc p8b 0
+gd p9a cos wd2 19440000
+gd p9b sin ry 19440000
+gd p9x +- hc p9a 0
+gd p9y +- vc p9b 0
+rect p6x p6y p1x p1y
+path
+M p0x p0y L p1x p1y L p2x p2y L p3x p3y L p4x p4y L p5x p5y L p6x p6y L p7x p7y L p8x p8y L p9x p9y Z
+
+shape dodecagon
+gd x1 */ w 2894 21600
+gd x2 */ w 7906 21600
+gd x3 +- r 0 x2
+gd x4 +- r 0 x1
+gd y1 */ h 2894 21600
+gd y2 */ h 7906 21600
+gd y3 +- b 0 y2
+gd y4 +- b 0 y1
+rect x1 y1 x4 y4
+path
+M l y2 L x1 y1 L x2 t L x3 t L x4 y1 L r y2 L r y3 L x4 y4 L x3 b L x2 b L x1 y4 L l y3 Z

@@ -1,0 +1,454 @@
+# 円と弧の図形、そのほかの絵（書き方は PresetShapes.txt）
+
+shape donut
+av adj 25000
+gd a pin 0 adj 50000
+gd d */ ss a 100000
+gd rx +- wd2 0 d
+gd ry +- hd2 0 d
+gd dx cos wd2 2700000
+gd dy sin hd2 2700000
+gd il +- hc 0 dx
+gd ir +- hc dx 0
+gd it +- vc 0 dy
+gd ib +- vc dy 0
+rect il it ir ib
+path
+M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z
+M d vc A rx ry cd2 -5400000 A rx ry cd4 -5400000 A rx ry 0 -5400000 A rx ry 3cd4 -5400000 Z
+
+# 斜めの帯は、対角線の向き。n は対角線の向きの内側の楕円の半径で、そこから帯の太さの半分だけ離れた所までの角度が da
+shape noSmoking
+av adj 18750
+gd a pin 0 adj 50000
+gd d */ ss a 100000
+gd rx +- wd2 0 d
+gd ry +- hd2 0 d
+gd ang at2 w h
+gd p cos ry ang
+gd q sin rx ang
+gd m mod p q 0
+gd n */ rx ry m
+gd half */ d 1 2
+gd da at2 n half
+gd open +- da da 0
+gd sw +- open 0 cd2
+gd st +- ang 0 da
+gd p1 cos ry st
+gd q1 sin rx st
+gd m1 mod p1 q1 0
+gd n1 */ rx ry m1
+gd dx1 cos n1 st
+gd dy1 sin n1 st
+gd x1 +- hc dx1 0
+gd y1 +- vc dy1 0
+gd x2 +- hc 0 dx1
+gd y2 +- vc 0 dy1
+gd st2 +- st 0 cd2
+gd dx cos wd2 2700000
+gd dy sin hd2 2700000
+gd il +- hc 0 dx
+gd ir +- hc dx 0
+gd it +- vc 0 dy
+gd ib +- vc dy 0
+rect il it ir ib
+path
+M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z
+M x1 y1 A rx ry st sw Z
+M x2 y2 A rx ry st2 sw Z
+
+shape pie
+av adj1 0
+av adj2 16200000
+gd st pin 0 adj1 21599999
+gd en pin 0 adj2 21599999
+gd s0 +- en 0 st
+gd s1 +- s0 21600000 0
+gd sw ?: s0 s0 s1
+gd p sin wd2 st
+gd q cos hd2 st
+gd dx cat2 wd2 q p
+gd dy sat2 hd2 q p
+gd x1 +- hc dx 0
+gd y1 +- vc dy 0
+gd ex cos wd2 2700000
+gd ey sin hd2 2700000
+gd il +- hc 0 ex
+gd ir +- hc ex 0
+gd it +- vc 0 ey
+gd ib +- vc ey 0
+rect il it ir ib
+path
+M x1 y1 A wd2 hd2 st sw L hc vc Z
+
+shape chord
+av adj1 2700000
+av adj2 16200000
+gd st pin 0 adj1 21599999
+gd en pin 0 adj2 21599999
+gd s0 +- en 0 st
+gd s1 +- s0 21600000 0
+gd sw ?: s0 s0 s1
+gd p sin wd2 st
+gd q cos hd2 st
+gd dx cat2 wd2 q p
+gd dy sat2 hd2 q p
+gd x1 +- hc dx 0
+gd y1 +- vc dy 0
+gd ex cos wd2 2700000
+gd ey sin hd2 2700000
+gd il +- hc 0 ex
+gd ir +- hc ex 0
+gd it +- vc 0 ey
+gd ib +- vc ey 0
+rect il it ir ib
+path
+M x1 y1 A wd2 hd2 st sw Z
+
+# 文字の範囲は、弧を囲む四角形: 始まり・終わりの点と、弧が通る上下左右の端から決まる
+# （cN は、始まりから N の向きまでの角度。弧の長さより短ければ、その端を通る）
+shape arc
+av adj1 16200000
+av adj2 0
+gd st pin 0 adj1 21599999
+gd en pin 0 adj2 21599999
+gd s0 +- en 0 st
+gd s1 +- s0 21600000 0
+gd sw ?: s0 s0 s1
+gd p sin wd2 st
+gd q cos hd2 st
+gd dx1 cat2 wd2 q p
+gd dy1 sat2 hd2 q p
+gd p2 sin wd2 en
+gd q2 cos hd2 en
+gd dx2 cat2 wd2 q2 p2
+gd dy2 sat2 hd2 q2 p2
+gd x1 +- hc dx1 0
+gd y1 +- vc dy1 0
+gd x2 +- hc dx2 0
+gd y2 +- vc dy2 0
+gd right +- 21600000 0 st
+gd d0 +- sw 0 right
+gd b0 +- cd4 0 st
+gd b1 +- b0 21600000 0
+gd down ?: b0 b0 b1
+gd d1 +- sw 0 down
+gd l0 +- cd2 0 st
+gd l1 +- l0 21600000 0
+gd leftw ?: l0 l0 l1
+gd d2 +- sw 0 leftw
+gd t0 +- 3cd4 0 st
+gd t1 +- t0 21600000 0
+gd up ?: t0 t0 t1
+gd d3 +- sw 0 up
+gd maxx max x1 x2
+gd minx min x1 x2
+gd maxy max y1 y2
+gd miny min y1 y2
+gd ir ?: d0 r maxx
+gd ib ?: d1 b maxy
+gd il ?: d2 l minx
+gd it ?: d3 t miny
+rect il it ir ib
+path stroke=0
+M x1 y1 A wd2 hd2 st sw L hc vc Z
+path fill=none
+M x1 y1 A wd2 hd2 st sw
+
+shape blockArc
+av adj1 10800000
+av adj2 0
+av adj3 25000
+gd st pin 0 adj1 21599999
+gd en pin 0 adj2 21599999
+gd a3 pin 0 adj3 50000
+gd s0 +- en 0 st
+gd s1 +- s0 21600000 0
+gd sw ?: s0 s0 s1
+gd nsw +- 0 0 sw
+gd d */ ss a3 100000
+gd rx +- wd2 0 d
+gd ry +- hd2 0 d
+gd p sin wd2 st
+gd q cos hd2 st
+gd dx1 cat2 wd2 q p
+gd dy1 sat2 hd2 q p
+gd x1 +- hc dx1 0
+gd y1 +- vc dy1 0
+gd p2 sin rx en
+gd q2 cos ry en
+gd dx2 cat2 rx q2 p2
+gd dy2 sat2 ry q2 p2
+gd x2 +- hc dx2 0
+gd y2 +- vc dy2 0
+# 文字の範囲は、帯の中心ではなく、外側の始まりと内側の終わりの点・通る端から決まる
+gd right +- 21600000 0 st
+gd d0 +- sw 0 right
+gd b0 +- cd4 0 st
+gd b1 +- b0 21600000 0
+gd down ?: b0 b0 b1
+gd d1 +- sw 0 down
+gd l0 +- cd2 0 st
+gd l1 +- l0 21600000 0
+gd leftw ?: l0 l0 l1
+gd d2 +- sw 0 leftw
+gd t0 +- 3cd4 0 st
+gd t1 +- t0 21600000 0
+gd up ?: t0 t0 t1
+gd d3 +- sw 0 up
+gd maxx max x1 x2
+gd minx min x1 x2
+gd maxy max y1 y2
+gd miny min y1 y2
+gd ir ?: d0 r maxx
+gd ib ?: d1 b maxy
+gd il ?: d2 l minx
+gd it ?: d3 t miny
+rect il it ir ib
+path
+M x1 y1 A wd2 hd2 st sw L x2 y2 A rx ry en nsw Z
+
+shape pieWedge
+gd dx cos w 13500000
+gd dy sin h 13500000
+gd il +- r dx 0
+gd it +- b dy 0
+rect il it r b
+path
+M l b A w h cd2 cd4 L r b Z
+
+shape teardrop
+av adj 100000
+gd a pin 0 adj 200000
+gd dx */ wd2 a 100000
+gd dy */ hd2 a 100000
+gd x1 +- hc dx 0
+gd y1 +- vc 0 dy
+gd x2 +/ hc x1 2
+gd y2 +/ vc y1 2
+gd ex cos wd2 2700000
+gd ey sin hd2 2700000
+gd il +- hc 0 ex
+gd ir +- hc ex 0
+gd it +- vc 0 ey
+gd ib +- vc ey 0
+rect il it ir ib
+path
+M l vc A wd2 hd2 cd2 cd4 Q x2 t x1 y1 Q r y2 r vc A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z
+
+shape smileyFace
+av adj 4653
+gd a pin -4653 adj 4653
+gd x1 */ w 4969 21699
+gd x2 */ w 6215 21600
+gd x3 */ w 13135 21600
+gd x4 */ w 16640 21600
+gd y1 */ h 7570 21600
+gd ym */ h 16515 21600
+gd d */ h a 100000
+gd y2 +- ym 0 d
+gd y3 +- ym d 0
+gd d2 */ h a 50000
+gd y4 +- y3 d2 0
+gd rx */ w 1125 21600
+gd ry */ h 1125 21600
+gd ex cos wd2 2700000
+gd ey sin hd2 2700000
+gd il +- hc 0 ex
+gd ir +- hc ex 0
+gd it +- vc 0 ey
+gd ib +- vc ey 0
+rect il it ir ib
+path stroke=0
+M l vc A wd2 hd2 cd2 21600000 Z
+path fill=darkenLess
+M x2 y1 A rx ry cd2 21600000 Z
+M x3 y1 A rx ry cd2 21600000 Z
+path fill=none
+M x1 y2 Q hc y4 x4 y2
+path fill=none
+M l vc A wd2 hd2 cd2 21600000 Z
+
+shape heart
+gd d1 */ w 49 48
+gd d2 */ w 10 48
+gd x1 +- hc 0 d1
+gd x2 +- hc 0 d2
+gd x3 +- hc d2 0
+gd x4 +- hc d1 0
+gd up +- t 0 hd3
+gd ir */ w 5 6
+gd ib */ h 2 3
+rect wd6 hd4 ir ib
+path
+M hc hd4 C x3 up x4 hd4 hc b C x1 hd4 x2 up hc hd4 Z
+
+shape lightningBolt
+gd il */ w 8757 21600
+gd it */ h 7437 21600
+gd ir */ w 13917 21600
+gd ib */ h 14277 21600
+rect il it ir ib
+path w=21600 h=21600
+M 8472 0 L 12860 6080 L 11050 6797 L 16577 12007 L 14767 12877 L 21600 21600 L 10012 14915 L 12222 13987 L 5022 9705 L 7602 8382 L 0 3890 Z
+
+# 右にとがった月: 外側は半円、内側は、右の角 2 つと、adj の深さを通る円
+shape moon
+av adj 50000
+gd a pin 0 adj 87500
+gd d */ ss a 100000
+gd dw */ d w ss
+gd rest +- ss 0 d
+gd ss2 */ ss ss 1
+gd r2 */ rest rest 1
+gd sum +- ss2 r2 0
+gd rad0 */ sum 1 rest
+gd rad */ rad0 1 2
+gd rx */ rad w ss
+gd ry */ rad hd2 ss
+gd off +- rad 0 rest
+gd offx */ off w ss
+gd ang at2 offx hd2
+gd sw0 */ ang 2 1
+gd sw +- 0 0 sw0
+gd st +- cd2 ang 0
+gd k */ d 9598 32768
+gd il */ k w ss
+gd n0 +- ss 0 k
+gd n1 */ n0 n0 1
+gd n2 +- ss2 0 n1
+gd n3 sqrt n2
+gd ty */ n3 hd2 ss
+gd it +- vc 0 ty
+gd ib +- vc ty 0
+rect il it dw ib
+path
+M r b A w hd2 cd4 cd2 A rx ry st sw Z
+
+shape cloud
+gd il */ w 2977 21600
+gd it */ h 3262 21600
+gd ir */ w 17087 21600
+gd ib */ h 17337 21600
+rect il it ir ib
+path w=43200 h=43200 stroke=0
+M 3900 14370
+A 6753 9190 -11429249 7426832 A 5333 7267 -8646143 5396714 A 4365 5945 -8748475 5983381 A 4857 6595 -7859164 7034504
+A 5333 7273 -4722533 6541615 A 6775 9220 -2776035 7816140 A 5785 7867 37501 6842000 A 6752 9215 1347096 6910353
+A 7720 10543 3974558 4542661 A 4360 5918 -16496525 8804134 A 4345 5945 -14809710 9151131 Z
+path w=43200 h=43200 fill=none
+M 3900 14370
+A 6753 9190 -11429249 7426832 A 5333 7267 -8646143 5396714 A 4365 5945 -8748475 5983381 A 4857 6595 -7859164 7034504
+A 5333 7273 -4722533 6541615 A 6775 9220 -2776035 7816140 A 5785 7867 37501 6842000 A 6752 9215 1347096 6910353
+A 7720 10543 3974558 4542661 A 4360 5918 -16496525 8804134 A 4345 5945 -14809710 9151131 Z
+M 4693 26177 A 4345 5945 5204520 1585770 M 6928 34899 A 4360 5918 4416628 686848
+M 16478 39090 A 6752 9215 8257449 844866 M 28827 34751 A 6752 9215 387196 959901
+M 34129 22954 A 5785 7867 -4217541 4255042 M 41798 15354 A 5333 7273 1819082 1665090
+M 38324 5426 A 4857 6595 -824660 891534 M 29078 3952 A 4857 6595 -8950887 1091722
+M 22141 4720 A 4365 5945 -9809656 1061181 M 14000 5192 A 6753 9190 -4002417 739161
+M 4127 15789 A 6753 9190 9459261 711490
+
+# ---- 括弧 ----
+
+shape leftBracket
+av adj 8333
+gd max */ 50000 h ss
+gd a pin 0 adj max
+gd ry */ ss a 100000
+gd y2 +- b 0 ry
+gd dx cos w 2700000
+gd dy sin ry 2700000
+gd il +- r 0 dx
+gd it +- ry 0 dy
+gd ib +- b 0 it
+rect il it r ib
+path stroke=0
+M r b A w ry cd4 cd4 L l ry A w ry cd2 cd4 Z
+path fill=none
+M r b A w ry cd4 cd4 L l ry A w ry cd2 cd4
+
+shape rightBracket
+av adj 8333
+gd max */ 50000 h ss
+gd a pin 0 adj max
+gd ry */ ss a 100000
+gd y2 +- b 0 ry
+gd dx cos w 2700000
+gd dy sin ry 2700000
+gd it +- ry 0 dy
+gd ib +- b 0 it
+rect l it dx ib
+path stroke=0
+M l t A w ry 3cd4 cd4 L r y2 A w ry 0 cd4 Z
+path fill=none
+M l t A w ry 3cd4 cd4 L r y2 A w ry 0 cd4
+
+shape leftBrace
+av adj1 8333
+av adj2 50000
+gd a2 pin 0 adj2 100000
+gd low +- 100000 0 a2
+gd near min low a2
+gd half */ near 1 2
+gd max */ half h ss
+gd a1 pin 0 adj1 max
+gd ry */ ss a1 100000
+gd ym */ h a2 100000
+gd y1 +- ym 0 ry
+gd y2 +- ym ry 0
+gd y3 +- b 0 ry
+gd dx cos wd2 2700000
+gd dy sin ry 2700000
+gd il +- r 0 dx
+gd it +- ry 0 dy
+gd ib +- b 0 it
+rect il it r ib
+path stroke=0
+M r b A wd2 ry cd4 cd4 L hc y2 A wd2 ry 0 -5400000 A wd2 ry cd4 -5400000 L hc ry A wd2 ry cd2 cd4 Z
+path fill=none
+M r b A wd2 ry cd4 cd4 L hc y2 A wd2 ry 0 -5400000 A wd2 ry cd4 -5400000 L hc ry A wd2 ry cd2 cd4
+
+shape rightBrace
+av adj1 8333
+av adj2 50000
+gd a2 pin 0 adj2 100000
+gd low +- 100000 0 a2
+gd near min low a2
+gd half */ near 1 2
+gd max */ half h ss
+gd a1 pin 0 adj1 max
+gd ry */ ss a1 100000
+gd ym */ h a2 100000
+gd y1 +- ym 0 ry
+gd y3 +- b 0 ry
+gd dx cos wd2 2700000
+gd dy sin ry 2700000
+gd it +- ry 0 dy
+gd ib +- b 0 it
+rect l it dx ib
+path stroke=0
+M l t A wd2 ry 3cd4 cd4 L hc y1 A wd2 ry cd2 -5400000 A wd2 ry 3cd4 -5400000 L hc y3 A wd2 ry 0 cd4 Z
+path fill=none
+M l t A wd2 ry 3cd4 cd4 L hc y1 A wd2 ry cd2 -5400000 A wd2 ry 3cd4 -5400000 L hc y3 A wd2 ry 0 cd4
+
+shape bracePair
+av adj 8333
+gd a pin 0 adj 25000
+gd c */ ss a 100000
+gd c2 */ ss a 50000
+gd x3 +- r 0 c2
+gd x4 +- r 0 c
+gd y2 +- vc 0 c
+gd y3 +- vc c 0
+gd y4 +- b 0 c
+gd d */ c 29289 100000
+gd il +- c d 0
+gd ir +- r 0 il
+gd ib +- b 0 d
+rect il il ir ib
+path stroke=0
+M c2 b A c c cd4 cd4 L c y3 A c c 0 -5400000 A c c cd4 -5400000 L c c A c c cd2 cd4
+L x3 t A c c 3cd4 cd4 L x4 y2 A c c cd2 -5400000 A c c 3cd4 -5400000 L x4 y4 A c c 0 cd4 Z
+path fill=none
+M c2 b A c c cd4 cd4 L c y3 A c c 0 -5400000 A c c cd4 -5400000 L c c A c c cd2 cd4
+M x3 t A c c 3cd4 cd4 L x4 y2 A c c cd2 -5400000 A c c 3cd4 -5400000 L x4 y4 A c c 0 cd4

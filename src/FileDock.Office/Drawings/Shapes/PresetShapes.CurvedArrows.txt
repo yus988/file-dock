@@ -1,0 +1,229 @@
+# 曲がった矢印・回る矢印（書き方は PresetShapes.txt）
+
+# 帯の幅 thick だけずらした 2 つの楕円の弧の間が帯で、その端に、幅 wide・長さ head の矢印が付く。
+# ry は楕円の縦の半径。idx は 2 つの楕円が重なるところまでの横の長さで、裏側に見える部分（暗い色）の端になる。
+shape curvedRightArrow
+av adj1 25000
+av adj2 50000
+av adj3 25000
+gd max2 */ 50000 h ss
+gd a2 pin 0 adj2 max2
+gd a1 pin 0 adj1 a2
+gd thick */ ss a1 100000
+gd wide */ ss a2 100000
+gd q +/ thick wide 4
+gd ry +- hd2 0 q
+gd dia */ ry 2 1
+gd s1 */ dia dia 1
+gd s2 */ thick thick 1
+gd s3 +- s1 0 s2
+gd s4 sqrt s3
+gd idx */ s4 w dia
+gd max3 */ 100000 idx ss
+gd a3 pin 0 adj3 max3
+gd head */ ss a3 100000
+gd ry2 +- ry thick 0
+gd t1 */ w w 1
+gd t2 */ head head 1
+gd t3 +- t1 0 t2
+gd t4 sqrt t3
+gd dy */ t4 ry w
+gd e1 +- ry dy 0
+gd e2 +- ry2 dy 0
+gd d0 +- wide 0 thick
+gd d */ d0 1 2
+gd y1 +- e1 0 d
+gd y2 +- e2 d 0
+gd whalf */ wide 1 2
+gd tip +- b 0 whalf
+gd x1 +- r 0 head
+gd sw at2 head dy
+gd st +- cd2 0 sw
+gd nsw +- 0 0 sw
+gd half */ thick 1 2
+gd da at2 idx half
+gd sw2 +- da 0 cd4
+gd sw3 +- cd4 da 0
+gd st3 +- cd2 0 da
+path stroke=0
+M l ry A w ry cd2 nsw L x1 y1 L r tip L x1 y2 L x1 e2 A w ry st sw Z
+path fill=darkenLess stroke=0
+M r thick A w ry 3cd4 sw2 A w ry st3 sw3 Z
+path fill=none
+M l ry A w ry cd2 nsw L x1 y1 L r tip L x1 y2 L x1 e2 A w ry st sw L l ry A w ry cd2 cd4 L r thick A w ry 3cd4 sw2
+
+shape curvedLeftArrow
+av adj1 25000
+av adj2 50000
+av adj3 25000
+gd max2 */ 50000 h ss
+gd a2 pin 0 adj2 max2
+gd a1 pin 0 adj1 a2
+gd thick */ ss a1 100000
+gd wide */ ss a2 100000
+gd q +/ thick wide 4
+gd ry +- hd2 0 q
+gd dia */ ry 2 1
+gd s1 */ dia dia 1
+gd s2 */ thick thick 1
+gd s3 +- s1 0 s2
+gd s4 sqrt s3
+gd idx */ s4 w dia
+gd max3 */ 100000 idx ss
+gd a3 pin 0 adj3 max3
+gd x1 */ ss a3 100000
+gd ry2 +- ry thick 0
+gd t1 */ w w 1
+gd t2 */ x1 x1 1
+gd t3 +- t1 0 t2
+gd t4 sqrt t3
+gd dy */ t4 ry w
+gd e1 +- ry dy 0
+gd e2 +- ry2 dy 0
+gd d0 +- wide 0 thick
+gd d */ d0 1 2
+gd y1 +- e1 0 d
+gd y2 +- e2 d 0
+gd whalf */ wide 1 2
+gd tip +- b 0 whalf
+gd sw at2 x1 dy
+gd half */ thick 1 2
+gd da at2 idx half
+gd nda +- 0 0 da
+gd sw1 +- da 0 sw
+gd sw2 +- da sw 0
+gd nq +- 0 0 cd4
+path stroke=0
+M l tip L x1 y1 L x1 e1 A w ry sw sw1 A w ry nda sw2 L x1 y2 Z
+path fill=darkenLess stroke=0
+M r ry2 A w ry 0 nq L l t A w ry 3cd4 cd4 Z
+path fill=none
+M r ry2 A w ry 0 nq L l t A w ry 3cd4 cd4 L r ry2 A w ry 0 sw L x1 y2 L l tip L x1 y1 L x1 e1 A w ry sw sw1
+
+shape curvedUpArrow
+av adj1 25000
+av adj2 50000
+av adj3 25000
+gd max2 */ 50000 w ss
+gd a2 pin 0 adj2 max2
+gd a1 pin 0 adj1 100000
+gd thick */ ss a1 100000
+gd wide */ ss a2 100000
+gd q +/ thick wide 4
+gd rx +- wd2 0 q
+gd dia */ rx 2 1
+gd s1 */ dia dia 1
+gd s2 */ thick thick 1
+gd s3 +- s1 0 s2
+gd s4 sqrt s3
+gd idy */ s4 h dia
+gd max3 */ 100000 idy ss
+gd a3 pin 0 adj3 max3
+gd y1 */ ss a3 100000
+gd rx2 +- rx thick 0
+gd t1 */ h h 1
+gd t2 */ y1 y1 1
+gd t3 +- t1 0 t2
+gd t4 sqrt t3
+gd dx */ t4 rx h
+gd e1 +- rx dx 0
+gd e2 +- rx2 dx 0
+gd d0 +- wide 0 thick
+gd d */ d0 1 2
+gd x1 +- e1 0 d
+gd x2 +- e2 d 0
+gd whalf */ wide 1 2
+gd tip +- r 0 whalf
+gd sw at2 y1 dx
+gd st +- cd4 0 sw
+gd half */ thick 1 2
+gd da at2 idy half
+gd st1 +- cd4 0 da
+gd sw1 +- da 0 sw
+gd st2 +- cd4 da 0
+gd sw2 +- sw da 0
+gd nq +- 0 0 cd4
+gd rest +- sw 0 da
+path stroke=0
+M e2 y1 A rx h st sw2 A rx h st1 sw1 L x1 y1 L tip t L x2 y1 Z
+path fill=darkenLess stroke=0
+M rx b A rx h cd4 cd4 L thick t A rx h cd2 nq Z
+path fill=none
+M e1 y1 L x1 y1 L tip t L x2 y1 L e2 y1 A rx h st sw L rx b A rx h cd4 cd4 L thick t A rx h cd2 nq M e1 y1 A rx h st rest
+
+shape curvedDownArrow
+av adj1 25000
+av adj2 50000
+av adj3 25000
+gd max2 */ 50000 w ss
+gd a2 pin 0 adj2 max2
+gd a1 pin 0 adj1 100000
+gd thick */ ss a1 100000
+gd wide */ ss a2 100000
+gd q +/ thick wide 4
+gd rx +- wd2 0 q
+gd dia */ rx 2 1
+gd s1 */ dia dia 1
+gd s2 */ thick thick 1
+gd s3 +- s1 0 s2
+gd s4 sqrt s3
+gd idy */ s4 h dia
+gd max3 */ 100000 idy ss
+gd a3 pin 0 adj3 max3
+gd head */ ss a3 100000
+gd rx2 +- rx thick 0
+gd t1 */ h h 1
+gd t2 */ head head 1
+gd t3 +- t1 0 t2
+gd t4 sqrt t3
+gd dx */ t4 rx h
+gd e1 +- rx dx 0
+gd e2 +- rx2 dx 0
+gd d0 +- wide 0 thick
+gd d */ d0 1 2
+gd x1 +- e1 0 d
+gd x2 +- e2 d 0
+gd whalf */ wide 1 2
+gd tip +- r 0 whalf
+gd y1 +- b 0 head
+gd sw at2 head dx
+gd nsw +- 0 0 sw
+gd st +- 3cd4 sw 0
+gd half */ thick 1 2
+gd da at2 idy half
+gd st2 +- 3cd4 0 da
+gd sw2 +- da 0 cd4
+gd sw3 +- cd4 da 0
+gd sw3b +- cd4 0 da
+path stroke=0
+M tip b L x1 y1 L e1 y1 A rx h st nsw L rx2 t A rx h 3cd4 sw L x2 y1 Z
+path fill=darkenLess stroke=0
+M l b A rx h cd2 sw3 A rx h st2 sw2 Z
+path fill=none
+M l b A rx h cd2 cd4 L rx2 t A rx h 3cd4 sw L x2 y1 L tip b L x1 y1 L e1 y1 A rx h st nsw
+M thick b L l b M thick b A rx h cd2 sw3b
+
+shape swooshArrow
+av adj1 25000
+av adj2 16667
+gd a1 pin 1 adj1 75000
+gd max2 */ 70000 w ss
+gd a2 pin 0 adj2 max2
+gd thick */ h a1 100000
+gd head */ ss a2 100000
+gd x1 +- r 0 head
+# 矢印の付け根は、90 度の 1/14 だけ傾く
+gd lean */ cd4 1 14
+gd dx0 tan ssd8 lean
+gd x0 +- x1 0 dx0
+gd dx1 tan thick lean
+gd y2 +- ssd8 thick 0
+gd x2 +- x1 dx1 0
+gd x3 +- x2 dx0 0
+gd y3 +- y2 ssd8 0
+gd tip */ y3 1 2
+gd up */ h 1 20
+gd ty +- tip 0 up
+gd low +- y2 hd12 0
+path
+M l b Q wd6 hd3 x1 ssd8 L x0 t L r ty L x3 y3 L x2 y2 Q wd4 low l b Z
