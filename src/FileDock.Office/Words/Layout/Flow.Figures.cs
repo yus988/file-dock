@@ -25,6 +25,7 @@ internal sealed partial class Flow
             (figure.Behind ? Figures.Behind : Figures.Front).Add(new PlacedFigure(figure.Order, dc => figure.Visual.Paint(dc, bounds)));
             if (figure.Wrap == WrapKind.None) continue;
             var area = Turned(bounds, figure.Visual.Rotation);
+            if (figure.WrapArea is { } outline) area = new Rect(area.X + outline.X * area.Width, area.Y + outline.Y * area.Height, outline.Width * area.Width, outline.Height * area.Height);
             area = new Rect(area.X - figure.Distance.Left, area.Y - figure.Distance.Top, area.Width + figure.Distance.Left + figure.Distance.Right, area.Height + figure.Distance.Top + figure.Distance.Bottom);
             Exclude(new Exclusion(area, figure.WrapSide, figure.Wrap == WrapKind.TopAndBottom, figure), top);
         }
@@ -65,11 +66,13 @@ internal sealed partial class Flow
         _ => Geometry.Page.Width,
     };
 
+    private (double Top, double Bottom) SetMargins => Geometry.SetMargins ?? (Geometry.Margin.Top, Geometry.Margin.Bottom);
+
     private double BaseHeight(string from) => from switch
     {
-        "margin" => Geometry.Margin.Height,
-        "topMargin" => Geometry.Margin.Top - Geometry.Page.Top,
-        "bottomMargin" => Geometry.Page.Bottom - Geometry.Margin.Bottom,
+        "margin" => SetMargins.Bottom - SetMargins.Top,
+        "topMargin" => SetMargins.Top - Geometry.Page.Top,
+        "bottomMargin" => Geometry.Page.Bottom - SetMargins.Bottom,
         _ => Geometry.Page.Height,
     };
 

@@ -19,6 +19,9 @@ internal sealed class ParagraphBlock(ParagraphFormat format, string? style, Char
     /// <summary>段落記号の書式（空の段落の高さになる）。</summary>
     public CharStyle Mark { get; } = mark;
 
+    /// <summary>段落記号の高さを、日本語の書体で決める。</summary>
+    public bool HasEastAsianMark { get; init; }
+
     public List<Inline> Inlines { get; } = [];
 
     public double Left { get; set; }
@@ -26,6 +29,9 @@ internal sealed class ParagraphBlock(ParagraphFormat format, string? style, Char
     public double Right { get; set; }
 
     public double FirstLine { get; set; }
+
+    /// <summary>段落記号が隠し文字で、次の段落と 1 行につながる（Word の「スタイル区切り」）。</summary>
+    public bool JoinsNext { get; set; }
 
     /// <summary>セクションの終わりの印が付いている。</summary>
     public bool EndsSection { get; set; }

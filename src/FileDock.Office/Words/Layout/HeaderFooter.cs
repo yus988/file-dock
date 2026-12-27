@@ -37,11 +37,11 @@ internal sealed class HeaderFooter(WordDocument document)
     {
         var (left, right) = Sides(section, isEven);
         var margin = new Rect(left, body.Top, right - left, Math.Max(1, body.Bottom - body.Top));
-        var geometry = new FlowGeometry(new Rect(0, 0, section.PageWidth, section.PageHeight), margin, margin) { IsEvenPage = isEven };
+        var geometry = new FlowGeometry(new Rect(0, 0, section.PageWidth, section.PageHeight), margin, margin) { IsEvenPage = isEven, SetMargins = Margins(section) };
         return FrameLayout.Create(document, Blocks(part), right - left, geometry: geometry, fields: fields, x: left, y: y, exclusions: exclusions, linePitch: section.LinePitch);
     }
 
-    private static (double Top, double Bottom) Margins(SectionFormat section) => (Math.Abs(section.Top), section.PageHeight - Math.Abs(section.Bottom));
+    public static (double Top, double Bottom) Margins(SectionFormat section) => (Math.Abs(section.Top), section.PageHeight - Math.Abs(section.Bottom));
 
     private (double Height, List<Exclusion> Exclusions) MeasureHeader(string part, SectionFormat section, bool isEven)
     {
@@ -51,20 +51,21 @@ internal sealed class HeaderFooter(WordDocument document)
         return _sizes[(part, section, isEven)] = (height, exclusions);
     }
 
-    private double MeasureFooter(string part, SectionFormat section, bool isEven)
+    private (double Height, List<Exclusion> Exclusions) MeasureFooter(string part, SectionFormat section, bool isEven)
     {
-        if (_sizes.TryGetValue((part, section, isEven), out var known)) return known.Height;
+        if (_sizes.TryGetValue((part, section, isEven), out var known)) return known;
         // フッターの図は、本文の下端（フッターの高さで決まる）を基準にできるので、落ち着くまで繰り返す
+        List<Exclusion> exclusions = [];
         double height = 0, end = section.PageHeight - section.FooterDistance;
         var (top, bottom) = Margins(section);
         for (var i = 0; i < 5; i++)
         {
-            var next = Create(part, section, isEven, end - height, (top, section.Bottom < 0 || i == 0 ? bottom : Math.Min(bottom, end - height)), FieldValues.Default, null).Height;
+            exclusions = [];
+            var next = Create(part, section, isEven, end - height, (top, section.Bottom < 0 || i == 0 ? bottom : Math.Min(bottom, end - height)), FieldValues.Default, exclusions).Height;
             if (Math.Abs(next - height) < 0.1) break;
             height = next;
         }
-        _sizes[(part, section, isEven)] = (height, []);
-        return height;
+        return _sizes[(part, section, isEven)] = (height, exclusions);
     }
 
     /// <summary>本文の上端と下端。背の高いヘッダー・フッターは、本文を押しのける。</summary>
@@ -79,7 +80,12 @@ internal sealed class HeaderFooter(WordDocument document)
             exclusions = areas;
             if (section.Top >= 0) top = Math.Max(top, section.HeaderDistance + height);
         }
-        if (section.Bottom >= 0 && PartFor(section, "footer", isFirst, isEven) is { } footer) bottom = Math.Min(bottom, section.PageHeight - section.FooterDistance - MeasureFooter(footer, section, isEven));
+        if (PartFor(section, "footer", isFirst, isEven) is { } footer)
+        {
+            var (height, areas) = MeasureFooter(footer, section, isEven);
+            exclusions = [.. exclusions, .. areas];
+            if (section.Bottom >= 0) bottom = Math.Min(bottom, section.PageHeight - section.FooterDistance - height);
+        }
         if (bottom - top >= 20) return (top, bottom, exclusions);
         (top, bottom) = Margins(section);
         return (top, Math.Max(top + 20, bottom), exclusions);
@@ -92,7 +98,7 @@ internal sealed class HeaderFooter(WordDocument document)
         var isFirst = page.IndexInSection == 0;
         var body = (page.Body.Top, page.Body.Bottom);
         if (PartFor(section, "header", isFirst, page.IsEven) is { } header) yield return Create(header, section, page.IsEven, section.HeaderDistance, body, fields, null);
-        if (PartFor(section, "footer", isFirst, page.IsEven) is { } footer) yield return Create(footer, section, page.IsEven, section.PageHeight - section.FooterDistance - MeasureFooter(footer, section, page.IsEven), body, fields, null);
+        if (PartFor(section, "footer", isFirst, page.IsEven) is { } footer) yield return Create(footer, section, page.IsEven, section.PageHeight - section.FooterDistance - MeasureFooter(footer, section, page.IsEven).Height, body, fields, null);
     }
 
     /// <summary>番号を本文の順に付けるため、本文を読んだ後に、全部のヘッダー・フッターを読んでおく。</summary>

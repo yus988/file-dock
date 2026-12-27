@@ -43,10 +43,10 @@ internal static class LineMetrics
                 Include(face, style);
             }
         }
-        // 絵だけの行の高さは、絵の高さそのもの
-        if (!hasText && objectAscent <= 0) Include(TextShaper.LatinFace(paragraph.Mark), paragraph.Mark);
-
+        // 絵だけの行の高さは、絵の高さそのもの。行間を広げる分だけは、段落記号の高さで決まる
+        if (!hasText) Include(paragraph.HasEastAsianMark ? TextShaper.EastAsianFace(paragraph.Mark) : TextShaper.LatinFace(paragraph.Mark), paragraph.Mark);
         var text = ascent + descent;
+        if (!hasText && objectAscent > 0) (ascent, descent) = (0, 0);
         ascent = Math.Max(ascent, objectAscent);
         descent = Math.Max(descent, objectDescent);
         var natural = ascent + descent;
@@ -71,7 +71,7 @@ internal static class LineMetrics
         }
         else if (spacing >= 1)
         {
-            height = natural + (text > 0 ? text : Units.Point(12)) * (spacing - 1);
+            height = natural + text * (spacing - 1);
             baseline = ascent;
         }
         else

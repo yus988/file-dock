@@ -9,6 +9,9 @@ namespace FileDock.Office.Words.Layout;
 internal sealed record FlowGeometry(Rect Page, Rect Margin, Rect Column)
 {
     public bool IsEvenPage { get; init; }
+
+    /// <summary>用紙の設定どおりの、縦の余白。図の大きさの割合はこちらで決まり、位置（Margin）は、ヘッダー・フッターに押された後の範囲で決まる。</summary>
+    public (double Top, double Bottom)? SetMargins { get; init; }
 }
 
 /// <summary>ページ番号などの値。</summary>

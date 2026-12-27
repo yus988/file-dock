@@ -43,7 +43,11 @@ internal sealed class WordPages : OfficePages
         var page = _pages[index];
         if (_document.Background is { } background) dc.DrawRectangle(ColorReader.Brush(background), null, new Rect(page.Size));
         var fields = new FieldValues(page.Number, _pages.Count, _pages.Count(p => p.SectionIndex == page.SectionIndex), page.SectionIndex + 1, page.Section.PageFormat);
-        foreach (var frame in _headers.Frames(page, fields)) frame.Draw(dc, 0, 0);
+        // ヘッダーとフッターの図は、合わせて 1 つの重なりの順に並ぶ
+        List<Frame> frames = [.. _headers.Frames(page, fields)];
+        Frame.DrawFigures(dc, frames.SelectMany(f => f.Behind));
+        foreach (var item in frames.SelectMany(f => f.Items)) item.Draw(dc);
+        Frame.DrawFigures(dc, frames.SelectMany(f => f.Front));
         PageBorders.Draw(dc, page, _document.Colors, front: false);
         page.DrawText(dc);
         PageBorders.Draw(dc, page, _document.Colors, front: true);

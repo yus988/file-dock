@@ -59,7 +59,15 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
             {
                 case "p":
                     var paragraph = ReadParagraph(item, context, depth);
-                    if (paragraph is not null) target.Add(paragraph);
+                    if (paragraph is not null)
+                    {
+                        if (target.Count > 0 && target[^1] is ParagraphBlock { JoinsNext: true } first)
+                        {
+                            paragraph = Join(first, paragraph);
+                            target.RemoveAt(target.Count - 1);
+                        }
+                        target.Add(paragraph);
+                    }
                     if (endSection is null || item.Child("pPr")?.Child("sectPr") is not { } section) break;
                     if (paragraph is not null) paragraph.EndsSection = true;
                     target = endSection(section);
@@ -79,6 +87,19 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
             }
         }
         return target;
+    }
+
+    private static ParagraphBlock Join(ParagraphBlock first, ParagraphBlock second)
+    {
+        // 前の空きと字下げは前の段落、行間と後ろの空きは後の段落の書式になる
+        var format = first.Format with { After = second.Format.After, AfterAuto = second.Format.AfterAuto, AfterLines = second.Format.AfterLines, Line = second.Format.Line, LineRule = second.Format.LineRule };
+        var joined = new ParagraphBlock(format, first.Style, second.Mark)
+        {
+            HasEastAsianMark = second.HasEastAsianMark, Left = first.Left, Right = first.Right, FirstLine = first.FirstLine, HasFields = first.HasFields || second.HasFields, PositionTabs = first.PositionTabs ?? second.PositionTabs, JoinsNext = second.JoinsNext,
+        };
+        joined.Inlines.AddRange(first.Inlines);
+        joined.Inlines.AddRange(second.Inlines);
+        return joined;
     }
 
     private ParagraphBlock? ReadParagraph(XElement p, BlockContext context, int depth)
@@ -105,7 +126,7 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
         var styleRun = RunFormat.OverStyle(context.Run, style.Run);
         var markFormat = Resolve(styleRun, properties?.Child("rPr"));
         var onDark = format.Shade is { A: > 0 } shade ? WordColors.IsDark(shade) : context.OnDark;
-        var paragraph = new ParagraphBlock(format, styleId ?? _styles.DefaultParagraphStyle, _styles.ToCharStyle(markFormat, onDark));
+        var paragraph = new ParagraphBlock(format, styleId ?? _styles.DefaultParagraphStyle, _styles.ToCharStyle(markFormat, onDark)) { HasEastAsianMark = markFormat.IsEastAsianLanguage == true };
         ReadInlines(p, new RunState(paragraph, styleRun, onDark, depth));
 
         if (markFormat.Hidden == true && paragraph.Inlines.Count == 0 && properties?.Child("sectPr") is null) return null;
@@ -116,6 +137,7 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
         paragraph.Left = format.LeftChars is { } left and not 0 ? left * unit : format.Left ?? 0;
         paragraph.Right = format.RightChars is { } right and not 0 ? right * unit : format.Right ?? 0;
         paragraph.FirstLine = format.FirstLineChars is { } first and not 0 ? first * firstSize : format.FirstLine ?? 0;
+        paragraph.JoinsNext = markFormat.Hidden == true && properties?.Child("sectPr") is null;
         return paragraph;
     }
 

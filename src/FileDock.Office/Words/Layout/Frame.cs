@@ -50,7 +50,7 @@ internal sealed class Frame
         dc.Pop();
     }
 
-    public static void DrawFigures(DrawingContext dc, List<PlacedFigure> figures)
+    public static void DrawFigures(DrawingContext dc, IEnumerable<PlacedFigure> figures)
     {
         // 同じ順なら、本文に出てきた順
         foreach (var figure in figures.OrderBy(f => f.Order)) figure.Draw(dc);

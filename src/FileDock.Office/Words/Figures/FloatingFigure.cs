@@ -21,6 +21,9 @@ internal sealed record FloatingFigure(Visual Visual, double Width, double Height
     /// <summary>まわりの文字との間。</summary>
     public Thickness Distance { get; init; }
 
+    /// <summary>よける範囲（図の大きさに対する割合）。null なら図の全体。</summary>
+    public Rect? WrapArea { get; init; }
+
     public bool Behind { get; init; }
 
     public long Order { get; init; }

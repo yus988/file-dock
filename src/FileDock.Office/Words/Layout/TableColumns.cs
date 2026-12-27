@@ -92,12 +92,15 @@ internal static class TableColumns
         }
         return (minimum, maximum);
 
-        static void Widen(double[] widths, TableCell cell, double needed)
+        void Widen(double[] widths, TableCell cell, double needed)
         {
             double have = 0;
             for (var i = cell.Column; i < cell.Column + cell.Span; i++) have += widths[i];
             if (needed <= have) return;
-            for (var i = cell.Column; i < cell.Column + cell.Span; i++) widths[i] += (needed - have) * (have > 0 ? widths[i] / have : 1.0 / cell.Span);
+            // 足りない分は、ファイルに残っている列の幅の比で分ける
+            var total = 0.0;
+            for (var i = cell.Column; i < cell.Column + cell.Span; i++) total += table.Grid[i];
+            for (var i = cell.Column; i < cell.Column + cell.Span; i++) widths[i] += (needed - have) * (total > 0 ? table.Grid[i] / total : have > 0 ? widths[i] / have : 1.0 / cell.Span);
         }
     }
 

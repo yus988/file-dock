@@ -140,6 +140,7 @@ internal sealed class StyleSheet
     /// <summary>描くための書式にする。同じ書式なら同じものを返す（字形の並びをまとめるため）。</summary>
     public CharStyle ToCharStyle(RunFormat format, bool onDark)
     {
+        format = format with { IsEastAsianLanguage = null };
         if (_charStyles.TryGetValue((format, onDark), out var cached)) return cached;
         var size = Math.Clamp(format.Size ?? Units.Point(10), 0.7, 2200);
         var script = format.Script ?? 0;

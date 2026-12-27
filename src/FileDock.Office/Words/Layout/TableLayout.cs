@@ -75,6 +75,7 @@ internal sealed class TableLayout
             if (block is ParagraphBlock paragraph)
             {
                 var (w, l) = measure(paragraph);
+                if (l <= 0) continue; // 空の段落は、字下げがあっても列を広げない
                 var indent = Math.Max(0, paragraph.Left) + Math.Max(0, paragraph.Right);
                 word = Math.Max(word, w + indent);
                 line = Math.Max(line, l + indent + Math.Max(0, paragraph.FirstLine));
@@ -135,7 +136,8 @@ internal sealed class TableLayout
             }
             // 結合したセルだけの行にも、空の 1 行分の高さがある
             height += top + bottom + Spacing * 2;
-            Heights[r] = row.Height is not { } specified ? height : row.IsExact ? Math.Max(0.5, specified - TopLines[r]) : Math.Max(height, specified);
+            // 「最小」の高さは、上下の余白を含まない。「固定」は、上の罫線まで含む
+            Heights[r] = row.Height is not { } specified ? height : row.IsExact ? Math.Max(0.5, specified - TopLines[r]) : Math.Max(height, specified + top + bottom);
         }
         // 結合したセルの中身が長ければ、最後の行を伸ばす
         foreach (var (row, last, needed) in merged)

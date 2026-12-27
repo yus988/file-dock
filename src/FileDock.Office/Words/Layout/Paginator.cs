@@ -55,7 +55,10 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
             else
             {
                 _pageInSection = 0;
+                // 前のセクションの最後の段落の後ろの空きは、ページが替わっても、次の段落の前の空きから引かれる
+                var covered = _deepest.Covered;
                 NewPage(keepsSpace: true);
+                _flow.Current.Covered = covered;
             }
             var balances = _columns.Count > 1 && _sectionIndex + 1 < sections.Count && sections[_sectionIndex + 1].Format.Type == "continuous";
             var regionStart = Take(Cursor.Start);
@@ -109,7 +112,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     {
         var format = page.Section;
         // 縦の「余白」の基準は、ヘッダー・フッターに押された後の本文の範囲
-        return new FlowGeometry(new Rect(0, 0, format.PageWidth, format.PageHeight), page.Body, column) { IsEvenPage = page.IsEven };
+        return new FlowGeometry(new Rect(0, 0, format.PageWidth, format.PageHeight), page.Body, column) { IsEvenPage = page.IsEven, SetMargins = HeaderFooter.Margins(format) };
     }
 
     private FieldValues Fields(Page page) => new(page.Number, pageCount, _section.Format.PageStart is null ? pageCount : page.IndexInSection + 1, page.SectionIndex + 1, page.Section.PageFormat);

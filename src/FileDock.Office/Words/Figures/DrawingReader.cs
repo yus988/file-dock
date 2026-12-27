@@ -46,13 +46,21 @@ internal sealed class DrawingReader(BodyReader reader)
         return new FloatingFigure(visual, width, height, Position(anchor.Child("positionH"), "column"), Position(anchor.Child("positionV"), "paragraph"))
         {
             Wrap = wrap?.Name.LocalName switch { "wrapSquare" or "wrapTight" or "wrapThrough" => WrapKind.Square, "wrapTopAndBottom" => WrapKind.TopAndBottom, _ => WrapKind.None },
-            WrapSide = wrap.W("wrapText") ?? "bothSides",
+            WrapSide = wrap.W("wrapText") ?? "bothSides", WrapArea = Outline(wrap?.Child("wrapPolygon")),
             Distance = new Thickness(Size(wrap.W("distL") ?? anchor.W("distL")), Size(wrap.W("distT") ?? anchor.W("distT")), Size(wrap.W("distR") ?? anchor.W("distR")), Size(wrap.W("distB") ?? anchor.W("distB"))),
             Behind = XmlNames.IsTrue(anchor.W("behindDoc")),
             Order = (long)Math.Clamp(Units.Number(anchor.W("relativeHeight")) ?? 0, 0, 1e15),
             RelativeWidth = Relative(anchor.Child("sizeRelH"), "pctWidth"),
             RelativeHeight = Relative(anchor.Child("sizeRelV"), "pctHeight"),
         };
+    }
+
+    /// <summary>図の輪郭（wrapTight）を囲む範囲。図の大きさに対する割合。</summary>
+    private static Rect? Outline(XElement? polygon)
+    {
+        if (polygon is null) return null;
+        List<Point> points = [.. polygon.Elements().Select(e => new Point((Units.Number(e.W("x")) ?? 0) / 21600, (Units.Number(e.W("y")) ?? 0) / 21600)).Where(p => Math.Abs(p.X) < 20 && Math.Abs(p.Y) < 20)];
+        return points.Count < 3 ? null : new Rect(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y)));
     }
 
     private static FigurePosition Position(XElement? element, string from)

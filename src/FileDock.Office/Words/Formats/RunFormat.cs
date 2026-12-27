@@ -49,6 +49,9 @@ internal sealed record RunFormat
 
     public bool? PreferEastAsian { get; init; }
 
+    /// <summary>英字の言語（w:lang の val）が日本語・中国語・韓国語。空の段落の高さが、日本語の書体で決まるようになる。</summary>
+    public bool? IsEastAsianLanguage { get; init; }
+
     /// <summary>ワードアート風の塗り（w14:textFill）。透明は「塗りなし」。</summary>
     public Color? TextFill { get; init; }
 
@@ -97,6 +100,7 @@ internal sealed record RunFormat
                 case "w": result = result with { Scale = Math.Clamp((Units.Number(value?.TrimEnd('%')) ?? 100) / 100, 0.01, 6) }; break;
                 case "kern": result = result with { Kern = (WordXml.Length(value) ?? 0) * 10 }; break;
                 case "bdr": result = result with { Border = BorderLine.Read(item, colors) }; break;
+                case "lang" when value is { Length: >= 2 }: result = result with { IsEastAsianLanguage = value[..2].ToLowerInvariant() is "ja" or "zh" or "ko" }; break;
                 case "em": result = result with { Emphasis = value }; break;
                 case "textFill":
                     result = result with { TextFill = item.Child("noFill") is not null ? Colors.Transparent : drawingColor(item) };
@@ -134,6 +138,7 @@ internal sealed record RunFormat
             Color = upper.Color ?? lower.Color, Highlight = upper.Highlight ?? lower.Highlight, Shade = upper.Shade ?? lower.Shade, Script = upper.Script ?? lower.Script,
             Position = upper.Position ?? lower.Position, Spacing = upper.Spacing ?? lower.Spacing, Scale = upper.Scale ?? lower.Scale, Kern = upper.Kern ?? lower.Kern,
             Border = upper.Border ?? lower.Border, Emphasis = upper.Emphasis ?? lower.Emphasis, PreferEastAsian = upper.PreferEastAsian ?? lower.PreferEastAsian,
+            IsEastAsianLanguage = upper.IsEastAsianLanguage ?? lower.IsEastAsianLanguage,
             // 色だけを変えた文字は、下の継承元のワードアートの塗りを引き継がない
             TextFill = upper.TextFill ?? (upper.Color is null ? lower.TextFill : null), OutlineColor = upper.OutlineColor ?? lower.OutlineColor, OutlineWidth = upper.OutlineWidth ?? lower.OutlineWidth,
         };
