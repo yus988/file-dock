@@ -81,6 +81,12 @@ public sealed class AppSettings
     public bool QuickLookPageList { get; set; } = true;
 
     /// <summary>
+    /// Word・PowerPoint の文書を、入っている Office で変換した「原本どおり」の表示に自動で切り替える（DESIGN 4.14.7）。
+    /// オフなら FileDock が描いた簡易表示のままで、押したときだけ変換する（Office を裏で起動する分の負荷を避けたいとき用）。
+    /// </summary>
+    public bool AutoConvertDocuments { get; set; } = true;
+
+    /// <summary>
     /// インターネットから入手した印のある Office などの文書も、確かめずに変換して表示する（DESIGN 4.14.4）。
     /// 既定はオフ: 変換では Office の保護ビューのような隔離が無いので、ボタンを押したときだけ変換する。
     /// </summary>

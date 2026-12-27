@@ -14,6 +14,9 @@ internal sealed class TextBody
 {
     private const double LineHeight = 1.2;
 
+    // PowerPoint は、わずかに（0.1 ポイントほど）はみ出す文字までその行に入れる
+    private const double WidthTolerance = 0.15;
+
     private sealed record Line(TextLine Text, IReadOnlyList<Inline> Inlines, double X, double Baseline, double Top, double Bottom, TextLine? Bullet, IReadOnlyList<Inline>? BulletInlines, double BulletX);
 
     private sealed record Paragraph(IReadOnlyList<Inline> Inlines, IReadOnlyList<XElement> Properties, CharStyle EndStyle, IReadOnlyList<Inline>? Bullet);
@@ -36,7 +39,7 @@ internal sealed class TextBody
             _spacingReduction = Math.Clamp(Units.Percent(fit.Attr("lnSpcReduction")) ?? 0, 0, 0.9);
         }
         var vertical = styles.BodyAttribute("vert");
-        _shaping = new ShapingOptions { Kinsoku = kinsoku ?? Kinsoku.Strict, HangingPunctuation = true, Vertical = vertical is "eaVert" or "wordArtVert" or "wordArtVertRtl" };
+        _shaping = new ShapingOptions { Kinsoku = kinsoku ?? Kinsoku.Strict, HangingPunctuation = true, Vertical = vertical is "eaVert" or "mongolianVert" or "wordArtVert" or "wordArtVertRtl", Stacked = vertical is "wordArtVert" or "wordArtVertRtl" };
         Direction = vertical switch { null or "horz" => 0, "vert270" => -90, _ => 90 };
 
         var numbers = new Dictionary<int, (string? Type, int Next)>();
@@ -104,7 +107,8 @@ internal sealed class TextBody
         };
         var fill = First("buClrTx", "buClr") is { Name.LocalName: "buClr" } color && scope.Color(color) is { } c ? ColorReader.Brush(c) : text.Fill;
         var style = text with { Size = size, Fill = fill, Underline = UnderlineKind.None, Strike = StrikeKind.None, Rise = 0, ScriptScale = 1, Highlight = null, Outline = null, Caps = CapsKind.None };
-        if (First("buFontTx", "buFont") is { Name.LocalName: "buFont" } font && scope.Theme.ResolveFont(font.Attr("typeface")) is { } name) style = style with { Latin = name, EastAsian = name };
+        // 番号は、書体が名前で指定されていても文字と同じ書体で出る（テーマの書体を指すときだけ、それに従う）
+        if (First("buFontTx", "buFont") is { Name.LocalName: "buFont" } font && (kind.Name.LocalName != "buAutoNum" || font.Attr("typeface")?.StartsWith('+') == true) && scope.Theme.ResolveFont(font.Attr("typeface")) is { } name) style = style with { Latin = name, EastAsian = name };
 
         if (kind.Name.LocalName == "buAutoNum")
         {
@@ -225,7 +229,7 @@ internal sealed class TextBody
             {
                 var x = Math.Max(0, first ? firstX : marginLeft);
                 var available = wrap ? Math.Max(1, width - x - marginRight) : 1_000_000;
-                var text = breaker.Next(x, available);
+                var text = breaker.Next(x, available + WidthTolerance);
                 var (pitch, baseline) = Metrics(text, paragraph, Element("lnSpc"));
                 if (y > 0 && y + pitch > columnHeight + 0.5 && column < columns - 1)
                 {

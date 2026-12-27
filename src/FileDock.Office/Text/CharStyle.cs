@@ -53,5 +53,8 @@ internal sealed record CharStyle
     /// <summary>字の詰めをする（Word の w:kern）。続く約物の間を詰める。</summary>
     public bool PairKerning { get; init; }
 
+    /// <summary>「\」を円記号で出す（日本語の PowerPoint の文字）。</summary>
+    public bool YenForBackslash { get; init; }
+
     public double GlyphSize => Size * ScriptScale;
 }

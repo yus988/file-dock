@@ -43,6 +43,11 @@ internal sealed class FontFace
     /// <summary>Wingdings などの記号の書体（文字の番号が U+F000 からにある）。</summary>
     public bool IsSymbol { get; private set; }
 
+    /// <summary>
+    /// 小さい字用の点の絵（EBDT）を持つ書体（MS ゴシックなど）。WPF はそれを使い、縮小した表示で字がつぶれるので、輪郭で描く。
+    /// </summary>
+    public bool HasBitmaps { get; private set; }
+
     public bool Bold => Glyphs.Weight.ToOpenTypeWeight() >= 600 || Glyphs.StyleSimulations.HasFlag(StyleSimulations.BoldSimulation);
 
     public static FontFace? Create(FontFamily family, string name, bool bold, bool italic, FontWeight? weight = null, FontStretch? stretch = null)
@@ -106,6 +111,7 @@ internal sealed class FontFace
                 case 0x68656164: head = position; break;
                 case 0x68686561: hhea = position; break;
                 case 0x4F532F32: os2 = position; break;
+                case 0x45424454: HasBitmaps = true; break; // EBDT
             }
         }
         if (head == 0 || hhea == 0 || os2 == 0) return;

@@ -45,24 +45,28 @@ public sealed class DocumentConverter : IDisposable
     }
 
     /// <summary>先に使う順の候補。</summary>
-    internal IReadOnlyList<IDocumentEngine> EnginesFor(string path, ConversionTarget target)
+    /// <param name="officeOnly">Word・PowerPoint 自身で変換するときだけ（「原本どおり」の表示。LibreOffice は、並びが原本と変わる）。</param>
+    internal IReadOnlyList<IDocumentEngine> EnginesFor(string path, ConversionTarget target, bool officeOnly = false)
     {
         var extension = Path.GetExtension(path);
         IDocumentEngine[] order = extension.ToLowerInvariant() is ".odt" or ".ott" or ".odp" or ".otp"
             ? [_libreOffice, _word, _powerPoint]
             : [_word, _powerPoint, _libreOffice, _excel, _browser];
-        return order.Where(e => e.Supports(extension, target)).ToList();
+        return order.Where(e => e.Supports(extension, target) && (!officeOnly || e == _word || e == _powerPoint)).ToList();
     }
 
-    /// <summary>変換に使うプログラムの名前（「Word」）。使えるものが無ければ null。</summary>
-    public string? EngineNameFor(string path, ConversionTarget target) => EnginesFor(path, target).FirstOrDefault(e => e.CanRun)?.Name;
+    /// <summary>
+    /// 変換に使うプログラムの名前（「Word」）。使えるものが無ければ null。
+    /// officeOnly では、入っていれば、使用中でも名前を返す（変換を頼むと DocumentBusyException になる）。
+    /// </summary>
+    public string? EngineNameFor(string path, ConversionTarget target, bool officeOnly = false) => EnginesFor(path, target, officeOnly).FirstOrDefault(e => officeOnly ? e.IsInstalled : e.CanRun)?.Name;
 
     /// <summary>変換済みならそのファイル。</summary>
-    public ConversionResult? TryGetCached(string path, ConversionTarget target)
+    public ConversionResult? TryGetCached(string path, ConversionTarget target, bool officeOnly = false)
     {
         try
         {
-            return Lookup(ConversionCache.KeyFor(path, target), path, target);
+            return Lookup(ConversionCache.KeyFor(path, target), path, target, officeOnly);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -70,9 +74,9 @@ public sealed class DocumentConverter : IDisposable
         }
     }
 
-    private ConversionResult? Lookup(string key, string path, ConversionTarget target)
+    private ConversionResult? Lookup(string key, string path, ConversionTarget target, bool officeOnly)
     {
-        foreach (var engine in EnginesFor(path, target))
+        foreach (var engine in EnginesFor(path, target, officeOnly))
         {
             if (_cache.TryGet(key, engine.Id, target) is { } cached) return new ConversionResult(cached, engine.Name, true);
             // 先の候補が今は使えるなら、後の候補（代わりに使った LibreOffice）の結果より、そちらで変換し直す
@@ -90,13 +94,13 @@ public sealed class DocumentConverter : IDisposable
     /// 変換する（変換済みならすぐ返す）。progress には「Word で変換中…」が入る。
     /// 表示できない理由は DocumentReadException（Message をそのまま出す）。取り消すと OperationCanceledException。
     /// </summary>
-    public async Task<ConversionResult> ConvertAsync(string path, ConversionTarget target, IProgress<string>? progress, CancellationToken cancellationToken)
+    public async Task<ConversionResult> ConvertAsync(string path, ConversionTarget target, IProgress<string>? progress, CancellationToken cancellationToken, bool officeOnly = false)
     {
         await _gate.WaitAsync(cancellationToken);
         Task<ConversionResult> work;
         try
         {
-            work = RunAndReleaseAsync(path, target, progress, cancellationToken);
+            work = RunAndReleaseAsync(path, target, officeOnly, progress, cancellationToken);
         }
         catch
         {
@@ -108,11 +112,11 @@ public sealed class DocumentConverter : IDisposable
         return await work.WaitAsync(cancellationToken);
     }
 
-    private async Task<ConversionResult> RunAndReleaseAsync(string path, ConversionTarget target, IProgress<string>? progress, CancellationToken cancellationToken)
+    private async Task<ConversionResult> RunAndReleaseAsync(string path, ConversionTarget target, bool officeOnly, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         try
         {
-            return await Task.Run(() => RunAsync(path, target, progress, cancellationToken), cancellationToken);
+            return await Task.Run(() => RunAsync(path, target, officeOnly, progress, cancellationToken), cancellationToken);
         }
         finally
         {
@@ -120,7 +124,7 @@ public sealed class DocumentConverter : IDisposable
         }
     }
 
-    private async Task<ConversionResult> RunAsync(string path, ConversionTarget target, IProgress<string>? progress, CancellationToken cancellationToken)
+    private async Task<ConversionResult> RunAsync(string path, ConversionTarget target, bool officeOnly, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         CleanWork();
         string key;
@@ -132,8 +136,10 @@ public sealed class DocumentConverter : IDisposable
         {
             throw new DocumentReadException("ファイルを読み込めませんでした", ex);
         }
-        if (Lookup(key, path, target) is { } cached) return cached;
-        var engines = EnginesFor(path, target).Where(e => e.CanRun && !HasFailed(key, e)).ToList();
+        if (Lookup(key, path, target, officeOnly) is { } cached) return cached;
+        var engines = EnginesFor(path, target, officeOnly).Where(e => e.CanRun && !HasFailed(key, e)).ToList();
+        if (officeOnly && engines.Count == 0 && EnginesFor(path, target, officeOnly).FirstOrDefault(e => e.IsInstalled && !e.CanRun) is { } busy)
+            throw new DocumentBusyException($"{busy.Name} が使用中か、応答しなかったため、いまは変換できません（{busy.Name} を閉じてから「原本どおり」を押すと、変換します）");
         if (engines.Count == 0) throw new DocumentReadException("この種類の文書を表示できませんでした");
 
         var folder = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));

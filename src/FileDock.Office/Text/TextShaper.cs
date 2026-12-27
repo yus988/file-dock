@@ -26,6 +26,9 @@ internal sealed record ShapingOptions
     /// <summary>縦書き（行を横に組んでから、呼ぶ側が全体を右に 90 度回す）。</summary>
     public bool Vertical { get; init; }
 
+    /// <summary>縦書きで、英数字も 1 文字ずつ立てて並べる。</summary>
+    public bool Stacked { get; init; }
+
     /// <summary>漢字・かなの 1 文字ごとに足す間隔（Word の文字グリッド）。</summary>
     public double EastAsianExtra { get; init; }
 }
@@ -98,14 +101,14 @@ internal static class TextShaper
             }
 
             var size = style.GlyphSize;
-            var shown = c;
+            var shown = c == '\\' && style.YenForBackslash ? 0xA5 : c;
             if (style.Caps != CapsKind.None && c < 0x10000 && char.IsLower((char)c))
             {
                 shown = char.ToUpper((char)c, CultureInfo.InvariantCulture);
                 if (style.Caps == CapsKind.Small) size *= 0.8;
             }
 
-            var useEastAsian = script == Script.EastAsian || script == Script.Ambiguous && style.PreferEastAsian;
+            var useEastAsian = script == Script.EastAsian || script == Script.Ambiguous && style.PreferEastAsian && shown != 0xA5;
             var face = useEastAsian ? eastAsian ??= EastAsianFace(style) : latin;
             if (style.Symbol is { } symbol && shown is >= 0xF000 and < 0xF100) face = FontCatalog.Resolve(symbol, false, style.Bold, style.Italic);
             if (!face.TryGetGlyph(shown, out var glyph))
@@ -120,19 +123,20 @@ internal static class TextShaper
             }
 
             var isSpace = shown is ' ' or 0x3000 or >= 0x2000 and <= 0x200A;
-            var upright = options.Vertical && Scripts.IsUpright(shown);
+            var upright = options.Vertical && (options.Stacked || Scripts.IsUpright(shown));
             var advance = shown switch
             {
                 0x200B => 0,
                 0x3000 when glyph == 0 => size,
                 0xA0 or (>= 0x2000 and <= 0x200A) or 0x202F when glyph == 0 => size * 0.25,
-                _ => upright ? size : face.Advance(glyph) * size,
+                _ => upright ? options.Stacked ? size * 1.2 : size : face.Advance(glyph) * size,
             };
             var wide = Scripts.BreaksAnywhere(shown);
             glyphs.Add(new Glyph
             {
                 Kind = isSpace ? GlyphKind.Space : GlyphKind.Text,
                 IsEastAsian = wide,
+                IsUpright = upright,
                 CanHang = options.HangingPunctuation && Kinsoku.CanHang(shown),
                 Index = glyph,
                 CodePoint = shown,

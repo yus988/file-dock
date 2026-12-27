@@ -10,6 +10,7 @@ using FileDock.App.ViewModels;
 using FileDock.App.Workspace;
 using FileDock.Core.Paths;
 using FileDock.Core.Preview;
+using FileDock.Office;
 
 namespace FileDock.App.Views;
 
@@ -312,6 +313,9 @@ public partial class PreviewPanel : UserControl
                 break;
             case PreviewKind.Pdf:
                 await ShowPdfAsync(item, gen, ct);
+                break;
+            case PreviewKind.Document when OfficeDocument.Supports(path):
+                await ShowOfficeAsync(item, gen, ct);
                 break;
             case PreviewKind.Document:
                 await ShowDocumentAsync(item, gen, ct);
