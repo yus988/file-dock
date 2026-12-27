@@ -50,5 +50,8 @@ internal sealed record CharStyle
     /// <summary>どちらの書体とも取れる文字（“ ” … ① など）を日本語の書体で出す。</summary>
     public bool PreferEastAsian { get; init; }
 
+    /// <summary>「\」を円記号で出す（日本語の PowerPoint の文字）。</summary>
+    public bool YenForBackslash { get; init; }
+
     public double GlyphSize => Size * ScriptScale;
 }

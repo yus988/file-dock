@@ -73,6 +73,8 @@ internal static class FillReader
             var middle = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
             brush = new LinearGradientBrush(stops, new Point(middle.X - dx * half, middle.Y - dy * half), new Point(middle.X + dx * half, middle.Y + dy * half)) { MappingMode = BrushMappingMode.Absolute };
         }
+        // Office は、途中の色を光の量で混ぜる（sRGB の値のまま混ぜると、中間がくすむ）
+        brush.ColorInterpolationMode = ColorInterpolationMode.ScRgbLinearInterpolation;
         brush.Freeze();
         return brush;
     }

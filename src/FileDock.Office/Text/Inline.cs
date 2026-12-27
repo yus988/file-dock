@@ -45,6 +45,9 @@ internal struct Glyph
     /// <summary>漢字・かななど、1 文字ごとに折り返せる文字。</summary>
     public bool IsEastAsian;
 
+    /// <summary>縦書きのとき、寝かせずに立てて描く。</summary>
+    public bool IsUpright;
+
     /// <summary>この文字の後ろで折り返せる。</summary>
     public bool CanBreakAfter;
 
