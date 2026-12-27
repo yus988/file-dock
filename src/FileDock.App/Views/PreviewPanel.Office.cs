@@ -131,8 +131,8 @@ public partial class PreviewPanel
         var path = item.FullPath;
         if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
         if (!IsCurrent(gen) || request != _officeRequest) return;
-        ModeStatusText.Text = $"{engine} で作成中…";
-        ModeStatusText.ToolTip = null;
+        ModeStatusText.Text = "変換中…";
+        ModeStatusText.ToolTip = $"{engine} で「原本どおり」の表示を作成中";
         try
         {
             var result = await _services.Documents.ConvertAsync(path, ConversionTarget.Pdf, null, ct, officeOnly: true);
