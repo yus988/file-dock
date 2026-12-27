@@ -20,7 +20,9 @@ public partial class PreviewPanel
 
     internal void SetAutoConvertForCapture(bool on)
     {
-        if (AutoConvertCheck.IsChecked != on) AutoConvertCheck.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        if (AutoConvertCheck.IsChecked == on) return;
+        AutoConvertCheck.IsChecked = on;
+        AutoConvertCheck.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     }
 
     private void InitializeModes()

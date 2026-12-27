@@ -22,6 +22,7 @@ public partial class PreviewPanel
 
     // 見方を替えるたびに増やす。古い変換の終わりが、後から選んだ見方を上書きしないように
     private int _officeRequest;
+    private bool _convertingAutomatically;
     private Action? _convertAutomatically;
 
     private void InitializeOffice()
@@ -30,7 +31,17 @@ public partial class PreviewPanel
         {
             var automatic = AutoConvertCheck.IsChecked == true;
             _services.UpdateSettings(s => s.AutoConvertDocuments = automatic);
-            if (automatic) _convertAutomatically?.Invoke();
+            if (automatic)
+            {
+                if (SecondModeButton.IsChecked != true) _convertAutomatically?.Invoke();
+            }
+            else if (_convertingAutomatically)
+            {
+                // 待っている変換では切り替えない（始まった Office の変換は、最後まで行ってキャッシュに残る）
+                _officeRequest++;
+                _convertingAutomatically = false;
+                ModeStatusText.Text = string.Empty;
+            }
         };
     }
 
@@ -62,7 +73,12 @@ public partial class PreviewPanel
         if (engine is null) return;
 
         // インターネットから入手した文書は、押されるまで Office に渡さない（簡易表示は、読むだけなので出してよい）
-        if (fromInternet && !_services.Settings.ConvertInternetDocuments) return;
+        if (fromInternet && !_services.Settings.ConvertInternetDocuments)
+        {
+            ModeStatusText.Text = "インターネットから入手";
+            ModeStatusText.ToolTip = $"インターネットから入手した文書は、「原本どおり」を押したときだけ {engine} で変換します（設定で変えられます）";
+            return;
+        }
         _convertAutomatically = () => _ = ConvertOfficeAsync(item, engine, ++_officeRequest, OriginalDelay, gen, ct);
         if (automatic && request == _officeRequest) await ConvertOfficeAsync(item, engine, request, OriginalDelay, gen, ct);
     }
@@ -71,6 +87,7 @@ public partial class PreviewPanel
     private async Task ChooseOfficeAsync(FileItemViewModel item, bool simple, string engine, int gen, CancellationToken ct)
     {
         var request = ++_officeRequest;
+        _convertingAutomatically = false;
         ModeStatusText.Text = string.Empty;
         try
         {
@@ -129,6 +146,7 @@ public partial class PreviewPanel
     private async Task ConvertOfficeAsync(FileItemViewModel item, string engine, int request, TimeSpan delay, int gen, CancellationToken ct)
     {
         var path = item.FullPath;
+        _convertingAutomatically = delay > TimeSpan.Zero;
         if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
         if (!IsCurrent(gen) || request != _officeRequest) return;
         ModeStatusText.Text = "変換中…";
@@ -140,6 +158,7 @@ public partial class PreviewPanel
             if (!await ShowOriginalAsync(result, gen, ct)) throw new DocumentReadException("変換した文書を表示できません");
             if (request != _officeRequest) return;
             SelectMode(first: false);
+            _convertingAutomatically = false;
             ModeStatusText.Text = string.Empty;
         }
         catch (DocumentReadException ex)
@@ -147,6 +166,7 @@ public partial class PreviewPanel
             if (!IsCurrent(gen) || request != _officeRequest) return;
             AppLog.Info($"原本どおりの表示にできない: {path}: {ex.Message}");
             SelectMode(first: true);
+            _convertingAutomatically = false;
             ModeStatusText.Text = ex is DocumentBusyException ? $"{engine} は使用中" : $"{engine} で変換不可";
             ModeStatusText.ToolTip = ex.Message;
         }
