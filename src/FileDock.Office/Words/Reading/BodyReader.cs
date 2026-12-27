@@ -58,8 +58,11 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
             switch (item.Name.LocalName)
             {
                 case "p":
-                    if (ReadParagraph(item, context, depth) is { } paragraph) target.Add(paragraph);
-                    if (endSection is not null && item.Child("pPr")?.Child("sectPr") is { } section) target = endSection(section);
+                    var paragraph = ReadParagraph(item, context, depth);
+                    if (paragraph is not null) target.Add(paragraph);
+                    if (endSection is null || item.Child("pPr")?.Child("sectPr") is not { } section) break;
+                    if (paragraph is not null) paragraph.EndsSection = true;
+                    target = endSection(section);
                     break;
                 case "tbl":
                     if (context.TableDepth < MaxTableDepth && ReadTable(item, context, depth + 1) is { } table) target.Add(table);

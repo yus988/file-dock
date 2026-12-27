@@ -26,6 +26,12 @@ internal sealed partial class Flow(WordDocument document, Frame target)
         /// <summary>直前の段落の、後ろの空き（まだ置いていない）。</summary>
         public double After;
 
+        /// <summary>次の段落の前の空きから差し引く分。ふつうは After と同じ。</summary>
+        public double Covered;
+
+        /// <summary>いま置いている段落の前の空きのうち、直前の段落の後ろの空きを越える分。</summary>
+        public double OwnSpace;
+
         /// <summary>段の頭（まだ何も置いていない）。</summary>
         public bool AtTop;
 
@@ -34,6 +40,12 @@ internal sealed partial class Flow(WordDocument document, Frame target)
     }
 
     private State _state = new() { AtTop = true, KeepsSpaceAtTop = true };
+
+    /// <summary>1 行も入らなくても置く場所（ページの頭で、まだ何も置いていない）。次のページに送っても、広くならない。</summary>
+    public bool IsForced => _state.AtTop && IsPageTop;
+
+    /// <summary>この段が、ページの頭から始まる（同じページの途中から始まった段組みではない）。</summary>
+    public bool IsPageTop { get; set; } = true;
 
     public ref State Current => ref _state;
 
@@ -97,13 +109,20 @@ internal sealed partial class Flow(WordDocument document, Frame target)
     /// <summary>段落の前の空きと、直前の段落の後ろの空きを合わせた、実際の空き（大きい方）。</summary>
     private double SpaceBefore(ParagraphBlock paragraph)
     {
+        var space = MeasureSpaceBefore(paragraph);
+        _state.OwnSpace = Math.Max(0, space - _state.After);
+        return space;
+    }
+
+    private double MeasureSpaceBefore(ParagraphBlock paragraph)
+    {
         var format = paragraph.Format;
         var before = format.BeforeAuto == true ? _state.AtTop ? 0 : AutoSpacing : format.BeforeLines is { } lines and not 0 ? lines * LineUnit : format.Before ?? 0;
-        if (_state.AtTop) return _state.KeepsSpaceAtTop ? before : 0;
+        if (_state is { AtTop: true, KeepsSpaceAtTop: false }) before = 0;
         var same = _state.Last is { } last && last.Style == paragraph.Style;
         // 同じスタイルの段落の間を空けない指定は、それを付けた段落の側の空きだけを消す
         var after = same && _state.Last!.Format.ContextualSpacing == true ? 0 : _state.After;
-        return after + (same && format.ContextualSpacing == true ? 0 : Math.Max(0, before - _state.After));
+        return after + (same && format.ContextualSpacing == true ? 0 : Math.Max(0, before - _state.Covered));
     }
 
     private double SpaceAfter(ParagraphBlock paragraph)
@@ -116,12 +135,12 @@ internal sealed partial class Flow(WordDocument document, Frame target)
     private double LineUnit => LinePitch > 0 ? LinePitch : Units.Point(12);
 
     /// <summary>置き終えた高さ（最後の段落の後ろの空きを含む）。</summary>
-    public double EndOfContent => _state.Y + (_state.AtTop ? 0 : _state.After);
+    public double EndOfContent => _state.Y + _state.After;
 
     // ---- 行の横の範囲 ----
 
     // これより狭いすき間には、文字を流さない
-    private const double MinimumGap = 24;
+    private const double MinimumGap = 18;
 
     /// <summary>上端 y・高さ height の行に使える範囲（左から順に）。図にふさがれていれば空で、blocked に次に試す位置を返す。</summary>
     private List<(double Left, double Right)> Openings(double left, double right, double y, double height, out double blocked)

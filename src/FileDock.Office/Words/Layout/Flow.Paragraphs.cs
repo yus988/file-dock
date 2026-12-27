@@ -24,8 +24,23 @@ internal sealed partial class Flow
         var isStart = cursor.Position == 0;
         if (isStart && format.PageBreakBefore == true && !_state.AtTop && !IsCell) return FlowOutcome.NeedsPage;
 
-        var forced = _state.AtTop;
+        var forced = IsForced;
         var (inlines, glyphs) = Shape(paragraph);
+        // セルの最後の、入れ子の表の後の空の段落は、高さが無い
+        if (IsCell && isStart && cursor.Block == blocks.Count - 1 && cursor.Block > 0 && blocks[cursor.Block - 1] is TableBlock && glyphs.Length == 0)
+        {
+            next = new Cursor(cursor.Block + 1);
+            _state.After = _state.Covered = 0;
+            return FlowOutcome.Done;
+        }
+        // セクションの終わりの印だけの段落も、高さが無い。前の段落の後ろの空きは残り、次の段落の前の空きは、この段落の後ろの空きの分だけ減る
+        if (paragraph.EndsSection && isStart && cursor.Block > 0 && glyphs.Length == 0)
+        {
+            next = new Cursor(cursor.Block + 1);
+            _state.Y += _state.After;
+            (_state.After, _state.Covered) = (0, SpaceAfter(paragraph));
+            return FlowOutcome.Done;
+        }
         var following = cursor.Block + 1 < blocks.Count ? blocks[cursor.Block + 1] as ParagraphBlock : null;
         bool joinsPrevious = isStart && !_state.AtTop && _state.Last is { } last && SharesBox(last, paragraph), joinsNext = following is not null && SharesBox(paragraph, following);
         var borders = format.Borders;
@@ -34,13 +49,19 @@ internal sealed partial class Flow
 
         var start = _state.Y + (isStart ? SpaceBefore(paragraph) : 0);
         var pitch = IsCell && !document.AdjustLineHeightInTable ? 0 : LinePitch;
-        AddFigures(paragraph, glyphs, inlines, cursor.Position, start);
+        // 図の位置の基準は、段落の前の空きの上
+        AddFigures(paragraph, glyphs, inlines, cursor.Position, isStart ? start - _state.OwnSpace : start);
 
         var breaker = new LineBreaker(glyphs, Tabs(paragraph)) { CompressPunctuation = document.CompressPunctuation && IsJustified(paragraph) };
         breaker.Rewind(cursor.Position);
         var rows = new List<Row>();
         var notes = new List<string>();
         var y = start + topInset;
+        // 段落の頭が図にふさがれて下がるときは、図の下に、段落の前の空きをもう一度取る
+        if (isStart && Exclusions.Count > 0 && _state.OwnSpace > 0) {
+            start = SkipBlocked(paragraph, start - _state.OwnSpace) + _state.OwnSpace;
+            y = start + topInset;
+        }
         var full = false;
         var breakKind = 0;
         while (true)
@@ -99,6 +120,14 @@ internal sealed partial class Flow
         return breakKind switch { BodyReader.PageBreak => FlowOutcome.PageBreak, BodyReader.ColumnBreak => FlowOutcome.ColumnBreak, _ => FlowOutcome.Done };
     }
 
+    /// <summary>段落を始められる高さ（y が図にすっかりふさがれていれば、その下）。</summary>
+    private double SkipBlocked(ParagraphBlock paragraph, double y)
+    {
+        double left = X + paragraph.Left + Math.Min(0, paragraph.FirstLine), right = Math.Max(left + 1, X + Width - paragraph.Right);
+        while (Openings(left, right, y, _state.OwnSpace + paragraph.Mark.Size, out var blocked).Count == 0 && double.IsFinite(blocked) && blocked > y) y = blocked;
+        return y;
+    }
+
     private static bool EndsWithBreak(Glyph[] glyphs)
     {
         for (var i = glyphs.Length - 1; i >= 0; i--)
@@ -129,16 +158,14 @@ internal sealed partial class Flow
                     }
                     openings = [(left, right)];
                 }
-                else if (isFirst && openings[0].Item1 < left)
-                {
-                    openings[0] = (left, openings[0].Item2);
-                }
             }
             var parts = new List<(TextLine, double)>();
             var breakKind = 0;
             for (var i = 0; i < openings.Count; i++)
             {
-                var x = openings[i].Item1 + (isFirst && i == 0 ? paragraph.FirstLine : 0);
+                // 1 行目の字下げは、図をよけた位置からも取る。ぶら下げの分は、図があれば左へ出さない
+                var x = openings[i].Item1;
+                if (isFirst && i == 0) x = Exclusions.Count == 0 || x < left ? left + paragraph.FirstLine : x + Math.Max(0, paragraph.FirstLine);
                 var available = Math.Max(1, openings[i].Item2 - x);
                 var line = breaker.Next(x - X, available);
                 var ended = breaker.AtEnd || line.BreakIndex >= 0;
@@ -213,11 +240,11 @@ internal sealed partial class Flow
         _state.Y = end + (finished ? bottomInset : 0);
         _state.AtTop = false;
         _state.Last = paragraph;
-        _state.After = finished ? SpaceAfter(paragraph) : 0;
+        _state.After = _state.Covered = finished ? SpaceAfter(paragraph) : 0;
         // 囲みの中で続く段落の間の空きは、上の段落の側の地の色で塗る
         if (finished && joinsNext && following is not null && HasBox(paragraph))
         {
-            var gap = SpaceBefore(following);
+            var gap = MeasureSpaceBefore(following);
             if (gap > 0) AddBoxSides(paragraph, _state.Y, _state.Y + gap);
         }
     }

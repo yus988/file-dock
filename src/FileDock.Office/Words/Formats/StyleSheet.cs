@@ -144,6 +144,9 @@ internal sealed class StyleSheet
         var size = Math.Clamp(format.Size ?? Units.Point(10), 0.7, 2200);
         var script = format.Script ?? 0;
         var latin = format.Ascii ?? "Times New Roman";
+        // 日本語の字の無い書体が指定されていれば、Word は MS 明朝で出す
+        var eastAsian = format.EastAsia ?? latin;
+        if (FontCatalog.IsInstalled(eastAsian) ? !FontCatalog.Resolve(eastAsian, true, false, false).TryGetGlyph('あ', out _) && !FontCatalog.Resolve(eastAsian, true, false, false).IsEastAsian : format.EastAsia is null) eastAsian = "MS Mincho";
         var shade = format.Shade is { A: > 0 } s ? s : (Color?)null;
         var color = format.Color?.Color ?? (WordColors.IsDark(shade) || shade is null && onDark ? System.Windows.Media.Colors.White : System.Windows.Media.Colors.Black);
         if (format.TextFill is { } fill) color = fill;
@@ -157,7 +160,9 @@ internal sealed class StyleSheet
         return _charStyles[(format, onDark)] = new CharStyle
         {
             Latin = latin,
-            EastAsian = format.EastAsia ?? (FontCatalog.Resolve(latin, false, false, false).IsEastAsian ? latin : "MS Mincho"),
+            EastAsian = eastAsian,
+            // 日本語の書体に Times New Roman を指定した文字では、Word は禁則をしない
+            IgnoresKinsoku = string.Equals(format.EastAsia, "Times New Roman", StringComparison.OrdinalIgnoreCase),
             Size = size,
             Bold = format.Bold ?? false,
             Italic = format.Italic ?? false,

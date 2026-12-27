@@ -105,13 +105,14 @@ internal sealed record BorderLine(string Kind, double Line, double Space, Color?
         }
     }
 
+    // 長さの割合は Word の PDF から
     private double[]? Dashes() => Kind switch
     {
         "dotted" => [1, 1],
-        "dashed" => [4, 4],
+        "dashed" => [3, 1],
         "dashSmallGap" => [4, 1.5],
-        "dotDash" => [4, 2, 1, 2],
-        "dotDotDash" => [4, 2, 1, 2, 1, 2],
+        "dotDash" => [3, 1, 1, 1],
+        "dotDotDash" => [3, 1, 1, 1, 1, 1],
         "dashDotStroked" => [4, 2],
         _ => null,
     };

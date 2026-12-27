@@ -35,13 +35,20 @@ internal sealed partial class Flow
         var rows = table.Rows.Count;
         if (cursor.IsFresh && table.Format.Position is not null && !IsCell && PlaceFloatingTable(table, layout, cursor, out next) is { } outcome) return outcome;
 
-        var forced = _state.AtTop;
-        var y = _state.Y + (_state.AtTop ? 0 : _state.After);
+        var forced = IsForced;
+        var y = _state.Y + _state.After;
         var left = X + TableOffset(table, layout);
         // 図をよけられないときは、図の下から始める
         if (Exclusions.Count > 0 && cursor.IsFresh)
-            while (Openings(left, left + layout.Width, y, Math.Min(layout.Heights[0], 40), out var blocked) is not [var only] || only.Right - only.Left < layout.Width - 1)
+            while (true)
             {
+                // 図の横に入るなら横へ、入らなければ図の下へ
+                var openings = Openings(X, Math.Max(X + Width, left + layout.Width), y, layout.TopLines[0] + layout.Heights[0], out var blocked);
+                if (openings.FirstOrDefault(o => o.Right - o.Left >= layout.Width - 1) is { Right: > 0 } fits)
+                {
+                    left = Math.Max(left, fits.Left);
+                    break;
+                }
                 if (!double.IsFinite(blocked) || blocked <= y || blocked > Bottom) break;
                 y = blocked;
             }
@@ -198,11 +205,11 @@ internal sealed partial class Flow
         var height = layout.TopLines.Sum() + layout.Heights.Sum();
         if (height > Geometry.Margin.Height || IsVertical) return null;
         string vertical = position.W("vertAnchor") ?? "margin", horizontal = position.W("horzAnchor") ?? "margin";
-        var textTop = _state.Y + (_state.AtTop ? 0 : _state.After);
+        var textTop = _state.Y + _state.After;
         var place = PlaceBox(horizontal, vertical, position.W("tblpXSpec"), position.W("tblpYSpec"), position.Length("tblpX") ?? 0, position.Length("tblpY") ?? 0, layout.Width, height, textTop);
         if (vertical == "text" && place.Bottom > Bottom + 0.5)
         {
-            if (!_state.AtTop) return FlowOutcome.Full;
+            if (!IsForced) return FlowOutcome.Full;
             return null;
         }
         // 段の左端に置く表は、線ではなく文字が揃う（ふつうの表と同じ）

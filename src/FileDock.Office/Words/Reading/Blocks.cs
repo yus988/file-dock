@@ -27,6 +27,9 @@ internal sealed class ParagraphBlock(ParagraphFormat format, string? style, Char
 
     public double FirstLine { get; set; }
 
+    /// <summary>セクションの終わりの印が付いている。</summary>
+    public bool EndsSection { get; set; }
+
     /// <summary>ページ番号など、置くページで変わる文字がある。</summary>
     public bool HasFields { get; set; }
 

@@ -38,14 +38,33 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
         DrawBorders(dc);
     }
 
+    /// <summary>セルの中身の左上（横書きのセルだけ。割り付けを調べる用）。</summary>
+    internal IEnumerable<(Frame Frame, double X, double Y, double From, double To)> Placements()
+    {
+        foreach (var (cell, from, to, height) in Contents)
+        {
+            if (TableLayout.IsSideways(cell)) continue;
+            var (left, y, _) = Origin(cell, from, to, height);
+            yield return (layout.FrameOf(cell), left, y - from, from, to);
+        }
+    }
+
+    /// <summary>セルの中身を描き始める位置と、中身に使える高さ。</summary>
+    private (double Left, double Top, double Inner) Origin(TableCell cell, double from, double to, double height)
+    {
+        // 文字は、左の線の太さの半分だけ右に寄る
+        var line = layout.Vertical(row, cell.Column)?.Width ?? 0;
+        double left = x + layout.Edges[cell.Column] + layout.Margin(cell).Left!.Value + line / 2 + layout.Spacing, y = Top + LineHeight + layout.TopMargin(row) + layout.Spacing;
+        var inner = height - LineHeight - layout.TopMargin(row) - layout.BottomMargin(row) - layout.Spacing * 2;
+        var shown = to - from;
+        if (from <= 0 && to >= layout.FrameOf(cell).Height && inner > shown && !TableLayout.IsSideways(cell)) y += cell.Format.VerticalAlignment switch { "center" => (inner - shown) / 2, "bottom" => inner - shown, _ => 0 };
+        return (left, y, inner);
+    }
+
     private void DrawContent(DrawingContext dc, TableCell cell, double from, double to, double height)
     {
         var frame = layout.FrameOf(cell);
-        var margin = layout.Margin(cell);
-        // 文字は、左の線の太さの半分だけ右に寄る
-        var line = layout.Vertical(row, cell.Column)?.Width ?? 0;
-        double left = x + layout.Edges[cell.Column] + margin.Left!.Value + line / 2 + layout.Spacing, y = Top + LineHeight + layout.TopMargin(row) + layout.Spacing;
-        var inner = height - LineHeight - layout.TopMargin(row) - layout.BottomMargin(row) - layout.Spacing * 2;
+        var (left, y, inner) = Origin(cell, from, to, height);
         if (TableLayout.IsSideways(cell))
         {
             var up = cell.Format.TextDirection is "btLr" or "lr";
@@ -59,10 +78,8 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
             dc.Pop();
             return;
         }
-        var shown = to - from;
-        if (from <= 0 && to >= frame.Height && inner > shown) y += cell.Format.VerticalAlignment switch { "center" => (inner - shown) / 2, "bottom" => inner - shown, _ => 0 };
         // 高さを固定した行では、入りきらない分が切れる
-        var clip = table.Rows[row].IsExact && shown > inner + 0.5;
+        var clip = table.Rows[row].IsExact && to - from > inner + 0.5;
         if (clip) dc.PushClip(new RectangleGeometry(new Rect(x + layout.Edges[cell.Column], Top, layout.CellWidth(cell), height)));
         frame.DrawPart(dc, left, y, from, to, layout.InnerWidth(cell));
         if (clip) dc.Pop();

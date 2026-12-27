@@ -23,10 +23,11 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     private int _column;
     private ColumnNotes _notes = null!;
 
-    // いまの段組みの始まり（同じページで段組みが替わることがある）と、これまでの段の中でいちばん下
+    // いまの段組みの始まり（同じページで段組みが替わることがある）と、これまでの段の中でいちばん下まで行った段の終わり
+    private double _pageTop;
     private double _regionTop;
     private double _regionBottom;
-    private double _deepest;
+    private Flow.State _deepest;
 
     /// <summary>段の高さを揃えるときの、仮の下端。</summary>
     private double? _limit;
@@ -37,7 +38,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     public bool IsTruncated { get; private set; }
 
     /// <summary>途中の状態の控え。</summary>
-    private sealed record Snapshot(Cursor Cursor, int Pages, int Items, int Behind, int Front, int RotatedItems, int Exclusions, Flow.State Flow, int Column, ColumnNotes Notes, double RegionTop, double RegionBottom, double Deepest,
+    private sealed record Snapshot(Cursor Cursor, int Pages, int Items, int Behind, int Front, int RotatedItems, int Exclusions, Flow.State Flow, int Column, ColumnNotes Notes, double RegionTop, double RegionBottom, Flow.State Deepest,
         double X, double Width, double Top, double Bottom);
 
     public List<Page> Run(IReadOnlyList<Section> sections)
@@ -98,7 +99,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         _flow.Exclusions.AddRange(format.Vertical ? exclusions.Select(e => e with { Bounds = ToLines(e.Bounds, format) }) : exclusions);
         if (_known.TryGetValue(_pages.Count - 1, out var known)) _flow.Exclusions.AddRange(known);
         _columns = [.. format.ColumnRects(body.Width).Select(c => (body.X + c.X, c.Width))];
-        (_regionTop, _regionBottom, _deepest) = (body.Top, body.Bottom, body.Top);
+        (_pageTop, _regionTop, _regionBottom, _deepest) = (body.Top, body.Top, body.Bottom, new Flow.State { Y = body.Top });
         StartColumn(0, keepsSpace);
     }
 
@@ -107,9 +108,8 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     private FlowGeometry Geometry(Page page, Rect column)
     {
         var format = page.Section;
-        // 「余白」の基準は、ヘッダーに押されて下がった本文ではなく、設定した余白の位置
-        var margin = new Rect(page.Body.X, Math.Abs(format.Top), page.Body.Width, Math.Max(1, format.PageHeight - Math.Abs(format.Top) - Math.Abs(format.Bottom)));
-        return new FlowGeometry(new Rect(0, 0, format.PageWidth, format.PageHeight), margin, column) { IsEvenPage = page.IsEven };
+        // 縦の「余白」の基準は、ヘッダー・フッターに押された後の本文の範囲
+        return new FlowGeometry(new Rect(0, 0, format.PageWidth, format.PageHeight), page.Body, column) { IsEvenPage = page.IsEven };
     }
 
     private FieldValues Fields(Page page) => new(page.Number, pageCount, _section.Format.PageStart is null ? pageCount : page.IndexInSection + 1, page.SectionIndex + 1, page.Section.PageFormat);
@@ -120,6 +120,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         var (x, width) = _columns[column];
         _notes = new ColumnNotes(notes, width);
         _flow.Notes = _notes;
+        _flow.IsPageTop = _regionTop <= _pageTop + 0.5;
         _flow.StartColumn(x, width, _regionTop, _limit ?? _regionBottom, keepsSpace);
         if (!_section.Format.Vertical) _flow.Geometry = Geometry(_pages[^1], new Rect(x, _pages[^1].Body.Y, width, _pages[^1].Body.Height));
     }
@@ -129,18 +130,20 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     {
         var format = _section.Format;
         // 前の段組みの脚注は、ページの下に残る
-        _regionTop = _deepest;
+        _regionTop = _deepest.Y + _deepest.After;
         var page = _pages[^1];
         var body = format.Vertical ? ToLines(page.Body, format) : page.Body;
         _columns = [.. format.ColumnRects(body.Width).Select(c => (body.X + c.X, c.Width))];
         (_flow.LinePitch, _flow.CharacterSpace) = (format.LinePitch, format.CharacterSpace);
         StartColumn(0, keepsSpace: true);
+        _flow.Current.Covered = _deepest.Covered;
+        _deepest = new Flow.State { Y = _regionTop };
     }
 
     /// <summary>いまの段を終える（脚注を下に置き、いちばん下の位置を覚える）。</summary>
     private void FinishColumn()
     {
-        _deepest = Math.Max(_deepest, _columns.Count > 1 || _flow.Current.AtTop ? _flow.Current.Y : _flow.EndOfContent);
+        if (_flow.EndOfContent >= _deepest.Y + _deepest.After) _deepest = _flow.Current;
         if (_notes.Ids.Count == 0) return;
         _notes.Place(_pages[^1].Text, _flow.X, _regionBottom);
         _regionBottom -= _notes.Height;
@@ -149,7 +152,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     }
 
     /// <summary>次の段（無ければ次のページ）へ。段の高さを揃えている途中で、段が尽きたら false。</summary>
-    private bool NextColumn()
+    private bool NextColumn(bool isSectionStart)
     {
         if (_column + 1 < _columns.Count)
         {
@@ -161,7 +164,8 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         }
         if (_limit is not null) return false;
         FinishColumn();
-        NewPage(keepsSpace: false);
+        // セクションの最初の段落は、次のページに送っても、前の空きを残す
+        NewPage(keepsSpace: isSectionStart);
         return true;
     }
 
@@ -172,7 +176,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         AddSeparators(page);
         if (format.VerticalAlignment is "center" or "bottom" && !format.Vertical && page.SectionIndex == _sectionIndex)
         {
-            var slack = page.Body.Bottom - _deepest;
+            var slack = page.Body.Bottom - _deepest.Y;
             if (slack > 0) page.Shift = format.VerticalAlignment == "center" ? slack / 2 : slack;
         }
     }
@@ -180,7 +184,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     private void AddSeparators(Page page)
     {
         if (!_section.Format.ColumnSeparator || _columns.Count < 2 || _pages.Count == 0) return;
-        double top = _regionTop, bottom = Math.Max(_deepest, _flow.Current.Y);
+        double top = _regionTop, bottom = Math.Max(_deepest.Y, _flow.Current.Y);
         if (bottom - top < 1) return;
         for (var i = 0; i + 1 < _columns.Count; i++)
         {
@@ -226,7 +230,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
             document.Cancellation.ThrowIfCancellationRequested();
             var before = Take(cursor);
             var keeps = cursor.IsFresh && blocks[cursor.Block] is ParagraphBlock { Format.KeepNext: true };
-            if (keeps && chain is null && !_flow.Current.AtTop) chain = before;
+            if (keeps && chain is null && !_flow.IsForced) chain = before;
             var outcome = _flow.Place(blocks, cursor, out var next);
             var page = _pages.Count - 1;
             if (_flow.Overlap is { } overlap && _pageStart is not null && restarts < MaxRestarts)
@@ -262,7 +266,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
                 FinishColumn();
                 NewPage(keepsSpace: false);
             }
-            else if (!NextColumn())
+            else if (!NextColumn(next == Cursor.Start))
             {
                 return false;
             }

@@ -128,9 +128,9 @@ internal sealed partial class Flow
             frame = FrameLayout.Create(document, inner, width.Value, IsVertical, fields: Fields, ignoreFrames: true);
         }
         var height = format.Length("h") is { } h ? format.W("hRule") == "exact" ? h : Math.Max(h, frame.Height) : frame.Height;
-        var place = PlaceBox(format.W("hAnchor") ?? "text", format.W("vAnchor") ?? "text", format.W("xAlign"), format.W("yAlign"), format.Length("x") ?? 0, format.Length("y") ?? 0, width.Value, height, _state.Y + (_state.AtTop ? 0 : _state.After));
+        var place = PlaceBox(format.W("hAnchor") ?? "text", format.W("vAnchor") ?? "text", format.W("xAlign"), format.W("yAlign"), format.Length("x") ?? 0, format.Length("y") ?? 0, width.Value, height, _state.Y + _state.After);
         double sideGap = format.Length("hSpace") ?? 0, topGap = format.Length("vSpace") ?? 0;
-        if (place.Top > Bottom && !_state.AtTop) return FlowOutcome.Full;
+        if (place.Top > Bottom && !IsForced) return FlowOutcome.Full;
         Figures.Front.Add(new PlacedFigure(-1, dc => frame.Draw(dc, place.X, place.Y)));
         Exclude(new Exclusion(new Rect(place.X - sideGap, place.Y - topGap, place.Width + sideGap * 2, place.Height + topGap * 2), "bothSides", format.W("wrap") is "notBeside" or "topAndBottom", format), place.Y);
         return FlowOutcome.Done;

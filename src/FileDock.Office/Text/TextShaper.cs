@@ -196,7 +196,7 @@ internal static class TextShaper
             }
             if (a.IsEastAsian || b.IsEastAsian)
             {
-                a.CanBreakAfter = !kinsoku.CannotEnd(a.CodePoint) && !kinsoku.CannotStart(b.CodePoint);
+                a.CanBreakAfter = !(kinsoku.CannotEnd(a.CodePoint) && !a.Style.IgnoresKinsoku) && !(kinsoku.CannotStart(b.CodePoint) && !b.Style.IgnoresKinsoku);
                 continue;
             }
             // 英文の語の中のハイフン
