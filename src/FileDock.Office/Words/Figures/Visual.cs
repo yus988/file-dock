@@ -38,7 +38,7 @@ internal abstract class Visual
 
 internal sealed class PictureVisual(ShapeAppearance shape, XElement picture, DrawingScope scope) : Visual
 {
-    protected override void Draw(DrawingContext dc, Rect bounds) => ShapePainter.PaintPicture(dc, shape, picture, bounds, scope, FlipH, FlipV);
+    protected override void Draw(DrawingContext dc, Rect bounds) => ShapePainter.PaintPicture(dc, shape, picture, bounds, scope, FlipH, FlipV, Rotation);
 }
 
 internal sealed class ChartVisual(string part, DrawingScope scope, CancellationToken cancellationToken) : Visual
@@ -85,7 +85,7 @@ internal sealed class ShapeVisual(ShapeAppearance shape, DrawingScope scope) : V
 
     protected override void Draw(DrawingContext dc, Rect bounds)
     {
-        var area = ShapePainter.Paint(dc, shape, bounds, scope, FlipH, FlipV);
+        var area = ShapePainter.Paint(dc, shape, bounds, scope, FlipH, FlipV, Rotation);
         if (DrawingText is not null)
         {
             DrawingText.Draw(dc, area);

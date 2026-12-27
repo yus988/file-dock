@@ -38,6 +38,7 @@ internal sealed class WordDocument
         Kinsoku = ReadKinsoku();
         CompressPunctuation = _settings.Val("characterSpacingControl") is "compressPunctuation" or "compressPunctuationAndJapaneseKana";
         AdjustLineHeightInTable = _settings?.Child("compat").Flag("adjustLineHeightInTable") == true;
+        ExpandShiftReturn = _settings?.Child("compat").Flag("doNotExpandShiftReturn") != true;
         if (_settings.Flag("displayBackgroundShape") == true && Root.Child("background") is { } background) Background = Colors.Read(background, "color");
     }
 
@@ -74,6 +75,9 @@ internal sealed class WordDocument
 
     /// <summary>表の中でも文書グリッドに合わせる（ふつうは合わせない）。</summary>
     public bool AdjustLineHeightInTable { get; }
+
+    /// <summary>両端揃えの段落で、改行（Shift+Enter）で終わる行も広げる。</summary>
+    public bool ExpandShiftReturn { get; }
 
     /// <summary>ページの色。</summary>
     public Color? Background { get; }

@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using FileDock.Office.Text;
 using FileDock.Office.Words.Formats;
+using FileDock.Office.Words.Layout;
 
 namespace FileDock.Office.Words.Reading;
 
@@ -45,6 +46,9 @@ internal sealed class TableBlock : Block
     public required IReadOnlyList<TableRow> Rows { get; init; }
 
     public int Columns => Grid.Length;
+
+    /// <summary>組んだ寸法（同じ幅なら使い回す）。</summary>
+    public TableLayout? Layout { get; set; }
 }
 
 internal sealed class TableRow
@@ -89,7 +93,7 @@ internal sealed record FieldTag(FieldKind Kind, string? Format);
 internal sealed record NoteReference(string Id);
 
 /// <summary>文字の飾りのうち、共通の描き方に無いもの（囲み線・圏点）。TextInline の Tag に付ける。</summary>
-internal sealed record TextDecoration(BorderLine? Border, string? Emphasis);
+internal sealed record RunDecoration(BorderLine? Border, string? Emphasis);
 
 /// <summary>セクション（同じ用紙・段組み・ヘッダーの範囲）。</summary>
 internal sealed record Section(SectionFormat Format, List<Block> Blocks);

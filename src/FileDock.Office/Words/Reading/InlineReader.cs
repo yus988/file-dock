@@ -73,7 +73,7 @@ internal sealed partial class BodyReader
         CharStyle? cached = null;
         CharStyle Style() => cached ??= _styles.ToCharStyle(format, state.OnDark);
         var border = format.Border is { IsVisible: true } visible ? visible : null;
-        var decoration = border is not null || format.Emphasis is not (null or "none") ? new TextDecoration(border, format.Emphasis is "none" ? null : format.Emphasis) : null;
+        var decoration = border is not null || format.Emphasis is not (null or "none") ? new RunDecoration(border, format.Emphasis is "none" ? null : format.Emphasis) : null;
 
         foreach (var item in run.Elements())
         {
@@ -150,7 +150,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    private static void AddText(RunState state, string text, CharStyle style, TextDecoration? decoration)
+    private static void AddText(RunState state, string text, CharStyle style, RunDecoration? decoration)
     {
         if (text.Length == 0) return;
         // 文字の中の改行は、空白として扱われる

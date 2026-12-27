@@ -1,0 +1,190 @@
+using FileDock.Office.Words.Formats;
+using FileDock.Office.Words.Reading;
+
+namespace FileDock.Office.Words.Layout;
+
+/// <summary>組み終えた表の寸法。Edges は列の境目（表の左端から）。行の高さは、上の罫線の分を含まない。</summary>
+internal sealed class TableLayout
+{
+    private readonly TableBlock _table;
+    private readonly CellMargins _margins;
+    private readonly Dictionary<TableCell, Frame> _frames = [];
+    private readonly Dictionary<(int Row, int Column), int> _merges = [];
+    private readonly BorderLine?[,] _horizontal;
+    private readonly BorderLine?[,] _vertical;
+
+    public TableLayout(WordDocument document, TableBlock table, double available, Func<ParagraphBlock, (double Word, double Line)> measure)
+    {
+        _table = table;
+        Available = available;
+        _margins = CellMargins.Over(new CellMargins(0, Units.Twip(108), 0, Units.Twip(108)), table.Format.Margins);
+        var widths = TableColumns.Resolve(table, available, c => (Margin(c).Left!.Value, Margin(c).Right!.Value), (c, margin) => Extent(c, margin, measure));
+        Edges = new double[widths.Length + 1];
+        for (var i = 0; i < widths.Length; i++) Edges[i + 1] = Edges[i] + widths[i];
+
+        FindMerges();
+        (_horizontal, _vertical) = ResolveBorders();
+        TopLines = new double[table.Rows.Count + 1];
+        for (var r = 0; r <= table.Rows.Count; r++)
+            for (var c = 0; c < table.Columns; c++) TopLines[r] = Math.Max(TopLines[r], _horizontal[r, c]?.Width ?? 0);
+        Heights = new double[table.Rows.Count];
+        MeasureRows(document);
+    }
+
+    public double Available { get; }
+
+    public double[] Edges { get; }
+
+    public double Width => Edges[^1];
+
+    /// <summary>行の上の罫線の太さ（最後の 1 つは、表の下の線）。</summary>
+    public double[] TopLines { get; }
+
+    public double[] Heights { get; }
+
+    public Frame FrameOf(TableCell cell) => _frames[cell];
+
+    /// <summary>縦の結合の終わりの行。結合していなければ、その行。</summary>
+    public int LastRowOf(int row, TableCell cell) => _merges.GetValueOrDefault((row, cell.Column), row);
+
+    public BorderLine? Horizontal(int row, int column) => _horizontal[row, column];
+
+    public BorderLine? Vertical(int row, int edge) => _vertical[row, edge];
+
+    /// <summary>セルの余白。上下は、行の中でいちばん大きいものに揃う。</summary>
+    public CellMargins Margin(TableCell cell) => CellMargins.Over(_margins, cell.Format.Margins);
+
+    public double TopMargin(int row) => _table.Rows[row].Cells.Select(c => Margin(c).Top!.Value).DefaultIfEmpty().Max();
+
+    public double BottomMargin(int row) => _table.Rows[row].Cells.Select(c => Margin(c).Bottom!.Value).DefaultIfEmpty().Max();
+
+    public double CellWidth(TableCell cell) => Edges[Math.Min(cell.Column + cell.Span, Edges.Length - 1)] - Edges[cell.Column];
+
+    public double InnerWidth(TableCell cell) => Math.Max(4, CellWidth(cell) - Margin(cell).Left!.Value - Margin(cell).Right!.Value - Spacing * 2);
+
+    public double Spacing => _table.Format.CellSpacing ?? 0;
+
+    public static bool IsSideways(TableCell cell) => cell.Format.TextDirection is "tbRl" or "btLr" or "tbRlV" or "rl" or "lr";
+
+    private static (double, double) Extent(TableCell cell, double margin, Func<ParagraphBlock, (double Word, double Line)> measure)
+    {
+        double word = 0, line = 0;
+        if (IsSideways(cell)) return (margin + 16, margin + 16);
+        foreach (var block in cell.Blocks)
+        {
+            if (block is ParagraphBlock paragraph)
+            {
+                var (w, l) = measure(paragraph);
+                var indent = Math.Max(0, paragraph.Left) + Math.Max(0, paragraph.Right);
+                word = Math.Max(word, w + indent);
+                line = Math.Max(line, l + indent + Math.Max(0, paragraph.FirstLine));
+            }
+            else if (block is TableBlock inner)
+            {
+                var width = inner.Format.Width is { Kind: WidthKind.Fixed } fixedWidth ? fixedWidth.Value : inner.Grid.Sum();
+                (word, line) = (Math.Max(word, width), Math.Max(line, width));
+            }
+        }
+        return (word + margin, line + margin);
+    }
+
+    private void FindMerges()
+    {
+        for (var r = 0; r < _table.Rows.Count; r++)
+        {
+            foreach (var cell in _table.Rows[r].Cells)
+            {
+                if (cell.Continues) continue;
+                var last = r;
+                while (last + 1 < _table.Rows.Count && _table.Rows[last + 1].Cells.Any(c => c.Continues && c.Column == cell.Column)) last++;
+                if (last > r) _merges[(r, cell.Column)] = last;
+            }
+        }
+    }
+
+    // ---- 行の高さ ----
+
+    private void MeasureRows(WordDocument document)
+    {
+        var merged = new List<(int Row, int Last, double Height)>();
+        for (var r = 0; r < _table.Rows.Count; r++)
+        {
+            document.Cancellation.ThrowIfCancellationRequested();
+            var row = _table.Rows[r];
+            double top = TopMargin(r), bottom = BottomMargin(r), height = 0;
+            foreach (var cell in row.Cells)
+            {
+                if (cell.Continues) continue;
+                double needed;
+                if (IsSideways(cell))
+                {
+                    // 縦書きのセルは、行の高さが「1 行の長さ」になる。決まっていなければ、折り返さない長さにする
+                    var length = row.Height is { } fixedHeight ? Math.Max(8, fixedHeight - top - bottom) : 5000;
+                    var frame = FrameLayout.Create(document, cell.Blocks, length, cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", isCell: true);
+                    if (row.Height is null) frame = FrameLayout.Create(document, cell.Blocks, length = Math.Clamp(frame.ContentRight + 0.1, 8, 600), cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", isCell: true);
+                    _frames[cell] = frame;
+                    needed = length;
+                }
+                else
+                {
+                    needed = (_frames[cell] = FrameLayout.Create(document, cell.Blocks, InnerWidth(cell), isCell: true)).Height;
+                }
+                var last = LastRowOf(r, cell);
+                if (last == r) height = Math.Max(height, needed);
+                else merged.Add((r, last, needed));
+            }
+            // 結合したセルだけの行にも、空の 1 行分の高さがある
+            height += top + bottom + Spacing * 2;
+            Heights[r] = row.Height is not { } specified ? height : row.IsExact ? Math.Max(0.5, specified - TopLines[r]) : Math.Max(height, specified);
+        }
+        // 結合したセルの中身が長ければ、最後の行を伸ばす
+        foreach (var (row, last, needed) in merged)
+        {
+            var have = -TopMargin(row) - BottomMargin(last);
+            for (var i = row; i <= last; i++) have += Heights[i] + (i > row ? TopLines[i] : 0);
+            if (needed > have && !_table.Rows[last].IsExact) Heights[last] += needed - have;
+        }
+    }
+
+    // ---- 罫線 ----
+
+    private (BorderLine?[,], BorderLine?[,]) ResolveBorders()
+    {
+        int rows = _table.Rows.Count, columns = _table.Columns;
+        var horizontal = new BorderLine?[rows + 1, columns];
+        var vertical = new BorderLine?[rows, columns + 1];
+        var owners = new TableCell?[rows, columns];
+        for (var r = 0; r < rows; r++)
+            foreach (var cell in _table.Rows[r].Cells)
+                for (var c = cell.Column; c < Math.Min(columns, cell.Column + cell.Span); c++) owners[r, c] = cell;
+
+        for (var r = 0; r <= rows; r++)
+        {
+            for (var c = 0; c < columns; c++)
+            {
+                TableCell? above = r > 0 ? owners[r - 1, c] : null, below = r < rows ? owners[r, c] : null;
+                if (below is { Continues: true }) continue; // 結合の中には線が無い
+                var table = Lines(Math.Min(r, rows - 1));
+                var outer = above is null || below is null;
+                horizontal[r, c] = above is null && below is null ? null
+                    : Choose(above?.Format.Borders?.Bottom, below?.Format.Borders?.Top, outer ? above is null ? table?.Top : table?.Bottom : table?.InsideH);
+            }
+        }
+        for (var r = 0; r < rows; r++)
+        {
+            var table = Lines(r);
+            for (var c = 0; c <= columns; c++)
+            {
+                TableCell? left = c > 0 ? owners[r, c - 1] : null, right = c < columns ? owners[r, c] : null;
+                if (left is not null && ReferenceEquals(left, right) || left is null && right is null) continue;
+                vertical[r, c] = Choose(left?.Format.Borders?.Right, right?.Format.Borders?.Left, left is null ? table?.Left : right is null ? table?.Right : table?.InsideV);
+            }
+        }
+        return (horizontal, vertical);
+
+        Borders? Lines(int row) => Borders.Over(_table.Format.Borders, _table.Rows[row].Borders);
+
+        // セルに書いてある線が、表の線より優先。両方のセルに書いてあれば太い方
+        static BorderLine? Choose(BorderLine? a, BorderLine? b, BorderLine? table) => a is null && b is null ? table : BorderLine.Stronger(a, b);
+    }
+}

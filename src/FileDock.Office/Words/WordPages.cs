@@ -2,15 +2,50 @@ using System.Windows;
 using System.Windows.Media;
 using FileDock.Documents;
 using FileDock.Documents.Ooxml;
+using FileDock.Office.Drawings;
+using FileDock.Office.Words.Formats;
+using FileDock.Office.Words.Layout;
+using FileDock.Office.Words.Reading;
 
 namespace FileDock.Office.Words;
 
-/// <summary>Word の文書。</summary>
+/// <summary>Word の文書。開くときに全ページの割り付けまで済ませる。</summary>
 internal sealed class WordPages : OfficePages
 {
-    public WordPages(OoxmlPackage package, CancellationToken cancellationToken) => throw new DocumentReadException("この文書は表示できません");
+    private readonly WordDocument _document;
+    private readonly HeaderFooter _headers;
+    private readonly List<Page> _pages;
 
-    public override IReadOnlyList<Size> PageSizes => [];
+    public WordPages(OoxmlPackage package, CancellationToken cancellationToken)
+    {
+        _document = new WordDocument(package, cancellationToken);
+        var body = _document.Root.Child("body") ?? throw new DocumentReadException("文書の本文がないため表示できません");
+        var numbers = new NoteNumbers(_document.FootnoteFormat, _document.EndnoteFormat);
+        var sections = new BodyReader(_document, _document.MainScope, numbers).ReadSections(body);
+        var notes = new NoteStore(_document, numbers);
+        sections[^1].Blocks.AddRange(notes.Endnotes());
+        _headers = new HeaderFooter(_document);
+        _headers.Preload(sections);
 
-    public override void DrawPage(int index, DrawingContext dc) { }
+        _pages = new Paginator(_document, _headers, notes, 1).Run(sections);
+        // 本文の中に「全ページ数」があれば、数が決まってから組み直す
+        if (_pages.Count != 1 && sections.Any(s => s.Blocks.OfType<ParagraphBlock>().Any(p => p.HasFields))) _pages = new Paginator(_document, _headers, notes, _pages.Count).Run(sections);
+        PageSizes = [.. _pages.Select(p => p.Size)];
+    }
+
+    public override IReadOnlyList<Size> PageSizes { get; }
+
+    /// <summary>組み終えたページ（試験用）。</summary>
+    internal IReadOnlyList<Page> Pages => _pages;
+
+    public override void DrawPage(int index, DrawingContext dc)
+    {
+        var page = _pages[index];
+        if (_document.Background is { } background) dc.DrawRectangle(ColorReader.Brush(background), null, new Rect(page.Size));
+        var fields = new FieldValues(page.Number, _pages.Count, _pages.Count(p => p.SectionIndex == page.SectionIndex), page.SectionIndex + 1, page.Section.PageFormat);
+        foreach (var frame in _headers.Frames(page, fields)) frame.Draw(dc, 0, 0);
+        PageBorders.Draw(dc, page, _document.Colors, front: false);
+        page.DrawText(dc);
+        PageBorders.Draw(dc, page, _document.Colors, front: true);
+    }
 }

@@ -148,14 +148,8 @@ internal sealed class DrawingReader(BodyReader reader)
         return children;
     }
 
-    private GroupVisual ReadCanvas(XElement canvas, int depth)
-    {
-        // キャンバスの大きさは外側の extent と同じ。子の座標はそのまま EMU なので、大きさ 0 = 等倍とする
-        var children = ReadChildren(canvas, depth);
-        var background = canvas.Child("bg");
-        if (background is { HasElements: true }) children.Insert(0, (new ShapeVisual(new ShapeAppearance(new XElement("spPr", background.Elements())), _scope), Rect.Empty));
-        return new GroupVisual(new Rect(0, 0, 0, 0), [.. children.Where(c => !c.Item2.IsEmpty)]);
-    }
+    // キャンバスの大きさは外側の extent と同じで、子の座標はそのまま EMU なので、等倍（大きさ 0）で並べる
+    private GroupVisual ReadCanvas(XElement canvas, int depth) => new(new Rect(0, 0, 0, 0), ReadChildren(canvas, depth));
 
     /// <summary>SmartArt。Office が書き残した、描いた後の図形の並びを使う。</summary>
     private GroupVisual? ReadDiagram()
