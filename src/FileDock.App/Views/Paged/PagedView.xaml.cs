@@ -35,6 +35,11 @@ public partial class PagedView : UserControl
         ZoomOutButton.Click += (_, _) => ZoomBy(1 / 1.25);
         ZoomInButton.Click += (_, _) => ZoomBy(1.25);
         FitWidthButton.Click += (_, _) => _pages.SetMode(PageZoomMode.FitWidth);
+        OriginalButton.Click += (_, _) =>
+        {
+            OriginalButton.IsEnabled = false;
+            OriginalRequested?.Invoke(this, EventArgs.Empty);
+        };
         FitPageButton.Click += (_, _) => _pages.SetMode(PageZoomMode.FitPage);
         ListButton.Checked += (_, _) => OnListToggled(true);
         ListButton.Unchecked += (_, _) => OnListToggled(false);
@@ -42,6 +47,21 @@ public partial class PagedView : UserControl
         PageBox.GotKeyboardFocus += (_, _) => PageBox.SelectAll();
         PageBox.LostKeyboardFocus += (_, _) => UpdatePageText();
         SizeChanged += (_, e) => FitToolbar(e.NewSize.Width);
+    }
+
+    /// <summary>「原本どおりに表示」を押した。</summary>
+    public event EventHandler? OriginalRequested;
+
+    /// <summary>「原本どおりに表示」のボタンの説明。null なら出さない。</summary>
+    public string? OriginalHint
+    {
+        get => OriginalButton.ToolTip as string;
+        set
+        {
+            OriginalButton.ToolTip = value;
+            OriginalButton.IsEnabled = true;
+            OriginalButton.Visibility = value is null ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
     /// <summary>ページの一覧を開いた・閉じた（使う側が覚える）。</summary>
@@ -117,6 +137,7 @@ public partial class PagedView : UserControl
         _strip.SetSource(null);
         _source?.Dispose();
         _source = null;
+        OriginalHint = null;
         PageBox.Text = string.Empty;
         PageCountText.Text = string.Empty;
         NoteBorder.Visibility = Visibility.Collapsed;

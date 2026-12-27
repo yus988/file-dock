@@ -103,6 +103,7 @@ public partial class PreviewPanel : UserControl
         InitializeWaveform();
         InitializePages();
         InitializeModes();
+        InitializeOffice();
         InitializeText();
         if (!_quickLook) OnActiveTabChanged();
     }

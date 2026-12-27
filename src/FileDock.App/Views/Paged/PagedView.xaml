@@ -35,6 +35,8 @@
                           Data="M1,1 V13 M15,1 V13 M4,7 H12 M6.5,4.5 L4,7 L6.5,9.5 M9.5,4.5 L12,7 L9.5,9.5" />
                 </Button>
                 <Button x:Name="FitPageButton" Style="{StaticResource ToolButton}" Content="&#xE9A6;" ToolTip="ページ全体を表示" />
+                <!-- 右端: 自動で「原本どおり」にしない・できなかった文書だけ（PreviewPanel.Office.cs）。ほかのボタンは動かさない -->
+                <Button x:Name="OriginalButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE72C;" Visibility="Collapsed" />
             </DockPanel>
         </Border>
 

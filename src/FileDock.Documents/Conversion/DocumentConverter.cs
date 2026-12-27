@@ -139,7 +139,7 @@ public sealed class DocumentConverter : IDisposable
         if (Lookup(key, path, target, officeOnly) is { } cached) return cached;
         var engines = EnginesFor(path, target, officeOnly).Where(e => e.CanRun && !HasFailed(key, e)).ToList();
         if (officeOnly && engines.Count == 0 && EnginesFor(path, target, officeOnly).FirstOrDefault(e => e.IsInstalled && !e.CanRun) is { } busy)
-            throw new DocumentBusyException($"{busy.Name} が使用中か、応答しなかったため、いまは変換できません（{busy.Name} を閉じてから「原本どおり」を押すと、変換します）");
+            throw new DocumentBusyException($"{busy.Name} が使用中か、応答しなかったため、いまは変換できません。{busy.Name} を閉じてから押すと変換します");
         if (engines.Count == 0) throw new DocumentReadException("この種類の文書を表示できませんでした");
 
         var folder = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
