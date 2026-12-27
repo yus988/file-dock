@@ -10,6 +10,7 @@ namespace FileDock.App.Capture;
 /// tabstrip = 各グループのタブ帯の行数・タブの幅・あふれを標準出力へ、
 /// tabsearch[:文字] = タブの検索（Ctrl+E）を開いて絞り込む（本体の PNG に写る）、
 /// overflow[:文字] = アクティブなグループの「▾」の一覧を開いて絞り込み、&lt;出力名&gt;-overflow.png に保存する
+/// tabhover:on|off・tabclose:番号 = タブのいちばん多いグループで、タブ帯にマウスがある状態・タブを閉じる操作を試す
 /// （一覧は Popup なので、画面の外ではなく screen:x:y で指定した画面の位置（物理ピクセル）に出す。省略時は (-1000,-1300)）。
 /// </summary>
 internal static class TabStripCapture
@@ -20,6 +21,21 @@ internal static class TabStripCapture
         switch (parts[0].ToLowerInvariant())
         {
             case "tabstrip":
+                window.UpdateLayout();
+                Report(window);
+                return true;
+            case "tabhover":
+                // tabhover:on|off = アクティブなグループのタブ帯にマウスを載せた・離れたのと同じ
+                LargestGroup(window)?.SetPointerOverForCapture(parts.Length < 2 || parts[1] != "off");
+                await Task.Delay(100);
+                window.UpdateLayout();
+                Report(window);
+                return true;
+            case "tabclose":
+                // tabclose:番号 = アクティブなグループの、その番号（1 から）のタブを閉じる
+                if (LargestGroup(window) is { } target && parts.Length > 1 && int.TryParse(parts[1], out var index) && index >= 1 && index <= target.Group.Items.Count)
+                    window.DockManager.RequestClose(target.Group.Items[index - 1]);
+                await Task.Delay(200);
                 window.UpdateLayout();
                 Report(window);
                 return true;
@@ -49,6 +65,9 @@ internal static class TabStripCapture
         }
         return false;
     }
+
+    private static Docking.DockGroupControl? LargestGroup(MainWindow window) =>
+        window.DockManager.MainHost.GroupControls.OrderByDescending(c => c.Group.Items.Count).FirstOrDefault();
 
     private static Brush ThemeBackground(MainWindow window) =>
         window.TryFindResource("MenuBackgroundBrush") as Brush ?? Brushes.White;

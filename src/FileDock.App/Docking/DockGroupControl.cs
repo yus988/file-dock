@@ -265,6 +265,9 @@ internal sealed class DockGroupControl : Grid
         UpdateState();
     }
 
+    /// <summary>確認用（キャプチャモード）: タブ帯にマウスがある・ないのと同じにする。</summary>
+    internal void SetPointerOverForCapture(bool over) => _tabs.IsPointerOver = over;
+
     /// <summary>タブの並べ方の設定（DockManager.SetTabStripOptions）を反映する。</summary>
     public void ApplyTabStripOptions()
     {
