@@ -18,15 +18,22 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 見方が 2 つある種類（Markdown・HTML・SVG の「プレビュー | ソース」、Excel の「表 | 印刷イメージ」、CSV の「表 | テキスト」）の切り替え。
-             上端に固定（どちらでも同じ位置・同じ幅。PreviewPanel.Modes.cs） -->
+        <!-- 見方が 2 つある種類（Markdown・HTML・SVG の「プレビュー | ソース」、Excel の「表 | 印刷イメージ」、CSV の「表 | テキスト」、
+             Word・PowerPoint の「簡易表示 | 原本どおり」）の切り替え。上端に固定（どちらでも同じ位置・同じ幅。PreviewPanel.Modes.cs） -->
         <Border x:Name="ModeBar" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="8,5,8,5">
-            <Border HorizontalAlignment="Left" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CornerRadius="4">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="FirstModeButton" Style="{StaticResource SegmentButton}" />
-                    <RadioButton x:Name="SecondModeButton" Style="{StaticResource SegmentButton}" />
-                </StackPanel>
-            </Border>
+            <DockPanel>
+                <Border HorizontalAlignment="Left" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CornerRadius="4">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="FirstModeButton" Style="{StaticResource SegmentButton}" />
+                        <RadioButton x:Name="SecondModeButton" Style="{StaticResource SegmentButton}" />
+                    </StackPanel>
+                </Border>
+                <!-- Word・PowerPoint だけ: 自動の変換と、その様子（PreviewPanel.Office.cs）。文字が変わっても、ほかの部品は動かない -->
+                <CheckBox x:Name="AutoConvertCheck" DockPanel.Dock="Right" Visibility="Collapsed" Focusable="False" Content="自動で変換" VerticalAlignment="Center" Margin="8,0,2,0"
+                          ToolTip="選んだ文書を、裏で Word・PowerPoint に渡して、原本どおりの表示に自動で切り替える" />
+                <TextBlock x:Name="ModeStatusText" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </DockPanel>
         </Border>
 
         <!-- ページのある文書（PDF・PDF に変換した Office の文書・複数ページの TIFF）。余白なしで端まで使う -->

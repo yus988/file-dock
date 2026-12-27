@@ -70,6 +70,7 @@ internal static class RunReader
             Spacing = Units.CentiPoint(Units.Number(Attribute("spc")) ?? 0) * scale,
             Rise = rise,
             ScriptScale = rise == 0 ? 1 : 2.0 / 3,
+            YenForBackslash = Attribute("lang")?.StartsWith("ja", StringComparison.OrdinalIgnoreCase) == true,
             PreferEastAsian = Attribute("lang") is { } lang && (lang.StartsWith("ja", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ko", StringComparison.OrdinalIgnoreCase)),
         };
     }

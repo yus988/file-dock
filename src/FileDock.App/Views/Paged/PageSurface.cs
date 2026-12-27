@@ -122,6 +122,37 @@ internal sealed class PageSurface : ScrollViewer
         CurrentPageChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// 同じ文書の、別の描き方に差し替える。ページ・位置・倍率はそのままで、描き終えるまでは前の絵を出しておく（ちらつかない）。
+    /// </summary>
+    public void ReplaceSource(IPageSource source)
+    {
+        if (_source is null || PageLayout.Pages.Length == 0)
+        {
+            SetSource(source, _mode);
+            return;
+        }
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        _generation++;
+        _renderTimer.Stop();
+        _source = source;
+        // 描き方が違うと、ページ数が変わることがある
+        var count = source.PageSizes.Count;
+        foreach (var (index, slot) in _slots.ToList())
+        {
+            slot.RenderedWidth = 0;
+            slot.Failed = false;
+            if (index < count) continue;
+            _canvas.Children.Remove(slot.Frame);
+            if (slot.Number is { } number) _canvas.Children.Remove(number);
+            _slots.Remove(index);
+        }
+        if (CurrentPage >= count) CurrentPage = Math.Max(0, count - 1);
+        Relayout();
+        CurrentPageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     // ---- ページ送り・拡大 ----
 
     public void GoToPage(int index)

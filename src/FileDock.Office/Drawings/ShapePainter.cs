@@ -34,6 +34,38 @@ internal static class ShapePainter
         return text;
     }
 
+    /// <summary>
+    /// 画像を描く。塗りは picture（blipFill）で、枠線は画像の外側に付ける（PowerPoint・Word と同じ。図形の線は、縁の両側に半分ずつ）。
+    /// </summary>
+    public static void PaintPicture(DrawingContext dc, ShapeAppearance shape, XElement picture, Rect bounds, DrawingScope scope, bool flipH = false, bool flipV = false)
+    {
+        // 透ける画像の下には、図形自身の塗りが見える
+        var behind = shape.Chain.Select(FillReader.Find).FirstOrDefault(f => f is not null);
+        XElement Without(XElement properties, params string[] names)
+        {
+            var copy = new XElement(properties);
+            FillReader.Find(copy)?.Remove();
+            foreach (var name in names) copy.Child(name)?.Remove();
+            return copy;
+        }
+        ShapeAppearance With(XElement fill, params string[] without) => new([new XElement("spPr", new XElement(fill)), .. shape.Chain.Select(p => Without(p, without))], shape.Style);
+        var none = new XElement("ln", new XElement("noFill"));
+        ShapeAppearance Unlined(XElement fill)
+        {
+            var result = With(fill, "ln");
+            result.Chain[0].Add(new XElement(none));
+            return result;
+        }
+        if (behind is not null && behind.Name.LocalName != "noFill") Paint(dc, Unlined(behind), bounds, scope, flipH, flipV);
+        Paint(dc, Unlined(picture), bounds, scope, flipH, flipV);
+        if (Line(shape, scope, new Rect(0, 0, bounds.Width, bounds.Height)) is not { } line) return;
+        var outer = bounds;
+        outer.Inflate(line.Pen.Thickness / 2, line.Pen.Thickness / 2);
+        var frame = With(new XElement("noFill"), "effectLst");
+        frame.Chain[0].Add(new XElement("effectLst"));
+        Paint(dc, frame, outer, scope, flipH, flipV);
+    }
+
     /// <summary>塗り（図形の指定 → style の fillRef の順）。塗らないなら null。</summary>
     public static Brush? Fill(ShapeAppearance shape, DrawingScope scope, Rect bounds)
     {
@@ -210,25 +242,37 @@ internal static class ShapePainter
         double blur = Units.Emu(shadow.Attr("blurRad")), distance = Units.Emu(shadow.Attr("dist")), angle = Units.Angle(shadow.Attr("dir")) * Math.PI / 180;
         double dx = Math.Cos(angle) * distance * (flipH ? -1 : 1), dy = Math.Sin(angle) * distance * (flipV ? -1 : 1);
         if (distance < 0.1 && blur < 0.1) return;
+        // 倒れた影（遠近の影）は、形の変え方が違うので描かない
+        if (shadow.Attr("kx") is not (null or "0") || (Units.Percent(shadow.Attr("sy")) ?? 1) < 0.5) return;
         dc.PushTransform(new TranslateTransform(dx, dy));
         if (filled)
         {
-            // ぼかしは、内側から外側へ少しずつ大きくした形を薄く重ねて近づける（ベクターのまま拡大できるように、画像の効果は使わない）
-            var layers = blur < 0.5 ? 1 : (int)Math.Clamp(blur, 4, 10);
-            var brush = ColorReader.Brush(Color.FromArgb((byte)Math.Max(1, Math.Round(255 * (1 - Math.Pow(1 - color.A / 255.0, 1.0 / layers)))), color.R, color.G, color.B));
-            for (var i = 0; i < layers; i++)
+            // ぼかしは、縁の内側から外側まで少しずつ大きさを変えた形を薄く重ねて近づける（ベクターのまま拡大できるように、画像の効果は使わない）
+            // 広がりは正規分布にする（Steps は、その等分点の位置。外側から順に重ねる）
+            double[] steps = blur < 0.5 ? [0] : [1.73, 1.15, 0.81, 0.55, 0.32, 0.105, -0.105, -0.32, -0.55, -0.81, -1.15, -1.73];
+            var total = color.A / 255.0;
+            for (var i = 0; i < steps.Length; i++)
             {
-                var spread = layers == 1 ? 0 : blur * (i + 0.5) / layers;
-                var pen = spread < 0.05 ? null : new Pen(brush, spread) { LineJoin = PenLineJoin.Round };
-                foreach (var path in geometry.Paths.Where(p => p.Fill != "none"))
-                    dc.DrawGeometry(brush, null, pen is null ? path.Geometry : System.Windows.Media.Geometry.Combine(path.Geometry, path.Geometry.GetWidenedPathGeometry(pen), GeometryCombineMode.Union, null));
+                var spread = blur * 0.45 * steps[i];
+                var alpha = total / steps.Length / (1 - total * i / steps.Length);
+                var brush = ColorReader.Brush(Color.FromArgb((byte)Math.Clamp(Math.Round(255 * alpha), 1, 255), color.R, color.G, color.B));
+                foreach (var path in geometry.Paths.Where(p => p.Fill != "none")) dc.DrawGeometry(brush, null, Resize(path.Geometry, spread));
             }
         }
         else if (line is not null)
         {
-            var pen = new Pen(ColorReader.Brush(Color.FromArgb((byte)(color.A * 0.6), color.R, color.G, color.B)), line.Pen.Thickness + blur * 0.4);
+            var pen = line.Pen.Clone();
+            pen.Brush = ColorReader.Brush(color);
             foreach (var path in geometry.Paths.Where(p => p.Stroke)) dc.DrawGeometry(null, pen, path.Geometry);
         }
         dc.Pop();
+    }
+
+    /// <summary>縁を外へ amount だけ広げた形（負なら縮める）。</summary>
+    private static System.Windows.Media.Geometry Resize(StreamGeometry geometry, double amount)
+    {
+        if (Math.Abs(amount) < 0.05) return geometry;
+        var edge = geometry.GetWidenedPathGeometry(new Pen(Brushes.Black, Math.Abs(amount) * 2) { LineJoin = PenLineJoin.Round }, 0.2, ToleranceType.Absolute);
+        return System.Windows.Media.Geometry.Combine(geometry, edge, amount > 0 ? GeometryCombineMode.Union : GeometryCombineMode.Exclude, null, 0.2, ToleranceType.Absolute);
     }
 }

@@ -153,14 +153,14 @@ internal sealed class TextLine
                 i++;
                 continue;
             }
-            if (vertical && Scripts.IsUpright(glyph.CodePoint))
+            if (glyph.IsUpright)
             {
                 DrawUpright(dc, glyph, positions[i], _advances[i], baseline);
                 i++;
                 continue;
             }
             var end = i + 1;
-            while (end < count && CanJoin(glyph, _glyphs[Start + end], vertical)) end++;
+            while (end < count && CanJoin(glyph, _glyphs[Start + end])) end++;
             DrawRun(dc, i, end, positions, baseline);
             i = end;
         }
@@ -186,9 +186,8 @@ internal sealed class TextLine
     // 行末の空白には、下線・蛍光ペンを引かない
     private int Trim(int from, int to) => Math.Max(from, Math.Min(to, VisibleEnd - Start));
 
-    private static bool CanJoin(in Glyph a, in Glyph b, bool vertical) =>
-        b.Kind is GlyphKind.Text or GlyphKind.Space && b.Shaped is null && ReferenceEquals(a.Face, b.Face) && ReferenceEquals(a.Style, b.Style) && a.Size.Equals(b.Size)
-        && !(vertical && Scripts.IsUpright(b.CodePoint));
+    private static bool CanJoin(in Glyph a, in Glyph b) =>
+        b.Kind is GlyphKind.Text or GlyphKind.Space && b.Shaped is null && ReferenceEquals(a.Face, b.Face) && ReferenceEquals(a.Style, b.Style) && a.Size.Equals(b.Size) && !b.IsUpright;
 
     private void DrawRun(DrawingContext dc, int from, int to, double[] positions, double baseline)
     {
@@ -218,17 +217,17 @@ internal sealed class TextLine
         var y = baseline - style.Rise * style.Size;
         var run = CreateRun(first.Face!, first.Size, indices, advances, new Point(origin, y));
         if (scale != 1) dc.PushTransform(new ScaleTransform(scale, 1, origin, y));
-        Paint(dc, run, style);
+        Paint(dc, run, style, first.Face!.HasBitmaps);
         if (scale != 1) dc.Pop();
     }
 
     private static GlyphRun CreateRun(FontFace face, double size, IList<ushort> indices, IList<double> advances, Point origin) =>
         new(face.Glyphs, 0, false, size, 1, indices, origin, advances, null, null, null, null, null, null);
 
-    private static void Paint(DrawingContext dc, GlyphRun run, CharStyle style)
+    private static void Paint(DrawingContext dc, GlyphRun run, CharStyle style, bool asOutline)
     {
-        if (style.Outline is { } outline) dc.DrawGeometry(style.Fill, outline, run.BuildGeometry());
-        else if (style.Fill is { } fill) dc.DrawGlyphRun(fill, run);
+        if (style.Outline is null && !asOutline) dc.DrawGlyphRun(style.Fill, run);
+        else dc.DrawGeometry(style.Fill, style.Outline, run.BuildGeometry());
     }
 
     /// <summary>縦書きの漢字・かな。呼ぶ側が全体を右に 90 度回すので、ここで左に 90 度回しておく。</summary>
@@ -242,7 +241,7 @@ internal sealed class TextLine
         if (Kinsoku.CanHang(glyph.CodePoint)) (dx, dy) = (dx + 0.6 * size, dy - 0.6 * size);
         else if ("ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ".Contains((char)Math.Min(glyph.CodePoint, 0xFFFF))) (dx, dy) = (dx + 0.1 * size, dy - 0.1 * size);
         dc.PushTransform(new RotateTransform(-90, centerX, centerY));
-        Paint(dc, CreateRun(face, size, [glyph.Index], [size], new Point(centerX + dx, centerY + dy)), glyph.Style);
+        Paint(dc, CreateRun(face, size, [glyph.Index], [size], new Point(centerX + dx, centerY + dy)), glyph.Style, face.HasBitmaps);
         dc.Pop();
     }
 

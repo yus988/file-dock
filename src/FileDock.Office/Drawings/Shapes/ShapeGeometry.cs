@@ -73,13 +73,13 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
                     break;
                 case 'L':
                     (x, y) = Point(arguments, 0);
-                    g.LineTo(new Point(x, y), true, true);
+                    g.LineTo(new Point(x, y), true, false);
                     break;
                 case 'Q':
                 {
                     var (cx, cy) = Point(arguments, 0);
                     (x, y) = Point(arguments, 2);
-                    g.QuadraticBezierTo(new Point(cx, cy), new Point(x, y), true, true);
+                    g.QuadraticBezierTo(new Point(cx, cy), new Point(x, y), true, false);
                     break;
                 }
                 case 'C':
@@ -87,7 +87,7 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
                     var (x1, y1) = Point(arguments, 0);
                     var (x2, y2) = Point(arguments, 2);
                     (x, y) = Point(arguments, 4);
-                    g.BezierTo(new Point(x1, y1), new Point(x2, y2), new Point(x, y), true, true);
+                    g.BezierTo(new Point(x1, y1), new Point(x2, y2), new Point(x, y), true, false);
                     break;
                 }
                 case 'A':
@@ -137,7 +137,7 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
             var end = new Point(centerX + radiusX * Math.Cos(b), centerY + radiusY * Math.Sin(b));
             g.BezierTo(
                 new Point(centerX + radiusX * (Math.Cos(a) - k * Math.Sin(a)), centerY + radiusY * (Math.Sin(a) + k * Math.Cos(a))),
-                new Point(end.X + radiusX * k * Math.Sin(b), end.Y - radiusY * k * Math.Cos(b)), end, true, true);
+                new Point(end.X + radiusX * k * Math.Sin(b), end.Y - radiusY * k * Math.Cos(b)), end, true, i > 0);
             (x, y) = (end.X, end.Y);
         }
         return (x, y);

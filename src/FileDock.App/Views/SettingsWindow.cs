@@ -127,6 +127,7 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(Section("プレビュー"));
         root.Children.Add(Check("プレビューで動画・音声を自動再生する", S.PreviewAutoPlay, v => Update(s => s.PreviewAutoPlay = v)));
         root.Children.Add(Check("Space で大きなプレビュー（クイックルック）", S.QuickLookOnSpace, v => Update(s => s.QuickLookOnSpace = v)));
+        root.Children.Add(Check("Word・PowerPoint は、自動で変換して原本どおりに表示（Office を裏で使用。オフなら簡易表示）", S.AutoConvertDocuments, v => Update(s => s.AutoConvertDocuments = v)));
         root.Children.Add(Check("インターネットから入手した文書（Word など）も、確かめずに変換してプレビュー", S.ConvertInternetDocuments, v => Update(s => s.ConvertInternetDocuments = v)));
         root.Children.Add(Check("クイックルックをウィンドウいっぱいに表示（オフなら一回り小さく重ねて表示）", S.QuickLookFillWindow, v => Update(s => s.QuickLookFillWindow = v)));
 
