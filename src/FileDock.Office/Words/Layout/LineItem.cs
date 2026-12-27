@@ -23,7 +23,7 @@ internal sealed class LineItem(TextLine line, IReadOnlyList<Inline> inlines, dou
     {
         // 固定の行間より背の高い絵は、行の外が切れる
         var clip = isExact && line.ObjectExtent(inlines).Ascent > size.Height;
-        if (clip) dc.PushClip(new RectangleGeometry(new Rect(x - 1000, Top, 10_000, size.Height)));
+        if (clip) dc.PushClip(new RectangleGeometry(Rects.Of(x - 1000, Top, 10_000, size.Height)));
         double inkTop = isExact ? Top : Baseline - size.Ascent, inkBottom = isExact ? Bottom : Baseline + size.Descent;
         line.Draw(dc, inlines, x, Baseline, inkTop, inkBottom);
         DrawDecorations(dc, inkTop, inkBottom);
@@ -47,10 +47,10 @@ internal sealed class LineItem(TextLine line, IReadOnlyList<Inline> inlines, dou
             if (decoration.Border is { } border)
             {
                 var w = border.Width;
-                border.Draw(dc, new Rect(left - w, inkTop, right - left + 2 * w, w), true);
-                border.Draw(dc, new Rect(left - w, inkBottom - w, right - left + 2 * w, w), true);
-                border.Draw(dc, new Rect(left - w, inkTop, w, inkBottom - inkTop), false);
-                border.Draw(dc, new Rect(right, inkTop, w, inkBottom - inkTop), false);
+                border.Draw(dc, Rects.Of(left - w, inkTop, right - left + 2 * w, w), true);
+                border.Draw(dc, Rects.Of(left - w, inkBottom - w, right - left + 2 * w, w), true);
+                border.Draw(dc, Rects.Of(left - w, inkTop, w, inkBottom - inkTop), false);
+                border.Draw(dc, Rects.Of(right, inkTop, w, inkBottom - inkTop), false);
             }
             if (decoration.Emphasis is { } mark)
                 for (var k = i; k < next; k++)

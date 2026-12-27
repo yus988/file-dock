@@ -21,12 +21,12 @@ internal sealed partial class Flow
             if (glyphs[i].Kind != GlyphKind.Anchor || inlines[glyphs[i].Inline].Tag is not FloatingFigure figure) continue;
             var width = figure.RelativeWidth is { } w ? BaseWidth(w.From) * w.Ratio : figure.Width;
             var height = figure.RelativeHeight is { } h ? BaseHeight(h.From) * h.Ratio : figure.Visual.FitHeight(width) ?? figure.Height;
-            var bounds = new Rect(HorizontalPlace(figure.Horizontal, width, X + paragraph.Left), VerticalPlace(figure.Vertical, height, top), Math.Max(0, width), Math.Max(0, height));
+            var bounds = Rects.Of(HorizontalPlace(figure.Horizontal, width, X + paragraph.Left), VerticalPlace(figure.Vertical, height, top), Math.Max(0, width), Math.Max(0, height));
             (figure.Behind ? Figures.Behind : Figures.Front).Add(new PlacedFigure(figure.Order, dc => figure.Visual.Paint(dc, bounds)));
             if (figure.Wrap == WrapKind.None) continue;
             var area = Turned(bounds, figure.Visual.Rotation);
-            if (figure.WrapArea is { } outline) area = new Rect(area.X + outline.X * area.Width, area.Y + outline.Y * area.Height, outline.Width * area.Width, outline.Height * area.Height);
-            area = new Rect(area.X - figure.Distance.Left, area.Y - figure.Distance.Top, area.Width + figure.Distance.Left + figure.Distance.Right, area.Height + figure.Distance.Top + figure.Distance.Bottom);
+            if (figure.WrapArea is { } outline) area = Rects.Of(area.X + outline.X * area.Width, area.Y + outline.Y * area.Height, outline.Width * area.Width, outline.Height * area.Height);
+            area = Rects.Of(area.X - figure.Distance.Left, area.Y - figure.Distance.Top, area.Width + figure.Distance.Left + figure.Distance.Right, area.Height + figure.Distance.Top + figure.Distance.Bottom);
             Exclude(new Exclusion(area, figure.WrapSide, figure.Wrap == WrapKind.TopAndBottom, figure), top);
         }
     }
@@ -35,7 +35,7 @@ internal sealed partial class Flow
     private static Rect Turned(Rect bounds, double rotation)
     {
         if (Math.Abs(rotation % 180) is not (> 45 and < 135)) return bounds;
-        return new Rect(bounds.X + (bounds.Width - bounds.Height) / 2, bounds.Y + (bounds.Height - bounds.Width) / 2, bounds.Height, bounds.Width);
+        return Rects.Of(bounds.X + (bounds.Width - bounds.Height) / 2, bounds.Y + (bounds.Height - bounds.Width) / 2, bounds.Height, bounds.Width);
     }
 
     private void Exclude(Exclusion exclusion, double top)
@@ -43,7 +43,7 @@ internal sealed partial class Flow
         // やり直しで先に知らせてある図は、もう入っている
         if (Exclusions.Any(e => ReferenceEquals(e.Source, exclusion.Source))) return;
         if (ToLines is not null) exclusion = exclusion with { Bounds = ToLines(exclusion.Bounds) };
-        if (exclusion.Full) exclusion = exclusion with { Bounds = new Rect(X - 1, exclusion.Bounds.Y, Width + 2, exclusion.Bounds.Height) };
+        if (exclusion.Full) exclusion = exclusion with { Bounds = Rects.Of(X - 1, exclusion.Bounds.Y, Width + 2, exclusion.Bounds.Height) };
         Exclusions.Add(exclusion);
         var bounds = exclusion.Bounds;
         if (bounds.Top >= top - 0.5) return;
@@ -135,7 +135,7 @@ internal sealed partial class Flow
         double sideGap = format.Length("hSpace") ?? 0, topGap = format.Length("vSpace") ?? 0;
         if (place.Top > Bottom && !IsForced) return FlowOutcome.Full;
         Figures.Front.Add(new PlacedFigure(-1, dc => frame.Draw(dc, place.X, place.Y)));
-        Exclude(new Exclusion(new Rect(place.X - sideGap, place.Y - topGap, place.Width + sideGap * 2, place.Height + topGap * 2), "bothSides", format.W("wrap") is "notBeside" or "topAndBottom", format), place.Y);
+        Exclude(new Exclusion(Rects.Of(place.X - sideGap, place.Y - topGap, place.Width + sideGap * 2, place.Height + topGap * 2), "bothSides", format.W("wrap") is "notBeside" or "topAndBottom", format), place.Y);
         return FlowOutcome.Done;
     }
 
@@ -144,6 +144,6 @@ internal sealed partial class Flow
         // x・y の 0 は「決めていない」と同じで、基準の端に置く
         var left = HorizontalPlace(new FigurePosition(horizontalAnchor == "text" ? "column" : horizontalAnchor, alignX, x), width, X);
         var top = VerticalPlace(new FigurePosition(verticalAnchor == "text" ? "paragraph" : verticalAnchor, verticalAnchor == "text" ? null : alignY, y), height, textTop);
-        return new Rect(left, top, width, height);
+        return Rects.Of(left, top, width, height);
     }
 }

@@ -14,6 +14,9 @@ internal sealed class Page(SectionFormat section, int sectionIndex, int number)
     /// <summary>このセクションの何ページ目か（0 から）。</summary>
     public int IndexInSection { get; init; }
 
+    /// <summary>表・裏を合わせるために入れた白紙。</summary>
+    public bool IsBlank { get; init; }
+
     /// <summary>ページ番号。</summary>
     public int Number => number;
 

@@ -31,7 +31,7 @@ internal sealed record BorderLine(string Kind, double Line, double Space, Color?
         // sz は 1/8 ポイント（絵の飾り罫はポイント）。0 は「いちばん細い線」
         var size = Math.Clamp(element.Int("sz") ?? 4, 0, 255);
         var line = Units.Point(Math.Max(size, 2) / 8.0);
-        return new BorderLine(kind, line, Units.Point(Math.Clamp(element.Int("space") ?? 0, 0, 100)), colors.Read(element));
+        return new BorderLine(kind, line, Units.Point(Math.Clamp(element.Int("space") ?? 0, 0, 100)), colors.Read(element, "color"));
     }
 
     /// <summary>同じ場所の 2 本から、出す方（太い方。同じなら暗い方）。</summary>

@@ -134,6 +134,8 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
 
         var firstSize = paragraph.Inlines.FirstOrDefault(i => i is TextInline)?.Style.Size ?? paragraph.Mark.Size;
         var unit = _styles.DefaultSize;
+        // 数式だけの段落は、数式の側の揃え（既定は中央）で置く
+        if (paragraph.Inlines.Where(i => i is not AnchorInline).ToList() is [ObjectInline { Object: MathDisplay math }]) paragraph.Format = format with { Alignment = math.Alignment };
         paragraph.Left = format.LeftChars is { } left and not 0 ? left * unit : format.Left ?? 0;
         paragraph.Right = format.RightChars is { } right and not 0 ? right * unit : format.Right ?? 0;
         paragraph.FirstLine = format.FirstLineChars is { } first and not 0 ? first * firstSize : format.FirstLine ?? 0;
@@ -153,7 +155,7 @@ internal sealed partial class BodyReader(WordDocument document, DrawingScope sco
         // 番号は段落記号の書式に従うが、下線・蛍光ペンは引かない
         var format = RunFormat.Over(mark with { Underline = null, Highlight = null, Shade = null, Script = null, Hidden = null, Border = null, Emphasis = null }, level.Run);
         if (format.Hidden == true) return;
-        var style = _styles.ToCharStyle(format, onDark);
+        var style = _styles.ToCharStyle(format, onDark) with { NoAutoSpace = true };
         var label = new List<Inline>();
         if (level.Picture is { } picture && ReadPictureBullet(picture, style) is { } image) label.Add(new ObjectInline(image, style));
         else if (text.Length > 0) label.Add(new TextInline(text, level.Format == "bullet" ? style with { Symbol = style.Latin } : style));

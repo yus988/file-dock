@@ -59,3 +59,9 @@ internal interface INotes
 
     void Add(IReadOnlyList<string> ids);
 }
+
+/// <summary>四角の範囲。おかしな余白や字下げで幅・高さが負になる文書では、空の範囲にする（Rect は負の大きさを受け付けない）。</summary>
+internal static class Rects
+{
+    public static Rect Of(double x, double y, double width, double height) => new(x, y, Math.Max(0, width), Math.Max(0, height));
+}

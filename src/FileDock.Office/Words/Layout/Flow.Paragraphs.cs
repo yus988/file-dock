@@ -52,7 +52,7 @@ internal sealed partial class Flow
         // 図の位置の基準は、段落の前の空きの上
         AddFigures(paragraph, glyphs, inlines, cursor.Position, isStart ? start - _state.OwnSpace : start);
 
-        var breaker = new LineBreaker(glyphs, Tabs(paragraph)) { CompressPunctuation = document.CompressPunctuation && IsJustified(paragraph) };
+        var breaker = new LineBreaker(glyphs, Tabs(paragraph)) { CompressPunctuation = document.CompressPunctuation && IsJustified(paragraph), ShrinksSpaces = document.CompatibilityMode >= 15 && IsJustified(paragraph) };
         breaker.Rewind(cursor.Position);
         var rows = new List<Row>();
         var notes = new List<string>();
@@ -266,9 +266,9 @@ internal sealed partial class Flow
         var borders = paragraph.Format.Borders;
         AddBoxSides(paragraph, top, bottom);
         double outerLeft = left - (borders?.Left?.Width ?? 0), outerRight = right + (borders?.Right?.Width ?? 0);
-        if (closesTop && borders?.Top is { IsVisible: true } above) AddLine(above, new Rect(outerLeft, top, outerRight - outerLeft, above.Width));
-        else if (divided && borders?.InsideH is { IsVisible: true } between) AddLine(between, new Rect(outerLeft, top, outerRight - outerLeft, between.Width));
-        if (closesBottom && borders?.Bottom is { IsVisible: true } below) AddLine(below, new Rect(outerLeft, bottom - below.Width, outerRight - outerLeft, below.Width));
+        if (closesTop && borders?.Top is { IsVisible: true } above) AddLine(above, Rects.Of(outerLeft, top, outerRight - outerLeft, above.Width));
+        else if (divided && borders?.InsideH is { IsVisible: true } between) AddLine(between, Rects.Of(outerLeft, top, outerRight - outerLeft, between.Width));
+        if (closesBottom && borders?.Bottom is { IsVisible: true } below) AddLine(below, Rects.Of(outerLeft, bottom - below.Width, outerRight - outerLeft, below.Width));
 
         void AddLine(BorderLine line, Rect area) => target.Items.Add(new DrawnItem(area.Top, area.Bottom, dc => line.Draw(dc, area, true)));
     }
@@ -282,10 +282,10 @@ internal sealed partial class Flow
         if (paragraph.Format.Shade is { A: > 0 } shade)
         {
             var brush = ColorReader.Brush(shade);
-            target.Items.Add(new DrawnItem(top, bottom, dc => dc.DrawRectangle(brush, null, new Rect(left, top, right - left, bottom - top))));
+            target.Items.Add(new DrawnItem(top, bottom, dc => dc.DrawRectangle(brush, null, Rects.Of(left, top, right - left, bottom - top))));
         }
         var borders = paragraph.Format.Borders;
-        if (borders?.Left is { IsVisible: true } l) target.Items.Add(new DrawnItem(top, bottom, dc => l.Draw(dc, new Rect(left - l.Width, top, l.Width, bottom - top), false)));
-        if (borders?.Right is { IsVisible: true } r) target.Items.Add(new DrawnItem(top, bottom, dc => r.Draw(dc, new Rect(right, top, r.Width, bottom - top), false)));
+        if (borders?.Left is { IsVisible: true } l) target.Items.Add(new DrawnItem(top, bottom, dc => l.Draw(dc, Rects.Of(left - l.Width, top, l.Width, bottom - top), false)));
+        if (borders?.Right is { IsVisible: true } r) target.Items.Add(new DrawnItem(top, bottom, dc => r.Draw(dc, Rects.Of(right, top, r.Width, bottom - top), false)));
     }
 }

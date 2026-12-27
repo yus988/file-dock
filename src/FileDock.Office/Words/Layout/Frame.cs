@@ -65,7 +65,7 @@ internal sealed class Frame
             return;
         }
         // 横は切らない（ぶら下げの文字など、はみ出してよいものがあるため）
-        dc.PushClip(new RectangleGeometry(new Rect(x - 1000, y, width + 2000, Math.Max(0, to - from))));
+        dc.PushClip(new RectangleGeometry(Rects.Of(x - 1000, y, width + 2000, Math.Max(0, to - from))));
         Draw(dc, x, y - from);
         dc.Pop();
     }
@@ -75,13 +75,24 @@ internal sealed class Frame
     {
         var limit = from + height + 0.05;
         if (Height <= limit) return Height;
-        var result = from;
-        foreach (var item in Items)
+        var solid = Items.Where(i => i.IsSolid && i.Top >= from - 0.05).ToList();
+        var count = solid.FindIndex(i => i.Bottom > limit);
+        if (count < 0) return solid.Count == 0 ? from : solid.Max(i => i.Bottom);
+        return KeepLines(solid, count) is var kept and > 0 ? Math.Min(solid[kept - 1].Bottom, solid[kept].Top) : from;
+    }
+
+    /// <summary>段落の最初・最後の 1 行だけが離れないように、切れ目を前へ動かす。</summary>
+    private static int KeepLines(List<PlacedItem> items, int count)
+    {
+        while (count > 0 && items[count - 1] is LineItem before && items[count] is LineItem after && ReferenceEquals(before.Paragraph, after.Paragraph))
         {
-            if (!item.IsSolid || item.Top < from - 0.05) continue;
-            if (item.Bottom > limit) return Math.Min(result, item.Top);
-            result = Math.Max(result, item.Bottom);
+            var paragraph = after.Paragraph;
+            if (paragraph.Format.WidowControl == false && paragraph.Format.KeepLines != true) break;
+            bool startsHere = before.Line.Start == 0, endsHere = count + 1 >= items.Count || items[count + 1] is not LineItem next || !ReferenceEquals(next.Paragraph, paragraph);
+            if (!startsHere && !endsHere && paragraph.Format.KeepLines != true) break;
+            count--;
+            if (!startsHere && endsHere && count > 0 && items[count - 1] is LineItem { Line.Start: > 0 }) break;
         }
-        return result;
+        return count;
     }
 }

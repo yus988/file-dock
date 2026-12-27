@@ -36,8 +36,8 @@ internal sealed class HeaderFooter(WordDocument document)
     private Frame Create(string part, SectionFormat section, bool isEven, double y, (double Top, double Bottom) body, FieldValues fields, List<Exclusion>? exclusions)
     {
         var (left, right) = Sides(section, isEven);
-        var margin = new Rect(left, body.Top, right - left, Math.Max(1, body.Bottom - body.Top));
-        var geometry = new FlowGeometry(new Rect(0, 0, section.PageWidth, section.PageHeight), margin, margin) { IsEvenPage = isEven, SetMargins = Margins(section) };
+        var margin = Rects.Of(left, body.Top, right - left, Math.Max(1, body.Bottom - body.Top));
+        var geometry = new FlowGeometry(Rects.Of(0, 0, section.PageWidth, section.PageHeight), margin, margin) { IsEvenPage = isEven, SetMargins = Margins(section) };
         return FrameLayout.Create(document, Blocks(part), right - left, geometry: geometry, fields: fields, x: left, y: y, exclusions: exclusions, linePitch: section.LinePitch);
     }
 

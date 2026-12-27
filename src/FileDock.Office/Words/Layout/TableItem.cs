@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using FileDock.Office.Drawings;
+using FileDock.Office.Words.Formats;
 using FileDock.Office.Words.Reading;
 
 namespace FileDock.Office.Words.Layout;
@@ -8,7 +9,7 @@ namespace FileDock.Office.Words.Layout;
 /// <summary>
 /// 置いた表の行。Parts は、途中で切った行のときの、セルごとの始まりと終わり（セルの中身の座標）。
 /// </summary>
-internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row, double x, double top, double height, bool closes) : PlacedItem(top, top + height)
+internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row, double x, double top, double height, bool closes, bool starts = false) : PlacedItem(top, top + height)
 {
     /// <summary>この行に描くセルの中身と、その範囲（結合したセルは、同じページの行の分をまとめた高さになる）。</summary>
     public List<(TableCell Cell, double From, double To, double Height)> Contents { get; } = [];
@@ -18,7 +19,7 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
     /// <summary>下の線も引くもの（表かページの最後の行）。</summary>
     public TableRowItem Closed()
     {
-        var result = new TableRowItem(table, layout, row, x, Top, height, true);
+        var result = new TableRowItem(table, layout, row, x, Top, height, true, starts);
         result.Contents.AddRange(Contents);
         return result;
     }
@@ -65,9 +66,9 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
     /// <summary>この行の中の、セルの範囲。</summary>
     private Rect Area(TableCell cell)
     {
-        if (layout.Spacing <= 0) return new Rect(x + layout.Edges[cell.Column], Top, Math.Max(0, layout.CellWidth(cell)), Bottom - Top);
+        if (layout.Spacing <= 0) return Rects.Of(x + layout.Edges[cell.Column], Top, Math.Max(0, layout.CellWidth(cell)), Bottom - Top);
         var top = Top + LineHeight + layout.Spacing;
-        return new Rect(x + layout.Edges[cell.Column] + layout.Spacing, top, Math.Max(0, layout.CellWidth(cell)), Math.Max(0, Bottom - (row == table.Rows.Count - 1 ? layout.Spacing : 0) - top));
+        return Rects.Of(x + layout.Edges[cell.Column] + layout.Spacing, top, Math.Max(0, layout.CellWidth(cell)), Math.Max(0, Bottom - (row == table.Rows.Count - 1 ? layout.Spacing : 0) - top));
     }
 
     private void DrawContent(DrawingContext dc, TableCell cell, double from, double to, double height)
@@ -82,14 +83,17 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
             var transform = new TransformGroup();
             transform.Children.Add(new RotateTransform(up ? -90 : 90));
             transform.Children.Add(up ? new TranslateTransform(left, y + inner) : new TranslateTransform(left + width, y));
+            // 列の幅に入りきらない行は切れる
+            dc.PushClip(new RectangleGeometry(Rects.Of(x + layout.Edges[cell.Column], Top, Math.Max(0, layout.CellWidth(cell)), Math.Max(0, height))));
             dc.PushTransform(transform);
             frame.Draw(dc, 0, slack);
+            dc.Pop();
             dc.Pop();
             return;
         }
         // 高さを固定した行では、入りきらない分が切れる
         var clip = table.Rows[row].IsExact && to - from > inner + 0.5;
-        if (clip) dc.PushClip(new RectangleGeometry(new Rect(x + layout.Edges[cell.Column], Top, layout.CellWidth(cell), height)));
+        if (clip) dc.PushClip(new RectangleGeometry(Rects.Of(x + layout.Edges[cell.Column], Top, layout.CellWidth(cell), height)));
         frame.DrawPart(dc, left, y, from, to, layout.InnerWidth(cell));
         if (clip) dc.Pop();
     }
@@ -104,7 +108,7 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
         for (var c = 0; c <= table.Columns; c++)
         {
             if (layout.Vertical(row, c) is not { IsVisible: true } line) continue;
-            line.Draw(dc, new Rect(x + layout.Edges[c], Top, line.Width, Bottom - Top), false);
+            line.Draw(dc, Rects.Of(x + layout.Edges[c], Top, line.Width, Bottom - Top), false);
         }
         DrawRowLine(dc, row, Top);
         if (closes) DrawRowLine(dc, row + 1, Bottom);
@@ -114,18 +118,22 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
     {
         for (var c = 0; c < table.Columns;)
         {
-            var line = layout.Horizontal(index, c);
+            var line = LineAt(index, c);
             var end = c + 1;
-            while (end < table.Columns && Equals(layout.Horizontal(index, end), line)) end++;
+            while (end < table.Columns && Equals(LineAt(index, end), line)) end++;
             if (line is { IsVisible: true })
             {
                 // 角がつながるように、右の縦線の太さまで伸ばす
                 var last = layout.Vertical(Math.Min(index, table.Rows.Count - 1), end)?.Width ?? layout.Vertical(row, end)?.Width ?? 0;
-                line.Draw(dc, new Rect(x + layout.Edges[c], y, layout.Edges[end] - layout.Edges[c] + last, line.Width), true);
+                line.Draw(dc, Rects.Of(x + layout.Edges[c], y, layout.Edges[end] - layout.Edges[c] + last, line.Width), true);
             }
             c = end;
         }
     }
+
+    /// <summary>横の線。ページの切れ目では、縦に結合したセルの途中にも線を引く。</summary>
+    private BorderLine? LineAt(int index, int column) =>
+        layout.Horizontal(index, column) ?? (closes && index == row + 1 || starts && index == row ? layout.MergeBreak(index, column) : null);
 
     /// <summary>セルの間を空けた表は、セルごとに四角で囲み、外側にもう 1 周引く。</summary>
     private void DrawSeparated(DrawingContext dc)
@@ -135,14 +143,14 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
         {
             var area = Area(cell);
             var own = layout.OwnBorders(cell);
-            own.Top?.Draw(dc, new Rect(area.X, area.Y, area.Width, own.Top.Width), true);
-            own.Bottom?.Draw(dc, new Rect(area.X, area.Bottom - own.Bottom.Width, area.Width, own.Bottom.Width), true);
-            own.Left?.Draw(dc, new Rect(area.X, area.Y, own.Left.Width, area.Height), false);
-            own.Right?.Draw(dc, new Rect(area.Right - own.Right.Width, area.Y, own.Right.Width, area.Height), false);
+            own.Top?.Draw(dc, Rects.Of(area.X, area.Y, area.Width, own.Top.Width), true);
+            own.Bottom?.Draw(dc, Rects.Of(area.X, area.Bottom - own.Bottom.Width, area.Width, own.Bottom.Width), true);
+            own.Left?.Draw(dc, Rects.Of(area.X, area.Y, own.Left.Width, area.Height), false);
+            own.Right?.Draw(dc, Rects.Of(area.Right - own.Right.Width, area.Y, own.Right.Width, area.Height), false);
         }
-        if (row == 0 && lines?.Top is { IsVisible: true } outerTop) outerTop.Draw(dc, new Rect(x, Top, layout.Width, outerTop.Width), true);
-        if (row == table.Rows.Count - 1 && lines?.Bottom is { IsVisible: true } outerBottom) outerBottom.Draw(dc, new Rect(x, Bottom, layout.Width, outerBottom.Width), true);
-        if (lines?.Left is { IsVisible: true } outerLeft) outerLeft.Draw(dc, new Rect(x, Top, outerLeft.Width, Bottom - Top), false);
-        if (lines?.Right is { IsVisible: true } outerRight) outerRight.Draw(dc, new Rect(x + layout.Width - outerRight.Width, Top, outerRight.Width, Bottom - Top), false);
+        if (row == 0 && lines?.Top is { IsVisible: true } outerTop) outerTop.Draw(dc, Rects.Of(x, Top, layout.Width, outerTop.Width), true);
+        if (row == table.Rows.Count - 1 && lines?.Bottom is { IsVisible: true } outerBottom) outerBottom.Draw(dc, Rects.Of(x, Bottom, layout.Width, outerBottom.Width), true);
+        if (lines?.Left is { IsVisible: true } outerLeft) outerLeft.Draw(dc, Rects.Of(x, Top, outerLeft.Width, Bottom - Top), false);
+        if (lines?.Right is { IsVisible: true } outerRight) outerRight.Draw(dc, Rects.Of(x + layout.Width - outerRight.Width, Top, outerRight.Width, Bottom - Top), false);
     }
 }

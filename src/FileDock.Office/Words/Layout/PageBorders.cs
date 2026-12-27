@@ -30,10 +30,10 @@ internal static class PageBorders
             (right, bottom) = (body.Right + Space(borders.Right) + Width(borders.Right), body.Bottom + Space(borders.Bottom) + Width(borders.Bottom));
         }
         if (right <= left || bottom <= top) return;
-        borders.Top?.Draw(dc, new Rect(left, top, right - left, Width(borders.Top)), true);
-        borders.Bottom?.Draw(dc, new Rect(left, bottom - Width(borders.Bottom), right - left, Width(borders.Bottom)), true);
-        borders.Left?.Draw(dc, new Rect(left, top, Width(borders.Left), bottom - top), false);
-        borders.Right?.Draw(dc, new Rect(right - Width(borders.Right), top, Width(borders.Right), bottom - top), false);
+        borders.Top?.Draw(dc, Rects.Of(left, top, right - left, Width(borders.Top)), true);
+        borders.Bottom?.Draw(dc, Rects.Of(left, bottom - Width(borders.Bottom), right - left, Width(borders.Bottom)), true);
+        borders.Left?.Draw(dc, Rects.Of(left, top, Width(borders.Left), bottom - top), false);
+        borders.Right?.Draw(dc, Rects.Of(right - Width(borders.Right), top, Width(borders.Right), bottom - top), false);
 
         static double Width(BorderLine? line) => line?.Width ?? 0;
     }

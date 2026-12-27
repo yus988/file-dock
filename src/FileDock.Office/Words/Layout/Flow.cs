@@ -180,7 +180,7 @@ internal sealed partial class Flow(WordDocument document, Frame target)
         {
             Kinsoku = format.Kinsoku == false ? Kinsoku.None : document.Kinsoku, HangingPunctuation = format.OverflowPunctuation != false && IsJustified(paragraph),
             AutoSpace = format.AutoSpaceLatin != false || format.AutoSpaceDigit != false, NoLetterSpace = format.AutoSpaceLatin == false, NoDigitSpace = format.AutoSpaceDigit == false,
-            Vertical = IsVertical, EastAsianExtra = format.SnapToGrid == false ? 0 : CharacterSpace,
+            HangingBrackets = true, Vertical = IsVertical, EastAsianExtra = CharacterSpace,
         });
         return (inlines, paragraph.Glyphs = glyphs);
     }

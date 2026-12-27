@@ -64,6 +64,9 @@ internal sealed record CharStyle
     /// <summary>字の詰めをする（Word の w:kern）。続く約物の間を詰める。</summary>
     public bool PairKerning { get; init; }
 
+    /// <summary>日本語と英数字の間を空けない（番号・脚注の印など）。</summary>
+    public bool NoAutoSpace { get; init; }
+
     /// <summary>行頭・行末の禁則を使わない。</summary>
     public bool IgnoresKinsoku { get; init; }
 

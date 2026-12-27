@@ -98,7 +98,6 @@ internal sealed class Numbering
     private static string Text(Definition definition, int?[] counters, int level)
     {
         var own = definition.Levels[level];
-        if (own.Format == "bullet") return own.Text;
         var result = new StringBuilder();
         for (var i = 0; i < own.Text.Length; i++)
         {
@@ -108,6 +107,8 @@ internal sealed class Numbering
                 continue;
             }
             var index = own.Text[++i] - '1';
+            // 記号の段の %1 は、何も出ない
+            if (own.Format == "bullet") continue;
             var format = definition.Levels[index].Format;
             // まだ出ていない上の段は、始まりの番号とみなす
             result.Append(NumberFormats.Format(own.IsLegal ? "decimal" : format, counters[index] ?? definition.Levels[index].Start));
@@ -153,6 +154,9 @@ internal static class NumberFormats
         "japaneseLegal" => Legal(n),
         "ideographTraditional" => Cycle(Stems, n),
         "ideographZodiac" => Cycle(Branches, n),
+        "chicago" => n < 1 ? n.ToString() : new string("*†‡§"[(n - 1) % 4], (n - 1) / 4 % 50 + 1),
+        "ganada" => Cycle("가나다라마바사아자차카타파하", n),
+        "chosung" => Cycle("ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ", n),
         "numberInDash" => $"- {n} -",
         "bullet" => "•",
         _ => n.ToString(),
