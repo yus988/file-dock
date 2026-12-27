@@ -1,0 +1,455 @@
+# ブロック矢印（書き方は PresetShapes.txt）。調整の値はどれも、短い方の辺に対する割合が基本。
+
+shape leftRightArrow
+av adj1 50000
+av adj2 50000
+gd max2 */ 50000 w ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 max2
+gd x1 */ ss a2 100000
+gd x2 +- r 0 x1
+gd half */ h a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc half 0
+gd cut */ y1 x1 hd2
+gd il +- x1 0 cut
+gd ir +- x2 cut 0
+rect il y1 ir y2
+path
+M l vc L x1 t L x1 y1 L x2 y1 L x2 t L r vc L x2 b L x2 y2 L x1 y2 L x1 b Z
+
+shape upDownArrow
+av adj1 50000
+av adj2 50000
+gd max2 */ 50000 h ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 max2
+gd y1 */ ss a2 100000
+gd y2 +- b 0 y1
+gd half */ w a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc half 0
+gd cut */ x1 y1 wd2
+gd it +- y1 0 cut
+gd ib +- y2 cut 0
+rect x1 it x2 ib
+path
+M hc t L r y1 L x2 y1 L x2 y2 L r y2 L hc b L l y2 L x1 y2 L x1 y1 L l y1 Z
+
+shape stripedRightArrow
+av adj1 50000
+av adj2 50000
+gd max2 */ 84375 w ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 max2
+gd x0 */ ss 5 32
+gd head */ ss a2 100000
+gd x1 +- r 0 head
+gd half */ h a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc half 0
+gd cut */ half head hd2
+gd ir +- r 0 cut
+rect x0 y1 ir y2
+path
+M l y1 L ssd32 y1 L ssd32 y2 L l y2 Z
+M ssd16 y1 L ssd8 y1 L ssd8 y2 L ssd16 y2 Z
+M x0 y1 L x1 y1 L x1 t L r vc L x1 b L x1 y2 L x0 y2 Z
+
+shape notchedRightArrow
+av adj1 50000
+av adj2 50000
+gd max2 */ 100000 w ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 max2
+gd head */ ss a2 100000
+gd x1 +- r 0 head
+gd half */ h a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc half 0
+gd notch */ half head hd2
+gd ir +- r 0 notch
+rect notch y1 ir y2
+path
+M l y1 L x1 y1 L x1 t L r vc L x1 b L x1 y2 L l y2 L notch vc Z
+
+shape bentUpArrow
+av adj1 25000
+av adj2 25000
+av adj3 25000
+gd a1 pin 0 adj1 50000
+gd a2 pin 0 adj2 50000
+gd a3 pin 0 adj3 50000
+gd y1 */ ss a3 100000
+gd wide */ ss a2 50000
+gd x1 +- r 0 wide
+gd half */ ss a2 100000
+gd tip +- r 0 half
+gd shaft */ ss a1 200000
+gd x2 +- tip 0 shaft
+gd x3 +- tip shaft 0
+gd thick */ ss a1 100000
+gd y2 +- b 0 thick
+rect l y2 x3 b
+path
+M l y2 L x2 y2 L x2 y1 L x1 y1 L tip t L r y1 L x3 y1 L x3 b L l b Z
+
+shape leftUpArrow
+av adj1 25000
+av adj2 25000
+av adj3 25000
+gd a2 pin 0 adj2 50000
+gd wide2 */ a2 2 1
+gd a1 pin 0 adj1 wide2
+gd max3 +- 100000 0 wide2
+gd a3 pin 0 adj3 max3
+gd head */ ss a3 100000
+gd wide */ ss a2 50000
+gd x2 +- r 0 wide
+gd y2 +- b 0 wide
+gd half */ ss a2 100000
+gd xm +- r 0 half
+gd ym +- b 0 half
+gd shaft */ ss a1 200000
+gd x3 +- xm 0 shaft
+gd x4 +- xm shaft 0
+gd y3 +- ym 0 shaft
+gd y4 +- ym shaft 0
+gd il */ shaft head half
+rect il y3 xm y4
+path
+M l ym L head y2 L head y3 L x3 y3 L x3 head L x2 head L xm t L r head L x4 head L x4 y4 L head y4 L head b Z
+
+shape leftRightUpArrow
+av adj1 25000
+av adj2 25000
+av adj3 25000
+gd a2 pin 0 adj2 50000
+gd wide2 */ a2 2 1
+gd a1 pin 0 adj1 wide2
+gd rest +- 100000 0 wide2
+gd max3 */ rest 1 2
+gd a3 pin 0 adj3 max3
+gd head */ ss a3 100000
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc 0 shaft
+gd x3 +- hc shaft 0
+gd x4 +- hc half 0
+gd x5 +- r 0 head
+gd wide */ ss a2 50000
+gd y1 +- b 0 wide
+gd ym +- b 0 half
+gd y2 +- ym 0 shaft
+gd y3 +- ym shaft 0
+gd il */ shaft head half
+gd ir +- r 0 il
+rect il y2 ir y3
+path
+M l ym L head y1 L head y2 L x2 y2 L x2 head L x1 head L hc t L x4 head L x3 head L x3 y2 L x5 y2 L x5 y1 L r ym L x5 b L x5 y3 L head y3 L head b Z
+
+shape quadArrow
+av adj1 22500
+av adj2 22500
+av adj3 22500
+gd a2 pin 0 adj2 50000
+gd wide2 */ a2 2 1
+gd a1 pin 0 adj1 wide2
+gd rest +- 100000 0 wide2
+gd max3 */ rest 1 2
+gd a3 pin 0 adj3 max3
+gd head */ ss a3 100000
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc 0 shaft
+gd x3 +- hc shaft 0
+gd x4 +- hc half 0
+gd x5 +- r 0 head
+gd y1 +- vc 0 half
+gd y2 +- vc 0 shaft
+gd y3 +- vc shaft 0
+gd y4 +- vc half 0
+gd y5 +- b 0 head
+gd il */ shaft head half
+gd ir +- r 0 il
+rect il y2 ir y3
+path
+M l vc L head y1 L head y2 L x2 y2 L x2 head L x1 head L hc t L x4 head L x3 head L x3 y2 L x5 y2 L x5 y1
+L r vc L x5 y4 L x5 y3 L x3 y3 L x3 y5 L x4 y5 L hc b L x1 y5 L x2 y5 L x2 y3 L head y3 L head y4 Z
+
+shape bentArrow
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 43750
+gd a2 pin 0 adj2 50000
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd a3 pin 0 adj3 50000
+gd thick */ ss a1 100000
+gd half */ ss a2 100000
+gd shaft */ thick 1 2
+gd y1 +- half 0 shaft
+gd head */ ss a3 100000
+gd x2 +- r 0 head
+gd bh +- b 0 y1
+gd room min x2 bh
+gd max4 */ 100000 room ss
+gd a4 pin 0 adj4 max4
+gd outer */ ss a4 100000
+gd in0 +- outer 0 thick
+gd inner max in0 0
+gd x1 +- thick inner 0
+gd y2 +- y1 thick 0
+gd y3 +- y2 y1 0
+gd ya +- y1 outer 0
+path
+M l b L l ya A outer outer cd2 cd4 L x2 y1 L x2 t L r half L x2 y3 L x2 y2 L x1 y2 A inner inner 3cd4 -5400000 L thick b Z
+
+shape uturnArrow
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 43750
+av adj5 75000
+gd a2 pin 0 adj2 25000
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd used */ a1 ss h
+gd left3 +- 100000 0 used
+gd max3 */ left3 h ss
+gd a3 pin 0 adj3 max3
+gd sum +- a3 a1 0
+gd min5 */ sum ss h
+gd a5 pin min5 adj5 100000
+gd thick */ ss a1 100000
+gd half */ ss a2 100000
+gd shaft */ thick 1 2
+gd side +- half 0 shaft
+gd tip */ h a5 100000
+gd head */ ss a3 100000
+gd y1 +- tip 0 head
+gd x6 +- r 0 side
+gd bw */ x6 1 2
+gd room min bw y1
+gd max4 */ 100000 room ss
+gd a4 pin 0 adj4 max4
+gd outer */ ss a4 100000
+gd in0 +- outer 0 thick
+gd inner max in0 0
+gd x1 +- thick inner 0
+gd xt +- r 0 half
+gd x4 +- xt 0 half
+gd x5 +- x4 side 0
+gd x3 +- x6 0 outer
+gd x2 +- x5 0 inner
+path
+M l b L l outer A outer outer cd2 cd4 L x3 t A outer outer 3cd4 cd4 L x6 y1 L r y1 L xt tip L x4 y1 L x5 y1 L x5 x1
+A inner inner 0 -5400000 L x1 thick A inner inner 3cd4 -5400000 L thick b Z
+
+# ---- 吹き出し付きの矢印。adj4 は、文字の入る箱の大きさ ----
+
+shape rightArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 64977
+gd max2 */ 50000 h ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 100000 w ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss w
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc 0 shaft
+gd y3 +- vc shaft 0
+gd y4 +- vc half 0
+gd head */ ss a3 100000
+gd x2 +- r 0 head
+gd x1 */ w a4 100000
+rect l t x1 b
+path
+M l t L x1 t L x1 y2 L x2 y2 L x2 y1 L r vc L x2 y4 L x2 y3 L x1 y3 L x1 b L l b Z
+
+shape leftArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 64977
+gd max2 */ 50000 h ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 100000 w ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss w
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc 0 shaft
+gd y3 +- vc shaft 0
+gd y4 +- vc half 0
+gd x1 */ ss a3 100000
+gd box */ w a4 100000
+gd x2 +- r 0 box
+rect x2 t r b
+path
+M l vc L x1 y1 L x1 y2 L x2 y2 L x2 t L r t L r b L x2 b L x2 y3 L x1 y3 L x1 y4 Z
+
+shape upArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 64977
+gd max2 */ 50000 w ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 100000 h ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss h
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc 0 shaft
+gd x3 +- hc shaft 0
+gd x4 +- hc half 0
+gd y1 */ ss a3 100000
+gd box */ h a4 100000
+gd y2 +- b 0 box
+rect l y2 r b
+path
+M l y2 L x2 y2 L x2 y1 L x1 y1 L hc t L x4 y1 L x3 y1 L x3 y2 L r y2 L r b L l b Z
+
+shape downArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 64977
+gd max2 */ 50000 w ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 100000 h ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss h
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc 0 shaft
+gd x3 +- hc shaft 0
+gd x4 +- hc half 0
+gd head */ ss a3 100000
+gd y2 +- b 0 head
+gd y1 */ h a4 100000
+rect l t r y1
+path
+M l t L r t L r y1 L x3 y1 L x3 y2 L x4 y2 L hc b L x1 y2 L x2 y2 L x2 y1 L l y1 Z
+
+shape leftRightArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 48123
+gd max2 */ 50000 h ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 50000 w ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss wd2
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd y1 +- vc 0 half
+gd y2 +- vc 0 shaft
+gd y3 +- vc shaft 0
+gd y4 +- vc half 0
+gd x1 */ ss a3 100000
+gd x4 +- r 0 x1
+gd box */ w a4 200000
+gd x2 +- hc 0 box
+gd x3 +- hc box 0
+rect x2 t x3 b
+path
+M l vc L x1 y1 L x1 y2 L x2 y2 L x2 t L x3 t L x3 y2 L x4 y2 L x4 y1 L r vc L x4 y4 L x4 y3 L x3 y3 L x3 b L x2 b L x2 y3 L x1 y3 L x1 y4 Z
+
+shape upDownArrowCallout
+av adj1 25000
+av adj2 25000
+av adj3 25000
+av adj4 48123
+gd max2 */ 50000 w ss
+gd a2 pin 0 adj2 max2
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 */ 50000 h ss
+gd a3 pin 0 adj3 max3
+gd used */ a3 ss hd2
+gd max4 +- 100000 0 used
+gd a4 pin 0 adj4 max4
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd x1 +- hc 0 half
+gd x2 +- hc 0 shaft
+gd x3 +- hc shaft 0
+gd x4 +- hc half 0
+gd y1 */ ss a3 100000
+gd y4 +- b 0 y1
+gd box */ h a4 200000
+gd y2 +- vc 0 box
+gd y3 +- vc box 0
+rect l y2 r y3
+path
+M l y2 L x2 y2 L x2 y1 L x1 y1 L hc t L x4 y1 L x3 y1 L x3 y2 L r y2 L r y3 L x3 y3 L x3 y4 L x4 y4 L hc b L x1 y4 L x2 y4 L x2 y3 L l y3 Z
+
+shape quadArrowCallout
+av adj1 18515
+av adj2 18515
+av adj3 18515
+av adj4 48123
+gd a2 pin 0 adj2 50000
+gd max1 */ a2 2 1
+gd a1 pin 0 adj1 max1
+gd max3 +- 50000 0 a2
+gd a3 pin 0 adj3 max3
+gd used */ a3 2 1
+gd max4 +- 100000 0 used
+gd a4 pin a1 adj4 max4
+gd head */ ss a3 100000
+gd half */ ss a2 100000
+gd shaft */ ss a1 200000
+gd bw */ w a4 200000
+gd bh */ h a4 200000
+gd x1 +- hc 0 bw
+gd x2 +- hc 0 half
+gd x3 +- hc 0 shaft
+gd x4 +- hc shaft 0
+gd x5 +- hc half 0
+gd x6 +- hc bw 0
+gd x7 +- r 0 head
+gd y1 +- vc 0 bh
+gd y2 +- vc 0 half
+gd y3 +- vc 0 shaft
+gd y4 +- vc shaft 0
+gd y5 +- vc half 0
+gd y6 +- vc bh 0
+gd y7 +- b 0 head
+rect x1 y1 x6 y6
+path
+M l vc L head y2 L head y3 L x1 y3 L x1 y1 L x3 y1 L x3 head L x2 head L hc t L x5 head L x4 head L x4 y1 L x6 y1 L x6 y3 L x7 y3 L x7 y2
+L r vc L x7 y5 L x7 y4 L x6 y4 L x6 y6 L x4 y6 L x4 y7 L x5 y7 L hc b L x2 y7 L x3 y7 L x3 y6 L x1 y6 L x1 y4 L head y4 L head y5 Z

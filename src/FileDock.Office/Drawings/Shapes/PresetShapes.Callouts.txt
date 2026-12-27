@@ -1,0 +1,485 @@
+# 吹き出しとコネクタ（書き方は PresetShapes.txt）
+# 線の付いた吹き出し（callout・borderCallout など）は、調整の値が線の点の位置（縦, 横 の順に、図形の大きさに対する割合）
+
+shape callout1
+av adj1 18750
+av adj2 -8333
+av adj3 112500
+av adj4 -38333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2
+
+shape callout2
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 112500
+av adj6 -46667
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2 L x3 y3
+
+shape callout3
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 100000
+av adj6 -16667
+av adj7 112963
+av adj8 -8333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+gd y4 */ h adj7 100000
+gd x4 */ w adj8 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2 L x3 y3 L x4 y4
+
+shape accentCallout1
+av adj1 18750
+av adj2 -8333
+av adj3 112500
+av adj4 -38333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2
+
+shape accentCallout2
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 112500
+av adj6 -46667
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2 L x3 y3
+
+shape accentCallout3
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 100000
+av adj6 -16667
+av adj7 112963
+av adj8 -8333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+gd y4 */ h adj7 100000
+gd x4 */ w adj8 100000
+path stroke=0
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2 L x3 y3 L x4 y4
+
+shape borderCallout1
+av adj1 18750
+av adj2 -8333
+av adj3 112500
+av adj4 -38333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2
+
+shape borderCallout2
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 112500
+av adj6 -46667
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2 L x3 y3
+
+shape borderCallout3
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 100000
+av adj6 -16667
+av adj7 112963
+av adj8 -8333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+gd y4 */ h adj7 100000
+gd x4 */ w adj8 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 y1 L x2 y2 L x3 y3 L x4 y4
+
+shape accentBorderCallout1
+av adj1 18750
+av adj2 -8333
+av adj3 112500
+av adj4 -38333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2
+
+shape accentBorderCallout2
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 112500
+av adj6 -46667
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2 L x3 y3
+
+shape accentBorderCallout3
+av adj1 18750
+av adj2 -8333
+av adj3 18750
+av adj4 -16667
+av adj5 100000
+av adj6 -16667
+av adj7 112963
+av adj8 -8333
+gd y1 */ h adj1 100000
+gd x1 */ w adj2 100000
+gd y2 */ h adj3 100000
+gd x2 */ w adj4 100000
+gd y3 */ h adj5 100000
+gd x3 */ w adj6 100000
+gd y4 */ h adj7 100000
+gd x4 */ w adj8 100000
+path
+M l t L r t L r b L l b Z
+path fill=none
+M x1 t L x1 b
+path fill=none
+M x1 y1 L x2 y2 L x3 y3 L x4 y4
+
+# とがった先（adj1・adj2 は中心からの位置）が、どの辺から出るかを、対角線との位置関係で決める
+shape wedgeRectCallout
+av adj1 -20833
+av adj2 62500
+gd dx */ w adj1 100000
+gd dy */ h adj2 100000
+gd tipx +- hc dx 0
+gd tipy +- vc dy 0
+gd dq */ dx h w
+gd ady abs dy
+gd adq abs dq
+gd dz +- ady 0 adq
+gd g1 ?: dx 7 2
+gd g2 ?: dx 10 5
+gd x1 */ w g1 12
+gd x2 */ w g2 12
+gd g3 ?: dy 7 2
+gd g4 ?: dy 10 5
+gd y1 */ h g3 12
+gd y2 */ h g4 12
+gd l1 ?: dx l tipx
+gd xl ?: dz l l1
+gd t1 ?: dy x1 tipx
+gd xt ?: dz t1 x1
+gd r1 ?: dx tipx r
+gd xr ?: dz r r1
+gd b1 ?: dy tipx x1
+gd xb ?: dz b1 x1
+gd l2 ?: dx y1 tipy
+gd yl ?: dz y1 l2
+gd t2 ?: dy t tipy
+gd yt ?: dz t2 t
+gd r2 ?: dx tipy y1
+gd yr ?: dz y1 r2
+gd b2 ?: dy tipy b
+gd yb ?: dz b2 b
+path
+M l t L x1 t L xt yt L x2 t L r t L r y1 L xr yr L r y2 L r b L x2 b L xb yb L x1 b L l b L l y2 L xl yl L l y1 Z
+
+shape wedgeRoundRectCallout
+av adj1 -20833
+av adj2 62500
+av adj3 16667
+gd dx */ w adj1 100000
+gd dy */ h adj2 100000
+gd tipx +- hc dx 0
+gd tipy +- vc dy 0
+gd dq */ dx h w
+gd ady abs dy
+gd adq abs dq
+gd dz +- ady 0 adq
+gd g1 ?: dx 7 2
+gd g2 ?: dx 10 5
+gd x1 */ w g1 12
+gd x2 */ w g2 12
+gd g3 ?: dy 7 2
+gd g4 ?: dy 10 5
+gd y1 */ h g3 12
+gd y2 */ h g4 12
+gd l1 ?: dx l tipx
+gd xl ?: dz l l1
+gd t1 ?: dy x1 tipx
+gd xt ?: dz t1 x1
+gd r1 ?: dx tipx r
+gd xr ?: dz r r1
+gd b1 ?: dy tipx x1
+gd xb ?: dz b1 x1
+gd l2 ?: dx y1 tipy
+gd yl ?: dz y1 l2
+gd t2 ?: dy t tipy
+gd yt ?: dz t2 t
+gd r2 ?: dx tipy y1
+gd yr ?: dz y1 r2
+gd b2 ?: dy tipy b
+gd yb ?: dz b2 b
+gd c */ ss adj3 100000
+gd cx +- r 0 c
+gd cy +- b 0 c
+gd il */ c 29289 100000
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M l c A c c cd2 cd4 L x1 t L xt yt L x2 t L cx t A c c 3cd4 cd4 L r y1 L xr yr L r y2 L r cy A c c 0 cd4 L x2 b L xb yb L x1 b L c b A c c cd4 cd4 L l y2 L xl yl L l y1 Z
+
+# とがった先から見て左右 11 度ずつが、楕円の付け根になる
+shape wedgeEllipseCallout
+av adj1 -20833
+av adj2 62500
+gd dx */ w adj1 100000
+gd dy */ h adj2 100000
+gd tipx +- hc dx 0
+gd tipy +- vc dy 0
+gd sdx */ dx h 1
+gd sdy */ dy w 1
+gd pang at2 sdx sdy
+gd a1 +- pang 660000 0
+gd a2 +- pang 0 660000
+gd dx1 cos wd2 a1
+gd dy1 sin hd2 a1
+gd x1 +- hc dx1 0
+gd y1 +- vc dy1 0
+gd dx2 cos wd2 a2
+gd dy2 sin hd2 a2
+gd st at2 dx1 dy1
+gd en at2 dx2 dy2
+gd s0 +- en 0 st
+gd s1 +- s0 21600000 0
+gd sw ?: s0 s0 s1
+gd ex cos wd2 2700000
+gd ey sin hd2 2700000
+gd il +- hc 0 ex
+gd ir +- hc ex 0
+gd it +- vc 0 ey
+gd ib +- vc ey 0
+rect il it ir ib
+path
+M tipx tipy L x1 y1 A wd2 hd2 st sw Z
+
+shape bentConnector4
+av adj1 50000
+av adj2 50000
+gd x1 */ w adj1 100000
+gd y1 */ h adj2 100000
+path fill=none
+M l t L x1 t L x1 y1 L r y1 L r b
+
+shape bentConnector5
+av adj1 50000
+av adj2 50000
+av adj3 50000
+gd x1 */ w adj1 100000
+gd y1 */ h adj2 100000
+gd x2 */ w adj3 100000
+path fill=none
+M l t L x1 t L x1 y1 L x2 y1 L x2 b L r b
+
+shape lineInv
+path fill=none
+M l b L r t
+
+shape curvedConnector2
+path fill=none
+M l t C wd2 t r hd2 r b
+
+shape curvedConnector3
+av adj1 50000
+gd x2 */ w adj1 100000
+gd x1 +/ l x2 2
+gd x3 +/ r x2 2
+gd y3 */ h 3 4
+path fill=none
+M l t C x1 t x2 hd4 x2 vc C x2 y3 x3 b r b
+
+shape curvedConnector4
+av adj1 50000
+av adj2 50000
+gd x2 */ w adj1 100000
+gd x1 +/ l x2 2
+gd x3 +/ r x2 2
+gd x4 +/ x2 x3 2
+gd x5 +/ x3 r 2
+gd y4 */ h adj2 100000
+gd y1 +/ t y4 2
+gd y2 +/ t y1 2
+gd y3 +/ y1 y4 2
+gd y5 +/ b y4 2
+path fill=none
+M l t C x1 t x2 y2 x2 y1 C x2 y3 x4 y4 x3 y4 C x5 y4 r y5 r b
+
+shape curvedConnector5
+av adj1 50000
+av adj2 50000
+av adj3 50000
+gd x3 */ w adj1 100000
+gd x6 */ w adj3 100000
+gd x1 +/ x3 x6 2
+gd x2 +/ l x3 2
+gd x4 +/ x3 x1 2
+gd x5 +/ x6 x1 2
+gd x7 +/ x6 r 2
+gd y4 */ h adj2 100000
+gd y1 +/ t y4 2
+gd y2 +/ t y1 2
+gd y3 +/ y1 y4 2
+gd y5 +/ b y4 2
+gd y6 +/ y5 y4 2
+gd y7 +/ y5 b 2
+path fill=none
+M l t C x2 t x3 y2 x3 y1 C x3 y3 x4 y4 x1 y4 C x5 y4 x6 y6 x6 y5 C x6 y7 x7 b r b
+
+# 雲の外形は cloud と同じ。とがった先に向かって、小さくなる 3 つの円を等間隔に置く
+shape cloudCallout
+av adj1 -20833
+av adj2 62500
+gd dx */ w adj1 100000
+gd dy */ h adj2 100000
+gd tipx +- hc dx 0
+gd tipy +- vc dy 0
+gd p cat2 hd2 dx dy
+gd q sat2 wd2 dx dy
+gd ex cat2 wd2 p q
+gd ey sat2 hd2 p q
+gd vx +- ex 0 dx
+gd vy +- ey 0 dy
+gd len mod vx vy 0
+gd r1 */ ss 1800 21600
+gd r2 */ ss 1200 21600
+gd r3 */ ss 600 21600
+gd all */ ss 6600 21600
+gd room +- len 0 all
+gd gap */ room 1 3
+gd d2 +- gap r1 0
+gd ox2 */ d2 vx len
+gd oy2 */ d2 vy len
+gd gap2 */ gap 2 1
+gd base */ ss 4800 21600
+gd d1 +- base gap2 0
+gd ox1 */ d1 vx len
+gd oy1 */ d1 vy len
+gd x3 +- tipx r3 0
+gd x2 +- tipx ox2 0
+gd xr2 +- x2 r2 0
+gd y2 +- tipy oy2 0
+gd x1 +- tipx ox1 0
+gd xr1 +- x1 r1 0
+gd y1 +- tipy oy1 0
+gd il */ w 2977 21600
+gd it */ h 3262 21600
+gd ir */ w 17087 21600
+gd ib */ h 17337 21600
+rect il it ir ib
+path w=43200 h=43200 stroke=0
+M 3900 14370
+A 6753 9190 -11429249 7426832 A 5333 7267 -8646143 5396714 A 4365 5945 -8748475 5983381 A 4857 6595 -7859164 7034504
+A 5333 7273 -4722533 6541615 A 6775 9220 -2776035 7816140 A 5785 7867 37501 6842000 A 6752 9215 1347096 6910353
+A 7720 10543 3974558 4542661 A 4360 5918 -16496525 8804134 A 4345 5945 -14809710 9151131 Z
+path w=43200 h=43200 fill=none
+M 3900 14370
+A 6753 9190 -11429249 7426832 A 5333 7267 -8646143 5396714 A 4365 5945 -8748475 5983381 A 4857 6595 -7859164 7034504
+A 5333 7273 -4722533 6541615 A 6775 9220 -2776035 7816140 A 5785 7867 37501 6842000 A 6752 9215 1347096 6910353
+A 7720 10543 3974558 4542661 A 4360 5918 -16496525 8804134 A 4345 5945 -14809710 9151131 Z
+M 4693 26177 A 4345 5945 5204520 1585770 M 6928 34899 A 4360 5918 4416628 686848
+M 16478 39090 A 6752 9215 8257449 844866 M 28827 34751 A 6752 9215 387196 959901
+M 34129 22954 A 5785 7867 -4217541 4255042 M 41798 15354 A 5333 7273 1819082 1665090
+M 38324 5426 A 4857 6595 -824660 891534 M 29078 3952 A 4857 6595 -8950887 1091722
+M 22141 4720 A 4365 5945 -9809656 1061181 M 14000 5192 A 6753 9190 -4002417 739161
+M 4127 15789 A 6753 9190 9459261 711490
+path
+M x3 tipy A r3 r3 0 21600000 Z
+path
+M xr2 y2 A r2 r2 0 21600000 Z
+path
+M xr1 y1 A r1 r1 0 21600000 Z

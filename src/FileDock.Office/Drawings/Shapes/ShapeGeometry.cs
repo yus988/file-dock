@@ -91,7 +91,7 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
                     break;
                 }
                 case 'A':
-                    (x, y) = Arc(g, x, y, guides.Value(arguments[0]) * scaleX, guides.Value(arguments[1]) * scaleY, guides.Value(arguments[2]), guides.Value(arguments[3]));
+                    (x, y) = Arc(g, x, y, guides.Value(arguments[0]), guides.Value(arguments[1]), guides.Value(arguments[2]), guides.Value(arguments[3]), scaleX, scaleY);
                     break;
                 case 'Z':
                     (x, y) = (startX, startY);
@@ -112,11 +112,15 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
         (double, double) Point(string[] arguments, int at) => (guides.Value(arguments[at]) * scaleX, guides.Value(arguments[at + 1]) * scaleY);
     }
 
-    /// <summary>楕円の弧。角度は「その向きに見える点」で書かれているので、楕円の媒介変数に直す。</summary>
-    private static (double X, double Y) Arc(StreamGeometryContext g, double x, double y, double radiusX, double radiusY, double start, double sweep)
+    /// <summary>
+    /// 楕円の弧。角度は「その向きに見える点」で書かれているので、楕円の媒介変数に直す。
+    /// 見える向きは、道すじ自身の座標（path の w・h）でのもの（図形の大きさに合わせて伸ばす前。PowerPoint の出力で確かめた）。
+    /// </summary>
+    private static (double X, double Y) Arc(StreamGeometryContext g, double x, double y, double pathRadiusX, double pathRadiusY, double start, double sweep, double scaleX, double scaleY)
     {
-        radiusX = Math.Abs(radiusX);
-        radiusY = Math.Abs(radiusY);
+        pathRadiusX = Math.Abs(pathRadiusX);
+        pathRadiusY = Math.Abs(pathRadiusY);
+        double radiusX = pathRadiusX * scaleX, radiusY = pathRadiusY * scaleY;
         sweep = Math.Clamp(sweep, -21_600_000, 21_600_000);
         if (sweep == 0) return (x, y);
         double from = Parameter(start), to = Parameter(start + sweep);
@@ -141,7 +145,7 @@ internal sealed record ShapeGeometry(IReadOnlyList<ShapePath> Paths, Rect TextRe
         double Parameter(double angle)
         {
             var radians = angle / 60000 * Math.PI / 180;
-            return radiusX == 0 || radiusY == 0 ? radians : Math.Atan2(radiusX * Math.Sin(radians), radiusY * Math.Cos(radians));
+            return pathRadiusX == 0 || pathRadiusY == 0 ? radians : Math.Atan2(pathRadiusX * Math.Sin(radians), pathRadiusY * Math.Cos(radians));
         }
     }
 }
