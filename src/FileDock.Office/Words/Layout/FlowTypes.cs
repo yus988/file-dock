@@ -19,7 +19,13 @@ internal sealed record FieldValues(int Page, int PageCount, int SectionPages, in
 {
     public static FieldValues Default { get; } = new(1, 1, 1, 1, null);
 
-    public string Text(FieldTag tag) => tag.Kind switch
+    /// <summary>STYLEREF の値を探す（ページのヘッダー・フッターだけで使える）。</summary>
+    public Func<FieldTag, string?>? StyleText { get; init; }
+
+    /// <summary>計算した値。null なら、ファイルに残っている値を出す。</summary>
+    public string? Text(FieldTag tag) => tag.Kind == FieldKind.StyleText ? StyleText?.Invoke(tag) : Number(tag).PadLeft(tag.Digits, '0');
+
+    private string Number(FieldTag tag) => tag.Kind switch
     {
         FieldKind.Page => NumberFormats.Format(tag.Format ?? PageFormat ?? "decimal", Page),
         FieldKind.PageCount => NumberFormats.Format(tag.Format ?? "decimal", PageCount),

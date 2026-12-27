@@ -38,7 +38,7 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
         DrawBorders(dc);
     }
 
-    /// <summary>セルの中身の左上（横書きのセルだけ。割り付けを調べる用）。</summary>
+    /// <summary>セルの中身の左上（横書きのセルだけ）。</summary>
     internal IEnumerable<(Frame Frame, double X, double Y, double From, double To)> Placements()
     {
         foreach (var (cell, from, to, height) in Contents)

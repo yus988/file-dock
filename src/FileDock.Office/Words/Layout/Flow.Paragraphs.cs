@@ -232,7 +232,7 @@ internal sealed partial class Flow
         {
             foreach (var (line, x) in row.Parts)
             {
-                target.Items.Add(new LineItem(line, inlines, x, row.Top, row.Size, isExact));
+                target.Items.Add(new LineItem(line, inlines, x, row.Top, row.Size, isExact, paragraph));
                 target.ContentRight = Math.Max(target.ContentRight, x + line.Width);
             }
             if (row.Notes.Count > 0) Notes?.Add(row.Notes);

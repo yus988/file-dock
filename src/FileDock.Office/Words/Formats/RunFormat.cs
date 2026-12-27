@@ -27,6 +27,9 @@ internal sealed record RunFormat
     public Color? UnderlineColor { get; init; }
     public TextColor? Color { get; init; }
 
+    /// <summary>どこにも色の指定が無いときの色（図形の中の文字の、図形のスタイルの色）。</summary>
+    public Color? DefaultColor { get; init; }
+
     /// <summary>蛍光ペン。「なし」は透明。</summary>
     public Color? Highlight { get; init; }
 
@@ -72,7 +75,7 @@ internal sealed record RunFormat
                     result = result with
                     {
                         Ascii = fonts.Resolve(item.W("asciiTheme")) ?? item.W("ascii") ?? fonts.Resolve(item.W("hAnsiTheme")) ?? item.W("hAnsi") ?? result.Ascii,
-                        EastAsia = fonts.Resolve(item.W("eastAsiaTheme")) ?? item.W("eastAsia") ?? result.EastAsia,
+                        EastAsia = fonts.ResolveEastAsian(item.W("eastAsiaTheme")) ?? item.W("eastAsia") ?? result.EastAsia,
                         PreferEastAsian = item.W("hint") is { } hint ? hint == "eastAsia" : result.PreferEastAsian,
                     };
                     break;
@@ -135,7 +138,7 @@ internal sealed record RunFormat
             Ascii = upper.Ascii ?? lower.Ascii, EastAsia = upper.EastAsia ?? lower.EastAsia, Size = upper.Size ?? lower.Size, Bold = upper.Bold ?? lower.Bold, Italic = upper.Italic ?? lower.Italic,
             Caps = upper.Caps ?? lower.Caps, SmallCaps = upper.SmallCaps ?? lower.SmallCaps, Strike = upper.Strike ?? lower.Strike, DoubleStrike = upper.DoubleStrike ?? lower.DoubleStrike,
             Hidden = upper.Hidden ?? lower.Hidden, Underline = upper.Underline ?? lower.Underline, UnderlineColor = upper.Underline is null ? lower.UnderlineColor : upper.UnderlineColor,
-            Color = upper.Color ?? lower.Color, Highlight = upper.Highlight ?? lower.Highlight, Shade = upper.Shade ?? lower.Shade, Script = upper.Script ?? lower.Script,
+            Color = upper.Color ?? lower.Color, DefaultColor = upper.DefaultColor ?? lower.DefaultColor, Highlight = upper.Highlight ?? lower.Highlight, Shade = upper.Shade ?? lower.Shade, Script = upper.Script ?? lower.Script,
             Position = upper.Position ?? lower.Position, Spacing = upper.Spacing ?? lower.Spacing, Scale = upper.Scale ?? lower.Scale, Kern = upper.Kern ?? lower.Kern,
             Border = upper.Border ?? lower.Border, Emphasis = upper.Emphasis ?? lower.Emphasis, PreferEastAsian = upper.PreferEastAsian ?? lower.PreferEastAsian,
             IsEastAsianLanguage = upper.IsEastAsianLanguage ?? lower.IsEastAsianLanguage,

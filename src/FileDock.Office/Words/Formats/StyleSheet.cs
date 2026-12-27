@@ -149,7 +149,7 @@ internal sealed class StyleSheet
         var eastAsian = format.EastAsia ?? latin;
         if (FontCatalog.IsInstalled(eastAsian) ? !FontCatalog.Resolve(eastAsian, true, false, false).TryGetGlyph('あ', out _) && !FontCatalog.Resolve(eastAsian, true, false, false).IsEastAsian : format.EastAsia is null) eastAsian = "MS Mincho";
         var shade = format.Shade is { A: > 0 } s ? s : (Color?)null;
-        var color = format.Color?.Color ?? (WordColors.IsDark(shade) || shade is null && onDark ? System.Windows.Media.Colors.White : System.Windows.Media.Colors.Black);
+        var color = format.Color?.Color ?? (format.Color is null ? format.DefaultColor : null) ?? (WordColors.IsDark(shade) || shade is null && onDark ? System.Windows.Media.Colors.White : System.Windows.Media.Colors.Black);
         if (format.TextFill is { } fill) color = fill;
         Pen? outline = null;
         if (format.OutlineColor is { } outlineColor)

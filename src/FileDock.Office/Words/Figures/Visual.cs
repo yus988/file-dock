@@ -38,7 +38,24 @@ internal abstract class Visual
 
 internal sealed class PictureVisual(ShapeAppearance shape, XElement picture, DrawingScope scope) : Visual
 {
-    protected override void Draw(DrawingContext dc, Rect bounds) => ShapePainter.PaintPicture(dc, shape, picture, bounds, scope, FlipH, FlipV, Rotation);
+    protected override void Draw(DrawingContext dc, Rect bounds)
+    {
+        PaintFrameShadow(dc, bounds);
+        ShapePainter.PaintPicture(dc, shape, picture, bounds, scope, FlipH, FlipV, Rotation);
+    }
+
+    /// <summary>枠線の付いた画像の影は、枠線の外側から広がる。</summary>
+    private void PaintFrameShadow(DrawingContext dc, Rect bounds)
+    {
+        if (shape.Chain.Select(p => p.Child("effectLst")).FirstOrDefault(e => e is not null)?.Child("outerShdw") is not { } shadow) return;
+        if (ShapePainter.Line(shape, scope, new Rect(0, 0, bounds.Width, bounds.Height)) is not { } line || shape.Geometry is not { } geometry) return;
+        bounds.Inflate(line.Pen.Thickness, line.Pen.Thickness);
+        var ns = shadow.Name.Namespace;
+        var fill = shape.Chain.Select(p => p.Child("ln")?.Child("solidFill")).FirstOrDefault(f => f is not null);
+        if (fill is null) return;
+        var frame = new XElement(ns + "spPr", new XElement(geometry), new XElement(fill), new XElement(ns + "ln", new XElement(ns + "noFill")), new XElement(ns + "effectLst", new XElement(shadow)));
+        ShapePainter.Paint(dc, new ShapeAppearance(frame), bounds, scope, FlipH, FlipV, Rotation);
+    }
 }
 
 internal sealed class ChartVisual(string part, DrawingScope scope, CancellationToken cancellationToken) : Visual
@@ -145,5 +162,5 @@ internal static class Shapes
 
     /// <summary>図形の style の fontRef の色を、中の文字の既定の色にする。</summary>
     public static BlockContext TextContext(XElement? style, DrawingScope scope) =>
-        scope.Color(style?.Child("fontRef")) is { } color ? BlockContext.Body with { Run = new RunFormat { Color = new TextColor(color) } } : BlockContext.Body;
+        scope.Color(style?.Child("fontRef")) is { } color ? BlockContext.Body with { Run = new RunFormat { DefaultColor = color } } : BlockContext.Body;
 }

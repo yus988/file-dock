@@ -7,11 +7,13 @@ using FileDock.Office.Words.Reading;
 namespace FileDock.Office.Words.Layout;
 
 /// <summary>置いた 1 行（図で左右に分かれた行は、分かれた数だけある）。</summary>
-internal sealed class LineItem(TextLine line, IReadOnlyList<Inline> inlines, double x, double top, LineSize size, bool isExact) : PlacedItem(top, top + size.Height)
+internal sealed class LineItem(TextLine line, IReadOnlyList<Inline> inlines, double x, double top, LineSize size, bool isExact, ParagraphBlock paragraph) : PlacedItem(top, top + size.Height)
 {
     public TextLine Line => line;
 
     public double X => x;
+
+    public ParagraphBlock Paragraph => paragraph;
 
     public double Baseline => Top + size.Baseline;
 

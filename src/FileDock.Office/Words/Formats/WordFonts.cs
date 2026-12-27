@@ -28,6 +28,14 @@ internal sealed class WordFonts
         };
     }
 
+    /// <summary>日本語の書体。英字のテーマの書体（minorHAnsi）が指定されていて日本語の字が無ければ、同じ組の日本語の書体にする。</summary>
+    public string? ResolveEastAsian(string? name)
+    {
+        var font = Resolve(name);
+        if (font is null || name!.EndsWith("EastAsia", StringComparison.Ordinal) || FontCatalog.Resolve(font, false, false, false).IsEastAsian) return font;
+        return Resolve(name.StartsWith("major", StringComparison.Ordinal) ? "majorEastAsia" : "minorEastAsia") ?? font;
+    }
+
     public string? Resolve(string? name)
     {
         if (name is null) return null;

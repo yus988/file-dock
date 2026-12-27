@@ -173,7 +173,7 @@ internal sealed partial class Flow(WordDocument document, Frame target)
     private (IReadOnlyList<Inline> Inlines, Glyph[] Glyphs) Shape(ParagraphBlock paragraph)
     {
         IReadOnlyList<Inline> inlines = paragraph.Inlines;
-        if (paragraph.HasFields) inlines = [.. inlines.Select(i => i is TextInline { Tag: FieldTag tag } text ? text with { Text = Fields.Text(tag) } : i)];
+        if (paragraph.HasFields) inlines = [.. inlines.Select(i => i is TextInline { Tag: FieldTag tag } text ? text with { Text = Fields.Text(tag) ?? text.Text } : i)];
         else if (paragraph.Glyphs is { } known) return (inlines, known);
         var format = paragraph.Format;
         var glyphs = TextShaper.Shape(inlines, new ShapingOptions

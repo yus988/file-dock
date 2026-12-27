@@ -13,10 +13,11 @@ internal sealed class TableLayout
     private readonly BorderLine?[,] _horizontal;
     private readonly BorderLine?[,] _vertical;
 
-    public TableLayout(WordDocument document, TableBlock table, double available, Func<ParagraphBlock, (double Word, double Line)> measure)
+    public TableLayout(WordDocument document, TableBlock table, double available, FieldValues fields, Func<ParagraphBlock, (double Word, double Line)> measure)
     {
         _table = table;
         Available = available;
+        Fields = fields;
         _margins = CellMargins.Over(new CellMargins(0, Units.Twip(108), 0, Units.Twip(108)), table.Format.Margins);
         var widths = TableColumns.Resolve(table, available, c => (Margin(c).Left!.Value, Margin(c).Right!.Value), (c, margin) => Extent(c, margin, measure));
         Edges = new double[widths.Length + 1];
@@ -32,6 +33,8 @@ internal sealed class TableLayout
     }
 
     public double Available { get; }
+
+    public FieldValues Fields { get; }
 
     public double[] Edges { get; }
 
@@ -121,14 +124,14 @@ internal sealed class TableLayout
                 {
                     // 縦書きのセルは、行の高さが「1 行の長さ」になる。決まっていなければ、折り返さない長さにする
                     var length = row.Height is { } fixedHeight ? Math.Max(8, fixedHeight - top - bottom) : 5000;
-                    var frame = FrameLayout.Create(document, cell.Blocks, length, cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", isCell: true);
-                    if (row.Height is null) frame = FrameLayout.Create(document, cell.Blocks, length = Math.Clamp(frame.ContentRight + 0.1, 8, 600), cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", isCell: true);
+                    var frame = FrameLayout.Create(document, cell.Blocks, length, cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", fields: Fields, isCell: true);
+                    if (row.Height is null) frame = FrameLayout.Create(document, cell.Blocks, length = Math.Clamp(frame.ContentRight + 0.1, 8, 600), cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", fields: Fields, isCell: true);
                     _frames[cell] = frame;
                     needed = length;
                 }
                 else
                 {
-                    needed = (_frames[cell] = FrameLayout.Create(document, cell.Blocks, InnerWidth(cell), isCell: true)).Height;
+                    needed = (_frames[cell] = FrameLayout.Create(document, cell.Blocks, InnerWidth(cell), fields: Fields, isCell: true)).Height;
                 }
                 var last = LastRowOf(r, cell);
                 if (last == r) height = Math.Max(height, needed);

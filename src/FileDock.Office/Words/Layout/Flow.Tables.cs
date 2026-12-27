@@ -9,8 +9,8 @@ internal sealed partial class Flow
 {
     private TableLayout Layout(TableBlock table)
     {
-        if (table.Layout is { } known && Math.Abs(known.Available - Width) < 0.01) return known;
-        return table.Layout = new TableLayout(document, table, Width, p => TableColumns.Extent(Shape(p).Glyphs));
+        if (table.Layout is { } known && Math.Abs(known.Available - Width) < 0.01 && (!table.HasFields || Equals(known.Fields, Fields))) return known;
+        return table.Layout = new TableLayout(document, table, Width, Fields, p => TableColumns.Extent(Shape(p).Glyphs));
     }
 
     /// <summary>表の左端（段の左端から）。</summary>

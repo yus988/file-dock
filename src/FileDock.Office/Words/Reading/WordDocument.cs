@@ -113,7 +113,7 @@ internal sealed class WordDocument
 
     public DrawingScope Scope(string part)
     {
-        if (!_scopes.TryGetValue(part, out var scope)) _scopes[part] = scope = new DrawingScope(Package, part, Theme, Colors.Map, _images);
+        if (!_scopes.TryGetValue(part, out var scope)) _scopes[part] = scope = new DrawingScope(Package, part, Theme, Colors.Map, _images) { ThemePart = PartOfType("theme") };
         return scope;
     }
 

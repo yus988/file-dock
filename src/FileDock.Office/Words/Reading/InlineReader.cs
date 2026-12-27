@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FileDock.Documents.Ooxml;
 using FileDock.Office.Text;
@@ -27,6 +28,9 @@ internal sealed partial class BodyReader
         public bool InResult { get; set; }
         public FieldTag? Tag { get; set; }
         public bool Emitted { get; set; }
+
+        /// <summary>命令の中に入れ子になった STYLEREF。</summary>
+        public FieldTag? Inner { get; set; }
     }
 
     private const int MaxFields = 200;
@@ -53,7 +57,7 @@ internal sealed partial class BodyReader
                     var field = new Field { InResult = true, Tag = ReadFieldCode(item.W("instr") ?? "") };
                     _fields.Push(field);
                     ReadInlines(item, state, depth + 1);
-                    if (field is { Tag: not null, Emitted: false } && IsVisible) EmitField(field, state, _styles.ToCharStyle(Resolve(state.Style, null), state.OnDark));
+                    if (field is { Tag: not null and not { Kind: FieldKind.StyleText }, Emitted: false } && IsVisible) EmitField(field, state, _styles.ToCharStyle(Resolve(state.Style, null), state.OnDark));
                     // 中のフィールドが閉じられていなくても、自分の分までを確実に外す
                     while (_fields.TryPop(out var top) && !ReferenceEquals(top, field)) { }
                     break;
@@ -93,7 +97,7 @@ internal sealed partial class BodyReader
             if (_fields.FirstOrDefault(f => f.Tag is not null) is { } numbered)
             {
                 // ページ番号などは、ファイルに残っている古い値の代わりに、計算した値を 1 つだけ出す
-                if (!numbered.Emitted && name is "t" or "sym") EmitField(numbered, state, Style());
+                if (!numbered.Emitted && name is "t" or "sym") EmitField(numbered, state, Style(), item.Value);
                 continue;
             }
             switch (name)
@@ -176,23 +180,25 @@ internal sealed partial class BodyReader
             case "separate":
                 if (!_fields.TryPeek(out var field)) return;
                 field.InResult = true;
-                field.Tag = ReadFieldCode(field.Code.ToString());
+                // ヘッダーの見出しは、「見出しがあるときだけ出す」という IF に包まれていることが多い
+                field.Tag = ReadFieldCode(field.Code.ToString()) ?? (field.Code.ToString().TrimStart().StartsWith("IF", StringComparison.OrdinalIgnoreCase) ? field.Inner : null);
                 break;
             case "end":
                 if (!_fields.TryPeek(out var ended)) return;
                 if (!ended.InResult) ended.Tag = ReadFieldCode(ended.Code.ToString());
                 ended.InResult = true;
-                if (ended is { Tag: not null, Emitted: false } && IsVisible) EmitField(ended, state, style);
+                if (ended is { Tag: not null and not { Kind: FieldKind.StyleText }, Emitted: false } && IsVisible) EmitField(ended, state, style);
                 _fields.Pop();
+                if (ended.Tag?.Kind == FieldKind.StyleText && _fields.TryPeek(out var outer) && !outer.InResult) outer.Inner = ended.Tag;
                 break;
         }
     }
 
-    private static void EmitField(Field field, RunState state, CharStyle style)
+    private static void EmitField(Field field, RunState state, CharStyle style, string text = "1")
     {
         field.Emitted = true;
         state.Paragraph.HasFields = true;
-        state.Target.Add(new TextInline("1", style) { Tag = field.Tag });
+        state.Target.Add(new TextInline(text, style) { Tag = field.Tag });
     }
 
     /// <summary>自分で計算するフィールドなら、その種類。ほかは null（ファイルに残っている結果を出す）。</summary>
@@ -200,7 +206,10 @@ internal sealed partial class BodyReader
     {
         var words = code.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         FieldKind? kind = words.FirstOrDefault()?.ToUpperInvariant() switch { "PAGE" => FieldKind.Page, "NUMPAGES" => FieldKind.PageCount, "SECTIONPAGES" => FieldKind.SectionPages, "SECTION" => FieldKind.Section, _ => null };
+        if (Regex.Match(code, "^\\s*STYLEREF\\s+(?:[\"“”]([^\"“”]+)[\"“”]|(\\S+))", RegexOptions.IgnoreCase) is { Success: true } reference)
+            return new FieldTag(FieldKind.StyleText, null) { Style = (reference.Groups[1].Value + reference.Groups[2].Value).Trim(), TakesLast = code.Contains(@"\l", StringComparison.Ordinal) };
         if (kind is null) return null;
+        var picture = Regex.Match(code, "\\\\#\\s*\"?(0[0#]*)");
         var index = Array.IndexOf(words, @"\*");
         var name = index >= 0 && index + 1 < words.Length ? words[index + 1] : "";
         var format = name switch
@@ -211,7 +220,7 @@ internal sealed partial class BodyReader
             "ALPHABETIC" or "Alphabetic" => "upperLetter",
             _ => name.ToUpperInvariant() switch { "ARABIC" => "decimal", "DBCHAR" => "decimalFullWidth", "DBNUM1" => "japaneseCounting", "CIRCLENUM" => "decimalEnclosedCircle", "ARABICDASH" => "numberInDash", "ORDINAL" => "ordinal", _ => null },
         };
-        return new FieldTag(kind.Value, format);
+        return new FieldTag(kind.Value, format) { Digits = Math.Min(20, picture.Groups[1].Length) };
     }
 
     // ---- 図・脚注・ルビ・数式 ----

@@ -33,7 +33,7 @@ internal static class TableColumns
         }
 
         var (minimum, maximum) = Measure(table, margins, measure);
-        var matches = target is { } t ? Math.Abs(sum - t) <= Math.Max(Tolerance, t * 0.02) : sum <= available * 1.05 + 20;
+        var matches = target is { } t ? Math.Abs(sum - t) <= Math.Max(Tolerance, t * 0.02) : sum <= available + 16;
         if (sum > 0 && matches && Enumerable.Range(0, count).All(i => grid[i] > 0 && grid[i] >= minimum[i] - Tolerance)) return [.. grid];
 
         var result = new double[count];

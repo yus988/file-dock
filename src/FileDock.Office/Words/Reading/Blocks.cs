@@ -56,6 +56,11 @@ internal sealed class TableBlock : Block
 
     public int Columns => Grid.Length;
 
+    /// <summary>セルの中に、置くページで変わる文字がある。</summary>
+    public bool HasFields => _hasFields ??= Rows.Any(r => r.Cells.Any(c => c.Blocks.Any(b => b is ParagraphBlock { HasFields: true } or TableBlock { HasFields: true })));
+
+    private bool? _hasFields;
+
     /// <summary>組んだ寸法（同じ幅なら使い回す）。</summary>
     public TableLayout? Layout { get; set; }
 }
@@ -93,10 +98,20 @@ internal sealed class TableCell
     public required List<Block> Blocks { get; init; }
 }
 
-internal enum FieldKind { Page, PageCount, SectionPages, Section }
+internal enum FieldKind { Page, PageCount, SectionPages, Section, StyleText }
 
 /// <summary>置くページで決まる文字。TextInline の Tag に付ける。</summary>
-internal sealed record FieldTag(FieldKind Kind, string? Format);
+internal sealed record FieldTag(FieldKind Kind, string? Format)
+{
+    /// <summary>数字の最小の桁数（\# "00" なら 2）。</summary>
+    public int Digits { get; init; }
+
+    /// <summary>STYLEREF が探すスタイルの名前。</summary>
+    public string? Style { get; init; }
+
+    /// <summary>STYLEREF で、ページの最後のものを出す（\l）。</summary>
+    public bool TakesLast { get; init; }
+}
 
 /// <summary>脚注の印のある場所。AnchorInline の Tag に付ける。</summary>
 internal sealed record NoteReference(string Id);
