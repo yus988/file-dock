@@ -15,6 +15,8 @@ internal static class LineMetrics
 {
     private const double EastAsianMargin = 0.15;
 
+    private const double EmphasisHeight = 0.325;
+
     // 固定の行間では、基準線は上から 8 割のところ
     private const double ExactBaseline = 0.8;
 
@@ -25,6 +27,7 @@ internal static class LineMetrics
         double ascent = 0, descent = 0, objectAscent = 0, objectDescent = 0;
         FontFace? face = null;
         CharStyle? style = null;
+        var inline = -1;
         var hasText = false;
         foreach (var line in lines)
         {
@@ -38,9 +41,9 @@ internal static class LineMetrics
                     objectDescent = Math.Max(objectDescent, o.Object.Descent - rise);
                     continue;
                 }
-                if (glyph.Kind == GlyphKind.Anchor || glyph.Kind == GlyphKind.Break && hasText || glyph.Face is null || ReferenceEquals(glyph.Face, face) && ReferenceEquals(glyph.Style, style)) continue;
-                (face, style, hasText) = (glyph.Face, glyph.Style, true);
-                Include(face, style);
+                if (glyph.Kind == GlyphKind.Anchor || glyph.Kind == GlyphKind.Break && hasText || glyph.Face is null || ReferenceEquals(glyph.Face, face) && ReferenceEquals(glyph.Style, style) && glyph.Inline == inline) continue;
+                (face, style, inline, hasText) = (glyph.Face, glyph.Style, glyph.Inline, true);
+                Include(face, style, inlines[glyph.Inline].Tag as RunDecoration);
             }
         }
         // 絵だけの行の高さは、絵の高さそのもの。行間を広げる分だけは、段落記号の高さで決まる
@@ -80,13 +83,17 @@ internal static class LineMetrics
         }
         return new LineSize(height, baseline, ascent, descent);
 
-        void Include(FontFace f, CharStyle s)
+        void Include(FontFace f, CharStyle s, RunDecoration? decoration = null)
         {
             var size = s.GlyphSize;
             var margin = f.IsEastAsian ? (f.Ascent + f.Descent) * EastAsianMargin : 0;
             var rise = s.Rise * s.Size;
-            ascent = Math.Max(ascent, (f.Ascent + margin + (f.IsEastAsian ? 0 : f.ExternalLeading)) * size + rise);
-            descent = Math.Max(descent, (f.Descent + margin) * size - rise);
+            // 圏点と囲み線は、その分だけ行を高くする
+            var dots = decoration?.Emphasis is null ? 0 : size * EmphasisHeight;
+            var under = decoration?.Emphasis == "underDot";
+            var frame = decoration?.Border?.Width ?? 0;
+            ascent = Math.Max(ascent, (f.Ascent + margin + (f.IsEastAsian ? 0 : f.ExternalLeading)) * size + rise + (under ? 0 : dots) + frame);
+            descent = Math.Max(descent, (f.Descent + margin) * size - rise + (under ? dots : 0) + frame);
         }
     }
 }

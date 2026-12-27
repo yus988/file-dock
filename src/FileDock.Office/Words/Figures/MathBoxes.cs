@@ -17,7 +17,7 @@ internal abstract class MathBox : IInlineObject
 
     protected static Pen Rule(CharStyle style)
     {
-        var pen = new Pen(style.Fill ?? Brushes.Black, Math.Max(0.5, style.Size * 0.05)) { LineJoin = PenLineJoin.Miter };
+        var pen = new Pen(style.Fill ?? Brushes.Black, Math.Max(0.5, style.Size * 0.065)) { LineJoin = PenLineJoin.Miter };
         pen.Freeze();
         return pen;
     }
@@ -30,22 +30,89 @@ internal sealed class MathSpace : MathBox
     public override void Draw(DrawingContext dc, Point origin) { }
 }
 
+internal enum MathKind { Letter, Operator, Relation }
+
 internal sealed class MathText : MathBox
 {
     private readonly SmallLine _line;
-    private readonly double _lead;
 
-    public MathText(string text, CharStyle style)
+    public MathText(string text, CharStyle style, MathKind kind = MathKind.Letter)
     {
+        Kind = kind;
         _line = new SmallLine([new TextInline(text, style)]);
-        // 等号・足し算の記号の前後は、少し空ける
-        _lead = text is "=" or "+" or "−" or "×" or "÷" or "±" or "≤" or "≥" or "≠" or "≈" or "→" or "<" or ">" or "∈" ? style.Size * 0.22 : 0;
-        Width = _line.Width + _lead * 2;
-        // Cambria Math は usWin の値がとても大きいので、実際の字の高さで決める
-        (Ascent, Descent) = (style.Size * 0.78, style.Size * 0.24);
+        Width = _line.Width;
+        // Cambria Math は usWin の値がとても大きいので、実際に描いた範囲で決める
+        var ink = Ink(_line);
+        (Ascent, Descent) = ink.IsEmpty ? (style.Size * 0.5, 0) : (Math.Max(0, -ink.Top), Math.Max(0, ink.Bottom));
     }
 
-    public override void Draw(DrawingContext dc, Point origin) => _line.Draw(dc, origin.X + _lead, origin.Y);
+    public MathKind Kind { get; }
+
+    public static MathKind KindOf(char c) => c switch
+    {
+        '+' or '-' or '*' or '−' or '±' or '∓' or '×' or '÷' or '∙' or '⋅' or '∗' or '∪' or '∩' or '∧' or '∨' or '⊕' or '⊗' => MathKind.Operator,
+        '=' or '<' or '>' or '≤' or '≥' or '≠' or '≈' or '≡' or '∼' or '≅' or '∝' or '∈' or '∉' or '⊂' or '⊃' or '⊆' or '⊇' or '→' or '←' or '↔' or '⇒' or '⇔' => MathKind.Relation,
+        _ => MathKind.Letter,
+    };
+
+    public static Rect Ink(SmallLine line)
+    {
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open()) line.Draw(dc, 0, 0);
+        return drawing.Bounds;
+    }
+
+    public override void Draw(DrawingContext dc, Point origin) => _line.Draw(dc, origin.X, origin.Y);
+}
+
+/// <summary>総和・積分などの大きな記号。真ん中を、分数の線の高さに揃える。</summary>
+internal sealed class MathSign : MathBox
+{
+    private readonly SmallLine _line;
+    private readonly double _shift;
+
+    public MathSign(string letter, MathContext context)
+    {
+        _line = new SmallLine([new TextInline(letter, context.Style with { Size = context.Size * (context.IsDisplay ? 1.6 : 1.15) })]);
+        Width = _line.Width;
+        var ink = MathText.Ink(_line);
+        if (ink.IsEmpty) return;
+        _shift = -context.Size * MathFraction.Axis - (ink.Top + ink.Bottom) / 2;
+        (Ascent, Descent) = (-ink.Top - _shift, ink.Bottom + _shift);
+    }
+
+    public override void Draw(DrawingContext dc, Point origin) => _line.Draw(dc, origin.X, origin.Y + _shift);
+}
+
+/// <summary>文の中の式。文字の行と同じように、上下に空きが付く。</summary>
+internal sealed class MathLine : MathBox
+{
+    private readonly MathBox _body;
+
+    public MathLine(MathBox body, CharStyle style)
+    {
+        _body = body;
+        (Width, Ascent, Descent) = (body.Width, body.Ascent + style.Size * 0.19, body.Descent + style.Size * 0.05);
+    }
+
+    public override void Draw(DrawingContext dc, Point origin) => _body.Draw(dc, origin);
+}
+
+/// <summary>式だけの段落の式。</summary>
+internal sealed class MathDisplay : MathBox
+{
+    private readonly MathBox _body;
+
+    public MathDisplay(MathBox body, CharStyle style, string alignment)
+    {
+        (_body, Alignment) = (body, alignment);
+        (Width, Ascent, Descent) = (body.Width, body.Ascent + style.Size * 0.19, body.Descent + style.Size * 0.05);
+    }
+
+    /// <summary>段落の中の、横の揃え。</summary>
+    public string Alignment { get; }
+
+    public override void Draw(DrawingContext dc, Point origin) => _body.Draw(dc, origin);
 }
 
 internal sealed class MathRow : MathBox
@@ -56,8 +123,8 @@ internal sealed class MathRow : MathBox
     {
         _boxes = boxes;
         Width = boxes.Sum(b => b.Width);
-        Ascent = boxes.Count == 0 ? size * 0.78 : boxes.Max(b => b.Ascent);
-        Descent = boxes.Count == 0 ? size * 0.24 : boxes.Max(b => b.Descent);
+        Ascent = boxes.Count == 0 ? size * 0.5 : boxes.Max(b => b.Ascent);
+        Descent = boxes.Count == 0 ? 0 : boxes.Max(b => b.Descent);
     }
 
     public override void Draw(DrawingContext dc, Point origin)
@@ -70,32 +137,38 @@ internal sealed class MathRow : MathBox
     }
 }
 
+/// <summary>分数。位置の決まりは、Cambria Math の MATH テーブルと Word の出力から。</summary>
 internal sealed class MathFraction : MathBox
 {
+    /// <summary>分数の線の、基準線からの高さ（文字の大きさに対する割合）。</summary>
+    public const double Axis = 0.29;
+
+    private const double Thickness = 0.065;
+
     private readonly MathBox _top;
     private readonly MathBox _bottom;
-    private readonly CharStyle _style;
     private readonly bool _bar;
+    private readonly Brush _fill;
+    private readonly double _size;
+    private readonly double _raise;
+    private readonly double _drop;
 
-    public MathFraction(MathBox top, MathBox bottom, CharStyle style, bool bar)
+    public MathFraction(MathBox top, MathBox bottom, MathContext context, bool bar)
     {
-        (_top, _bottom, _style, _bar) = (top, bottom, style, bar);
-        Width = Math.Max(top.Width, bottom.Width) + style.Size * 0.2;
-        Ascent = Axis + Gap + top.Descent + top.Ascent;
-        Descent = Gap - Axis + bottom.Ascent + bottom.Descent;
+        (_top, _bottom, _bar, _fill, _size) = (top, bottom, bar, context.Style.Fill ?? Brushes.Black, context.Size);
+        var gap = _size * (context.IsDisplay ? 0.15 : 0.05);
+        _raise = Math.Max(_size * (context.IsDisplay ? 0.8 : 0.62), _size * (Axis + Thickness / 2) + gap + top.Descent);
+        _drop = Math.Max(_size * (context.IsDisplay ? 0.71 : 0.53), bottom.Ascent + gap - _size * (Axis - Thickness / 2));
+        Width = Math.Max(top.Width, bottom.Width);
+        Ascent = _raise + top.Ascent;
+        Descent = _drop + bottom.Descent;
     }
-
-    // 線は、小文字の高さの真ん中あたりに引く
-    private double Axis => _style.Size * 0.28;
-
-    private double Gap => _style.Size * 0.08;
 
     public override void Draw(DrawingContext dc, Point origin)
     {
-        var y = origin.Y - Axis;
-        _top.Draw(dc, new Point(origin.X + (Width - _top.Width) / 2, y - Gap - _top.Descent));
-        _bottom.Draw(dc, new Point(origin.X + (Width - _bottom.Width) / 2, y + Gap + _bottom.Ascent));
-        if (_bar) dc.DrawLine(Rule(_style), new Point(origin.X + _style.Size * 0.05, y), new Point(origin.X + Width - _style.Size * 0.05, y));
+        _top.Draw(dc, new Point(origin.X + (Width - _top.Width) / 2, origin.Y - _raise));
+        _bottom.Draw(dc, new Point(origin.X + (Width - _bottom.Width) / 2, origin.Y + _drop));
+        if (_bar) dc.DrawRectangle(_fill, null, new Rect(origin.X, origin.Y - _size * (Axis + Thickness / 2), Width, _size * Thickness));
     }
 }
 
@@ -110,8 +183,8 @@ internal sealed class MathScript : MathBox
     public MathScript(MathBox body, MathBox? upper, MathBox? lower, double size)
     {
         (_base, _upper, _lower) = (body, upper, lower);
-        _raise = Math.Max(size * 0.38, body.Ascent - size * 0.4);
-        _drop = Math.Max(size * 0.16, body.Descent - size * 0.06);
+        _raise = Math.Max(size * 0.33, body.Ascent - size * 0.4);
+        _drop = Math.Max(size * 0.22, body.Descent + size * 0.05);
         Width = body.Width + Math.Max(upper?.Width ?? 0, lower?.Width ?? 0) + size * 0.05;
         Ascent = Math.Max(body.Ascent, upper is null ? 0 : _raise + upper.Ascent);
         Descent = Math.Max(body.Descent, lower is null ? 0 : _drop + lower.Descent);
@@ -160,8 +233,8 @@ internal sealed class MathRadical : MathBox
         (_body, _degree, _style) = (body, degree, style);
         _lead = style.Size * 0.6 + Math.Max(0, (degree?.Width ?? 0) - style.Size * 0.3);
         Width = _lead + body.Width + style.Size * 0.1;
-        Ascent = body.Ascent + style.Size * 0.15;
-        Descent = body.Descent;
+        Ascent = Math.Max(body.Ascent, style.Size * 0.6) + style.Size * 0.17;
+        Descent = body.Descent + style.Size * 0.05;
     }
 
     public override void Draw(DrawingContext dc, Point origin)
@@ -193,7 +266,9 @@ internal sealed class MathFence : MathBox
         _open = open.Length > 0 ? new MathText(open, style) : null;
         _close = close.Length > 0 ? new MathText(close, style) : null;
         Width = body.Width + (_open?.Width ?? 0) + (_close?.Width ?? 0);
-        (Ascent, Descent) = (Math.Max(body.Ascent, style.Size * 0.78), Math.Max(body.Descent, style.Size * 0.24));
+        // かっこの上下は、分数の線の高さから同じだけ伸びる
+        double axis = style.Size * MathFraction.Axis, half = Math.Max(Math.Max(body.Ascent - axis, body.Descent + axis), style.Size * 0.5);
+        (Ascent, Descent) = (half + axis, half - axis);
     }
 
     public override void Draw(DrawingContext dc, Point origin)

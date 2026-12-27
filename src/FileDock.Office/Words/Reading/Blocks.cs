@@ -11,7 +11,7 @@ internal abstract class Block;
 /// <summary>段落。書式は継承を決め終えたもの。</summary>
 internal sealed class ParagraphBlock(ParagraphFormat format, string? style, CharStyle mark) : Block
 {
-    public ParagraphFormat Format { get; } = format;
+    public ParagraphFormat Format { get; set; } = format;
 
     /// <summary>段落スタイルの名前（同じスタイルの段落の間を詰めるときに使う）。</summary>
     public string? Style { get; } = style;

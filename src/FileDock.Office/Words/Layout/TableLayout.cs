@@ -84,6 +84,13 @@ internal sealed class TableLayout
         return new Borders(own?.Top ?? table?.InsideH, own?.Left ?? table?.InsideV, own?.Bottom ?? table?.InsideH, own?.Right ?? table?.InsideV);
     }
 
+    /// <summary>縦に結合したセルの途中でページが替わるときに引く線。</summary>
+    public BorderLine? MergeBreak(int index, int column)
+    {
+        if (index <= 0 || index >= _table.Rows.Count || _table.Rows[index].Cells.FirstOrDefault(c => c.Column <= column && column < c.Column + c.Span) is not { Continues: true } cell) return null;
+        return cell.Format.Borders?.Bottom ?? _table.Format.Borders?.Bottom;
+    }
+
     public static bool IsSideways(TableCell cell) => cell.Format.TextDirection is "tbRl" or "btLr" or "tbRlV" or "rl" or "lr";
 
     private static (double, double) Extent(TableCell cell, double margin, Func<ParagraphBlock, (double Word, double Line)> measure)
@@ -136,20 +143,10 @@ internal sealed class TableLayout
             foreach (var cell in row.Cells)
             {
                 if (cell.Continues) continue;
-                double needed;
-                if (IsSideways(cell))
-                {
-                    // 縦書きのセルは、行の高さが「1 行の長さ」になる。決まっていなければ、折り返さない長さにする
-                    var length = row.Height is { } fixedHeight ? Math.Max(8, fixedHeight - top - bottom) : 5000;
-                    var frame = FrameLayout.Create(document, cell.Blocks, length, cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", fields: Fields, isCell: true);
-                    if (row.Height is null) frame = FrameLayout.Create(document, cell.Blocks, length = Math.Clamp(frame.ContentRight + 0.1, 8, 600), cell.Format.TextDirection is "tbRl" or "tbRlV" or "rl", fields: Fields, isCell: true);
-                    _frames[cell] = frame;
-                    needed = length;
-                }
-                else
-                {
-                    needed = (_frames[cell] = FrameLayout.Create(document, cell.Blocks, InnerWidth(cell), fields: Fields, isCell: true)).Height;
-                }
+                // 縦書きのセルは行を高くしない（1 行分だけ）。中の行の長さは、行の高さが決まってから決まる
+                var needed = IsSideways(cell)
+                    ? cell.Blocks.OfType<ParagraphBlock>().FirstOrDefault() is { } first ? LineMetrics.Measure([], first, [], 0).Height : 0
+                    : (_frames[cell] = FrameLayout.Create(document, cell.Blocks, InnerWidth(cell), fields: Fields, isCell: true)).Height;
                 var last = LastRowOf(r, cell);
                 if (last == r) height = Math.Max(height, needed);
                 else merged.Add((r, last, needed));
@@ -165,6 +162,16 @@ internal sealed class TableLayout
             var have = -TopMargin(row) - BottomMargin(last);
             for (var i = row; i <= last; i++) have += Heights[i] + (i > row ? TopLines[i] : 0);
             if (needed > have && !_table.Rows[last].IsExact) Heights[last] += needed - have;
+        }
+        for (var r = 0; r < _table.Rows.Count; r++)
+        {
+            foreach (var cell in _table.Rows[r].Cells.Where(c => !c.Continues && IsSideways(c)))
+            {
+                var last = LastRowOf(r, cell);
+                var length = -TopMargin(r) - BottomMargin(last);
+                for (var i = r; i <= last; i++) length += Heights[i] + (i > r ? TopLines[i] : 0);
+                _frames[cell] = FrameLayout.Create(document, cell.Blocks, Math.Max(8, length), cell.Format.TextDirection == "tbRlV", fields: Fields, isCell: true);
+            }
         }
     }
 

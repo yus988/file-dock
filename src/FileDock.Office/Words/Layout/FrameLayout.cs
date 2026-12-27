@@ -18,7 +18,7 @@ internal static class FrameLayout
         for (var attempt = 0; ; attempt++)
         {
             var frame = new Frame();
-            var column = new Rect(x, y, width, 10_000);
+            var column = Rects.Of(x, y, width, 10_000);
             var flow = new Flow(document, frame) { Geometry = geometry ?? new FlowGeometry(column, column, column), IsCell = isCell, IsVertical = vertical, Fields = fields ?? FieldValues.Default, IgnoresFrames = ignoreFrames, LinePitch = linePitch };
             flow.Exclusions.AddRange(known);
             flow.StartColumn(x, width, y, double.PositiveInfinity, keepsSpace: true);

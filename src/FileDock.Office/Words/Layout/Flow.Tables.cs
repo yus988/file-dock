@@ -10,7 +10,9 @@ internal sealed partial class Flow
     private TableLayout Layout(TableBlock table)
     {
         if (table.Layout is { } known && Math.Abs(known.Available - Width) < 0.01 && (!table.HasFields || Equals(known.Fields, Fields))) return known;
-        return table.Layout = new TableLayout(document, table, Width, Fields, p => TableColumns.Extent(Shape(p).Glyphs));
+        // 縦書きの本文でも、表の中は横書き
+        var cells = IsVertical ? new Flow(document, new Frame()) { Geometry = Geometry, CharacterSpace = CharacterSpace, Fields = Fields } : this;
+        return table.Layout = new TableLayout(document, table, Width, Fields, p => TableColumns.Extent(cells.Shape(p).Glyphs));
     }
 
     /// <summary>表の左端（段の左端から）。</summary>
@@ -35,6 +37,8 @@ internal sealed partial class Flow
         var layout = Layout(table);
         var rows = table.Rows.Count;
         if (cursor.IsFresh && table.Format.Position is not null && !IsCell && PlaceFloatingTable(table, layout, cursor, out next) is { } outcome) return outcome;
+
+        if (ToLines is not null && cursor.IsFresh) return PlaceUprightTable(table, layout, cursor, out next);
 
         var forced = IsForced;
         var y = _state.Y + _state.After;
@@ -115,7 +119,7 @@ internal sealed partial class Flow
 
     private double PlaceRow(TableBlock table, TableLayout layout, int row, double left, double y, double height, Dictionary<TableCell, double> offsets, List<TableRowItem> placed, Dictionary<TableCell, double>? cut = null)
     {
-        var item = new TableRowItem(table, layout, row, left, y, height, false);
+        var item = new TableRowItem(table, layout, row, left, y, height, false, starts: placed.Count == 0 && row > 0);
         foreach (var cell in table.Rows[row].Cells)
         {
             // 縦に結合したセルは、このページに置く行が決まってから入れる
@@ -216,6 +220,28 @@ internal sealed partial class Flow
         // 段の左端に置く表は、線ではなく文字が揃う（ふつうの表と同じ）
         if (position.W("tblpXSpec") is null && document.CompatibilityMode < 15) place.X -= layout.Margin(table.Rows[0].Cells[0]).Left!.Value;
 
+        PaintAt(table, layout, place);
+        var gap = new Thickness(position.Length("leftFromText") ?? 0, position.Length("topFromText") ?? 0, position.Length("rightFromText") ?? 0, position.Length("bottomFromText") ?? 0);
+        Exclude(new Exclusion(Rects.Of(place.X - gap.Left, place.Y - gap.Top, place.Width + gap.Left + gap.Right, place.Height + gap.Top + gap.Bottom), "bothSides", false, table), textTop);
+        return FlowOutcome.Done;
+    }
+
+    /// <summary>縦書きの本文の表。Word は表を回さず、紙に立てたまま行の頭に置き、本文がその下を流れる。</summary>
+    private FlowOutcome PlaceUprightTable(TableBlock table, TableLayout layout, Cursor cursor, out Cursor next)
+    {
+        next = cursor;
+        var top = _state.Y + _state.After;
+        if (top + layout.Width > Bottom && !IsForced) return FlowOutcome.Full;
+        next = new Cursor(cursor.Block + 1);
+        var place = Rects.Of(Geometry.Page.Right - top - layout.Width, X, layout.Width, layout.TopLines.Sum() + layout.Heights.Sum());
+        PaintAt(table, layout, place);
+        Exclude(new Exclusion(place, "bothSides", false, table), top);
+        return FlowOutcome.Done;
+    }
+
+    /// <summary>表の全部の行を、決まった場所に置く。</summary>
+    private void PaintAt(TableBlock table, TableLayout layout, Rect place)
+    {
         var inner = new Frame();
         var flow = new Flow(document, inner) { Geometry = new FlowGeometry(place, place, place), Fields = Fields, IsCell = true };
         flow.StartColumn(0, Width, 0, double.PositiveInfinity, keepsSpace: true);
@@ -226,8 +252,5 @@ internal sealed partial class Flow
         FinishMerges(table, layout, placed, 0, offsets, table.Rows.Count, isLastPart: true);
         inner.Items.AddRange(placed.Select((item, i) => i == placed.Count - 1 ? item.Closed() : item));
         Figures.Front.Add(new PlacedFigure(-1, dc => inner.Draw(dc, place.X, place.Y)));
-        var gap = new Thickness(position.Length("leftFromText") ?? 0, position.Length("topFromText") ?? 0, position.Length("rightFromText") ?? 0, position.Length("bottomFromText") ?? 0);
-        Exclude(new Exclusion(new Rect(place.X - gap.Left, place.Y - gap.Top, place.Width + gap.Left + gap.Right, place.Height + gap.Top + gap.Bottom), "bothSides", false, table), textTop);
-        return FlowOutcome.Done;
     }
 }

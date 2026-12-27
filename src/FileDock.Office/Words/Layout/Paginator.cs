@@ -86,9 +86,12 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         // 奇数・偶数のページから始めるセクションは、番号を 1 つ飛ばす
         if (_pageInSection == 0 && (format.Type == "oddPage" && number % 2 == 0 || format.Type == "evenPage" && number % 2 != 0)) number++;
         var isEven = number % 2 == 0;
+        // 表・裏が決まっている文書で、同じ側のページが続くときは、間に白紙が入る
+        if (_pageInSection == 0 && _pages.Count > 0 && _pages[^1].IsEven == isEven && (document.EvenAndOddHeaders || format.Type is "oddPage" or "evenPage"))
+            _pages.Add(new Page(_pages[^1].Section, _pages[^1].SectionIndex, number - 1) { IsBlank = true });
         var (top, bottom, exclusions) = headers.BodyRange(format, _pageInSection == 0, isEven);
         var (left, right) = headers.Sides(format, isEven);
-        var page = new Page(format, _sectionIndex, number) { IndexInSection = _pageInSection, Body = new Rect(left, top, right - left, bottom - top), Rotated = format.Vertical ? new Frame() : null };
+        var page = new Page(format, _sectionIndex, number) { IndexInSection = _pageInSection, Body = Rects.Of(left, top, right - left, bottom - top), Rotated = format.Vertical ? new Frame() : null };
         _pages.Add(page);
         _pageInSection++;
 
@@ -112,7 +115,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
     {
         var format = page.Section;
         // 縦の「余白」の基準は、ヘッダー・フッターに押された後の本文の範囲
-        return new FlowGeometry(new Rect(0, 0, format.PageWidth, format.PageHeight), page.Body, column) { IsEvenPage = page.IsEven, SetMargins = HeaderFooter.Margins(format) };
+        return new FlowGeometry(Rects.Of(0, 0, format.PageWidth, format.PageHeight), page.Body, column) { IsEvenPage = page.IsEven, SetMargins = HeaderFooter.Margins(format) };
     }
 
     private FieldValues Fields(Page page) => new(page.Number, pageCount, _section.Format.PageStart is null ? pageCount : page.IndexInSection + 1, page.SectionIndex + 1, page.Section.PageFormat);
@@ -125,7 +128,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         _flow.Notes = _notes;
         _flow.IsPageTop = _regionTop <= _pageTop + 0.5;
         _flow.StartColumn(x, width, _regionTop, _limit ?? _regionBottom, keepsSpace);
-        if (!_section.Format.Vertical) _flow.Geometry = Geometry(_pages[^1], new Rect(x, _pages[^1].Body.Y, width, _pages[^1].Body.Height));
+        if (!_section.Format.Vertical) _flow.Geometry = Geometry(_pages[^1], Rects.Of(x, _pages[^1].Body.Y, width, _pages[^1].Body.Height));
     }
 
     /// <summary>同じページの途中から、新しい段組みを始める。</summary>
@@ -177,7 +180,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         var page = _pages[^1];
         var format = page.Section;
         AddSeparators(page);
-        if (format.VerticalAlignment is "center" or "bottom" && !format.Vertical && page.SectionIndex == _sectionIndex)
+        if (format.VerticalAlignment is "center" or "bottom" && !format.Vertical)
         {
             var slack = page.Body.Bottom - _deepest.Y;
             if (slack > 0) page.Shift = format.VerticalAlignment == "center" ? slack / 2 : slack;
@@ -192,7 +195,7 @@ internal sealed class Paginator(WordDocument document, HeaderFooter headers, Not
         for (var i = 0; i + 1 < _columns.Count; i++)
         {
             var x = (_columns[i].X + _columns[i].Width + _columns[i + 1].X) / 2;
-            page.Text.Items.Add(new DrawnItem(top, bottom, dc => dc.DrawRectangle(Brushes.Black, null, new Rect(x - 0.33, top, 0.67, bottom - top))));
+            page.Text.Items.Add(new DrawnItem(top, bottom, dc => dc.DrawRectangle(Brushes.Black, null, Rects.Of(x - 0.33, top, 0.67, bottom - top))));
         }
     }
 

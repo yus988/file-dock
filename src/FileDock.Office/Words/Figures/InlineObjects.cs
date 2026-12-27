@@ -71,7 +71,7 @@ internal sealed class NoteSeparator : IInlineObject
 
     public double Descent => 0;
 
-    public void Draw(DrawingContext dc, Point origin) => dc.DrawRectangle(Brushes.Black, null, new Rect(origin.X, origin.Y - 4, Width, 0.96));
+    public void Draw(DrawingContext dc, Point origin) => dc.DrawRectangle(Brushes.Black, null, new Rect(origin.X, origin.Y - 3.73, Width, 0.67));
 }
 
 /// <summary>ルビ（ふりがな）付きの文字。</summary>

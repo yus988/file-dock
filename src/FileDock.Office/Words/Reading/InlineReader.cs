@@ -136,7 +136,7 @@ internal sealed partial class BodyReader
                     AddNoteReference(item, state, Style(), name == "footnoteReference");
                     break;
                 case "footnoteRef" or "endnoteRef":
-                    if (notes?.Current is { } current) AddText(state, current, Style(), decoration);
+                    if (notes?.Current is { } current) AddText(state, current, Style() with { NoAutoSpace = true }, decoration);
                     break;
                 case "separator" or "continuationSeparator":
                     state.Target.Add(new ObjectInline(new NoteSeparator(), Style()));
@@ -236,7 +236,7 @@ internal sealed partial class BodyReader
     {
         if (item.W("id") is not { } id || notes is null) return;
         var label = notes.Next(id, footnote);
-        if (item.W("customMarkFollows") is not { } custom || WordXml.IsOff(custom)) AddText(state, label, style, null);
+        if (item.W("customMarkFollows") is not { } custom || WordXml.IsOff(custom)) AddText(state, label, style with { NoAutoSpace = true }, null);
         if (footnote) state.Target.Add(new AnchorInline(style) { Tag = new NoteReference(id) });
     }
 
@@ -258,6 +258,7 @@ internal sealed partial class BodyReader
     {
         var format = Resolve(state.Style, math.Descendants().FirstOrDefault(e => e.Name.LocalName == "rPr" && e.Child("rFonts") is not null));
         var style = _styles.ToCharStyle(format with { Ascii = "Cambria Math", Italic = false, Bold = false }, state.OnDark);
-        state.Target.Add(new ObjectInline(MathReader.Read(math, style), style));
+        var isAlone = math.Name.LocalName == "oMathPara" || math.Ancestors().FirstOrDefault(e => e.Name.LocalName == "p") is { } p && p.Descendants().All(e => e.Name.LocalName is not ("t" or "drawing" or "pict" or "tab" or "object") || e.Ancestors().Contains(math));
+        state.Target.Add(new ObjectInline(MathReader.Read(math, style, isAlone), style));
     }
 }

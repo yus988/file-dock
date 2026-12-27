@@ -12,6 +12,9 @@ internal sealed record ShapingOptions
     /// <summary>行末の句読点を余白にはみ出させる。</summary>
     public bool HangingPunctuation { get; init; }
 
+    /// <summary>行末の閉じかっこ（）」』】］｝）も、はみ出させる（Word の両端揃え）。</summary>
+    public bool HangingBrackets { get; init; }
+
     /// <summary>日本語と英数字の間を少し空ける（Word の autoSpaceDE・autoSpaceDN。日本語の後は文字の大きさの 1/4、英数字の後はその書体の平均の字幅の半分）。</summary>
     public bool AutoSpace { get; init; }
 
@@ -137,7 +140,7 @@ internal static class TextShaper
                 Kind = isSpace ? GlyphKind.Space : GlyphKind.Text,
                 IsEastAsian = wide,
                 IsUpright = upright,
-                CanHang = options.HangingPunctuation && Kinsoku.CanHang(shown),
+                CanHang = options.HangingPunctuation && (Kinsoku.CanHang(shown) || options.HangingBrackets && shown is '）' or '」' or '』' or '】' or '］' or '｝'),
                 Index = glyph,
                 CodePoint = shown,
                 Inline = index,
@@ -213,7 +216,7 @@ internal static class TextShaper
             ref var a = ref glyphs[i];
             ref var b = ref glyphs[i + 1];
             if (a.Kind != GlyphKind.Text || b.Kind != GlyphKind.Text) continue;
-            if (options.AutoSpace && a.IsEastAsian != b.IsEastAsian)
+            if (options.AutoSpace && a.IsEastAsian != b.IsEastAsian && !a.Style.NoAutoSpace && !b.Style.NoAutoSpace)
             {
                 var wide = a.IsEastAsian ? a.CodePoint : b.CodePoint;
                 var narrow = a.IsEastAsian ? b.CodePoint : a.CodePoint;

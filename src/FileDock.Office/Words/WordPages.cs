@@ -44,7 +44,8 @@ internal sealed class WordPages : OfficePages
     {
         var page = _pages[index];
         if (_document.Background is { } background) dc.DrawRectangle(ColorReader.Brush(background), null, new Rect(page.Size));
-        var fields = new FieldValues(page.Number, _pages.Count, _pages.Count(p => p.SectionIndex == page.SectionIndex), page.SectionIndex + 1, page.Section.PageFormat) { StyleText = tag => _styleTexts.Find(index, tag) };
+        if (page.IsBlank) return;
+        var fields = new FieldValues(page.Number, _pages.Count, _pages.Count(p => p.SectionIndex == page.SectionIndex && !p.IsBlank), page.SectionIndex + 1, page.Section.PageFormat) { StyleText = tag => _styleTexts.Find(index, tag) };
         // ヘッダーとフッターの図は、合わせて 1 つの重なりの順に並ぶ
         List<Frame> frames = [.. _headers.Frames(page, fields)];
         Frame.DrawFigures(dc, frames.SelectMany(f => f.Behind));
