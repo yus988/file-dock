@@ -247,7 +247,7 @@ internal sealed class CartesianPlot
             var ticks = dates.Ticks(length * Slot(axis), style.Size * 1.22 * Math.Sqrt(2));
             var number = Format(_context, axis, Users(axis).SelectMany(g => g.Series).Select(s => s.Xml.Child("cat")?.Descendants().FirstOrDefault(e => e.Name.LocalName == "formatCode")?.Value).FirstOrDefault(f => f is not null));
             var texts = ticks.Select(t => number.Format(t.Serial, _context.Data.Date1904).Text).ToList();
-            return AxisLabels.Categories(texts, i => dates.PositionOf(ticks[i].Unit, axis.Between), length / Math.Max(1, texts.Count), style, rotation, 1, axis.Labels.Angle != 0, _context.Size.Height * 0.4, _context.Cancellation);
+            return AxisLabels.Categories(texts, i => dates.PositionOf(ticks[i].Unit, axis.Between), length / Math.Max(1, texts.Count), style, rotation, 1, axis.Labels.Angle != 0, _context.Size.Height * 0.5, _context.Cancellation);
         }
         var names = Names(axis);
         int? skip = Units.Number(axis.Xml.Child("tickLblSkip").Attr("val")) is >= 1 and var given ? (int)Math.Min(given, 100_000) : null;
@@ -267,7 +267,7 @@ internal sealed class CartesianPlot
         if (flat)
             foreach (var (start, name) in (outer ?? []).SelectMany(level => level))
                 if (start >= 0 && start < names.Length && names[start].Length < 500) names[start] += "\n" + name;
-        var labels = AxisLabels.Categories(names, i => CategoryPosition(axis, i), length * Slot(axis), style, rotation, skip, axis.Labels.Angle != 0, _context.Size.Height * 0.4, _context.Cancellation);
+        var labels = AxisLabels.Categories(names, i => CategoryPosition(axis, i), length * Slot(axis), style, rotation, skip, axis.Labels.Angle != 0, _context.Size.Height * 0.5, _context.Cancellation);
         if (outer is null || flat) return labels;
         return labels.With([.. outer.Select(level => level.Take(500).Select((entry, i) =>
         {
