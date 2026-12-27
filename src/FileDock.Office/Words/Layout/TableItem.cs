@@ -27,13 +27,8 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
 
     public override void Draw(DrawingContext dc)
     {
-        var spacing = layout.Spacing;
         foreach (var cell in table.Rows[row].Cells)
-        {
-            if (cell.Format.Shade is not { A: > 0 } shade) continue;
-            double left = x + layout.Edges[cell.Column] + spacing, right = x + layout.Edges[Math.Min(cell.Column + cell.Span, layout.Edges.Length - 1)] - spacing;
-            dc.DrawRectangle(ColorReader.Brush(shade), null, new Rect(left, Top + spacing, Math.Max(0, right - left), Math.Max(0, Bottom - Top - spacing * 2)));
-        }
+            if (cell.Format.Shade is { A: > 0 } shade) dc.DrawRectangle(ColorReader.Brush(shade), null, Area(cell));
         foreach (var (cell, from, to, height) in Contents) DrawContent(dc, cell, from, to, height);
         DrawBorders(dc);
     }
@@ -52,13 +47,27 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
     /// <summary>セルの中身を描き始める位置と、中身に使える高さ。</summary>
     private (double Left, double Top, double Inner) Origin(TableCell cell, double from, double to, double height)
     {
+        if (layout.Spacing > 0)
+        {
+            var lines = layout.OwnLines(cell);
+            var area = Area(cell);
+            return (area.X + lines.Left + layout.Margin(cell).Left!.Value, area.Y + lines.Top + layout.TopMargin(row), area.Height - lines.Top - lines.Bottom - layout.TopMargin(row) - layout.BottomMargin(row));
+        }
         // 文字は、左の線の太さの半分だけ右に寄る
         var line = layout.Vertical(row, cell.Column)?.Width ?? 0;
-        double left = x + layout.Edges[cell.Column] + layout.Margin(cell).Left!.Value + line / 2 + layout.Spacing, y = Top + LineHeight + layout.TopMargin(row) + layout.Spacing;
-        var inner = height - LineHeight - layout.TopMargin(row) - layout.BottomMargin(row) - layout.Spacing * 2;
+        double left = x + layout.Edges[cell.Column] + layout.Margin(cell).Left!.Value + line / 2, y = Top + LineHeight + layout.TopMargin(row);
+        var inner = height - LineHeight - layout.TopMargin(row) - layout.BottomMargin(row);
         var shown = to - from;
         if (from <= 0 && to >= layout.FrameOf(cell).Height && inner > shown && !TableLayout.IsSideways(cell)) y += cell.Format.VerticalAlignment switch { "center" => (inner - shown) / 2, "bottom" => inner - shown, _ => 0 };
         return (left, y, inner);
+    }
+
+    /// <summary>この行の中の、セルの範囲。</summary>
+    private Rect Area(TableCell cell)
+    {
+        if (layout.Spacing <= 0) return new Rect(x + layout.Edges[cell.Column], Top, Math.Max(0, layout.CellWidth(cell)), Bottom - Top);
+        var top = Top + LineHeight + layout.Spacing;
+        return new Rect(x + layout.Edges[cell.Column] + layout.Spacing, top, Math.Max(0, layout.CellWidth(cell)), Math.Max(0, Bottom - (row == table.Rows.Count - 1 ? layout.Spacing : 0) - top));
     }
 
     private void DrawContent(DrawingContext dc, TableCell cell, double from, double to, double height)
@@ -124,13 +133,12 @@ internal sealed class TableRowItem(TableBlock table, TableLayout layout, int row
         var lines = table.Format.Borders;
         foreach (var cell in table.Rows[row].Cells)
         {
-            double left = x + layout.Edges[cell.Column] + layout.Spacing, right = x + layout.Edges[Math.Min(cell.Column + cell.Span, table.Columns)] - layout.Spacing;
-            double top = Top + layout.Spacing, bottom = Bottom - layout.Spacing;
-            var own = cell.Format.Borders;
-            if ((own?.Top ?? lines?.InsideH) is { IsVisible: true } a) a.Draw(dc, new Rect(left, top, right - left, a.Width), true);
-            if ((own?.Bottom ?? lines?.InsideH) is { IsVisible: true } b) b.Draw(dc, new Rect(left, bottom - b.Width, right - left, b.Width), true);
-            if ((own?.Left ?? lines?.InsideV) is { IsVisible: true } l) l.Draw(dc, new Rect(left, top, l.Width, bottom - top), false);
-            if ((own?.Right ?? lines?.InsideV) is { IsVisible: true } r) r.Draw(dc, new Rect(right - r.Width, top, r.Width, bottom - top), false);
+            var area = Area(cell);
+            var own = layout.OwnBorders(cell);
+            own.Top?.Draw(dc, new Rect(area.X, area.Y, area.Width, own.Top.Width), true);
+            own.Bottom?.Draw(dc, new Rect(area.X, area.Bottom - own.Bottom.Width, area.Width, own.Bottom.Width), true);
+            own.Left?.Draw(dc, new Rect(area.X, area.Y, own.Left.Width, area.Height), false);
+            own.Right?.Draw(dc, new Rect(area.Right - own.Right.Width, area.Y, own.Right.Width, area.Height), false);
         }
         if (row == 0 && lines?.Top is { IsVisible: true } outerTop) outerTop.Draw(dc, new Rect(x, Top, layout.Width, outerTop.Width), true);
         if (row == table.Rows.Count - 1 && lines?.Bottom is { IsVisible: true } outerBottom) outerBottom.Draw(dc, new Rect(x, Bottom, layout.Width, outerBottom.Width), true);

@@ -1,3 +1,4 @@
+using System.Windows;
 using FileDock.Office.Words.Formats;
 using FileDock.Office.Words.Reading;
 
@@ -19,15 +20,17 @@ internal sealed class TableLayout
         Available = available;
         Fields = fields;
         _margins = CellMargins.Over(new CellMargins(0, Units.Twip(108), 0, Units.Twip(108)), table.Format.Margins);
-        var widths = TableColumns.Resolve(table, available, c => (Margin(c).Left!.Value, Margin(c).Right!.Value), (c, margin) => Extent(c, margin, measure));
+        var widths = TableColumns.Resolve(table, available, document.CompatibilityMode < 15 ? _margins.Left!.Value + _margins.Right!.Value : 0, c => (Margin(c).Left!.Value, Margin(c).Right!.Value), (c, margin) => Extent(c, margin, measure));
         Edges = new double[widths.Length + 1];
-        for (var i = 0; i < widths.Length; i++) Edges[i + 1] = Edges[i] + widths[i];
+        // セルの間を空けた表は、外側の線の内側に、空きとセルが交互に並ぶ
+        if (Spacing > 0) Edges[0] = table.Format.Borders?.Left?.Width ?? 0;
+        for (var i = 0; i < widths.Length; i++) Edges[i + 1] = Edges[i] + widths[i] + Spacing;
 
         FindMerges();
         (_horizontal, _vertical) = ResolveBorders();
         TopLines = new double[table.Rows.Count + 1];
         for (var r = 0; r <= table.Rows.Count; r++)
-            for (var c = 0; c < table.Columns; c++) TopLines[r] = Math.Max(TopLines[r], _horizontal[r, c]?.Width ?? 0);
+            for (var c = 0; c < table.Columns && (Spacing <= 0 || r == 0 || r == table.Rows.Count); c++) TopLines[r] = Math.Max(TopLines[r], _horizontal[r, c]?.Width ?? 0);
         Heights = new double[table.Rows.Count];
         MeasureRows(document);
     }
@@ -38,7 +41,7 @@ internal sealed class TableLayout
 
     public double[] Edges { get; }
 
-    public double Width => Edges[^1];
+    public double Width => Edges[^1] + (Spacing > 0 ? Spacing + (_table.Format.Borders?.Right?.Width ?? 0) : 0);
 
     /// <summary>行の上の罫線の太さ（最後の 1 つは、表の下の線）。</summary>
     public double[] TopLines { get; }
@@ -61,11 +64,25 @@ internal sealed class TableLayout
 
     public double BottomMargin(int row) => _table.Rows[row].Cells.Select(c => Margin(c).Bottom!.Value).DefaultIfEmpty().Max();
 
-    public double CellWidth(TableCell cell) => Edges[Math.Min(cell.Column + cell.Span, Edges.Length - 1)] - Edges[cell.Column];
+    public double CellWidth(TableCell cell) => Edges[Math.Min(cell.Column + cell.Span, Edges.Length - 1)] - Edges[cell.Column] - Spacing;
 
-    public double InnerWidth(TableCell cell) => Math.Max(4, CellWidth(cell) - Margin(cell).Left!.Value - Margin(cell).Right!.Value - Spacing * 2);
+    public double InnerWidth(TableCell cell) => Math.Max(4, CellWidth(cell) - Margin(cell).Left!.Value - Margin(cell).Right!.Value - (Spacing > 0 ? OwnLines(cell).Left + OwnLines(cell).Right : 0));
 
-    public double Spacing => _table.Format.CellSpacing ?? 0;
+    /// <summary>セルの間の空き（両側のセルの指定を合わせた、実際の幅）。</summary>
+    public double Spacing => (_table.Format.CellSpacing ?? 0) * 2;
+
+    /// <summary>セルの間を空けた表の、セルを囲む線の太さ。</summary>
+    public Thickness OwnLines(TableCell cell)
+    {
+        var own = OwnBorders(cell);
+        return new Thickness(own.Left?.Width ?? 0, own.Top?.Width ?? 0, own.Right?.Width ?? 0, own.Bottom?.Width ?? 0);
+    }
+
+    public Borders OwnBorders(TableCell cell)
+    {
+        Borders? own = cell.Format.Borders, table = _table.Format.Borders;
+        return new Borders(own?.Top ?? table?.InsideH, own?.Left ?? table?.InsideV, own?.Bottom ?? table?.InsideH, own?.Right ?? table?.InsideV);
+    }
 
     public static bool IsSideways(TableCell cell) => cell.Format.TextDirection is "tbRl" or "btLr" or "tbRlV" or "rl" or "lr";
 
@@ -138,7 +155,7 @@ internal sealed class TableLayout
                 else merged.Add((r, last, needed));
             }
             // 結合したセルだけの行にも、空の 1 行分の高さがある
-            height += top + bottom + Spacing * 2;
+            height += top + bottom + Frame(r);
             // 「最小」の高さは、上下の余白を含まない。「固定」は、上の罫線まで含む
             Heights[r] = row.Height is not { } specified ? height : row.IsExact ? Math.Max(0.5, specified - TopLines[r]) : Math.Max(height, specified + top + bottom);
         }
@@ -149,6 +166,14 @@ internal sealed class TableLayout
             for (var i = row; i <= last; i++) have += Heights[i] + (i > row ? TopLines[i] : 0);
             if (needed > have && !_table.Rows[last].IsExact) Heights[last] += needed - have;
         }
+    }
+
+    /// <summary>セルの間を空けた表の行の、空きと、セルを囲む線の分。</summary>
+    private double Frame(int row)
+    {
+        if (Spacing <= 0) return 0;
+        var lines = _table.Rows[row].Cells.Select(c => OwnLines(c)).ToList();
+        return Spacing * (row == _table.Rows.Count - 1 ? 2 : 1) + lines.Select(l => l.Top).DefaultIfEmpty().Max() + lines.Select(l => l.Bottom).DefaultIfEmpty().Max();
     }
 
     // ---- 罫線 ----

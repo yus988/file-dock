@@ -18,8 +18,8 @@ internal sealed record BorderLine(string Kind, double Line, double Space, Color?
         "triple" => Line * 5,
         "thinThickSmallGap" or "thickThinSmallGap" => Line + Units.Point(1.5),
         "thinThickMediumGap" or "thickThinMediumGap" or "thinThickLargeGap" or "thickThinLargeGap" => Line * 2,
-        "thinThickThinSmallGap" or "thinThickThinMediumGap" or "thinThickThinLargeGap" => Line + Units.Point(3),
-        "doubleWave" => Line * 3,
+        "thinThickThinMediumGap" or "wave" or "doubleWave" => Line * 3,
+        "thinThickThinSmallGap" or "thinThickThinLargeGap" => Line + Units.Point(3),
         _ => Line,
     };
 
@@ -64,7 +64,12 @@ internal sealed record BorderLine(string Kind, double Line, double Space, Color?
                 Strip(0, Line * 0.75);
                 Strip(Width - Units.Point(0.75), Units.Point(0.75));
                 break;
-            case "thinThickThinSmallGap" or "thinThickThinMediumGap" or "thinThickThinLargeGap":
+            case "thinThickThinMediumGap":
+                Strip(0, Line / 2);
+                Strip(Line, Line);
+                Strip(Line * 2.5, Line / 2);
+                break;
+            case "thinThickThinSmallGap" or "thinThickThinLargeGap":
                 Strip(0, Units.Point(0.75));
                 Strip(Units.Point(1.5), Line);
                 Strip(Width - Units.Point(0.75), Units.Point(0.75));

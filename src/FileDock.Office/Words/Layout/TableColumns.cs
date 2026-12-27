@@ -12,10 +12,13 @@ internal static class TableColumns
 {
     private const double Tolerance = 1.5;
 
-    public static double[] Resolve(TableBlock table, double available, Func<TableCell, (double Left, double Right)> margins, Func<TableCell, double, (double Minimum, double Maximum)> measure)
+    /// <param name="overhang">表が段の幅から左右にはみ出す分。</param>
+    public static double[] Resolve(TableBlock table, double available, double overhang, Func<TableCell, (double Left, double Right)> margins, Func<TableCell, double, (double Minimum, double Maximum)> measure)
     {
         var count = table.Columns;
         var target = table.Format.Width?.Resolve(available);
+        // Word 2010 までの決まりでは、割合の幅は、両側の余白が段の外へ出る分だけ広い
+        if (target is not null && table.Format.Width is { Kind: WidthKind.Percent }) target += overhang;
         var preferred = new double?[count];
         foreach (var row in table.Rows)
             foreach (var cell in row.Cells)
@@ -33,7 +36,7 @@ internal static class TableColumns
         }
 
         var (minimum, maximum) = Measure(table, margins, measure);
-        var matches = target is { } t ? Math.Abs(sum - t) <= Math.Max(Tolerance, t * 0.02) : sum <= available + 16;
+        var matches = target is { } t ? Math.Abs(sum - t) <= Math.Max(Tolerance, t * 0.02) : sum <= available + Math.Max(16, overhang + 2);
         if (sum > 0 && matches && Enumerable.Range(0, count).All(i => grid[i] > 0 && grid[i] >= minimum[i] - Tolerance)) return [.. grid];
 
         var result = new double[count];

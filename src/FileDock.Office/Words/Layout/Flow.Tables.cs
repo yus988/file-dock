@@ -18,13 +18,14 @@ internal sealed partial class Flow
     {
         var edge = layout.Vertical(0, 0)?.Width ?? 0;
         var first = table.Rows[0].Cells.FirstOrDefault();
+        // Word 2010 までの決まりでは、線ではなく文字が段の端に揃う
+        var isOld = document.CompatibilityMode < 15 && first is not null;
         switch (table.Format.Alignment ?? table.Rows[0].Alignment)
         {
             case "center": return (Width - layout.Width) / 2 - edge / 2;
-            case "right" or "end": return Width - layout.Width - edge;
+            case "right" or "end": return Width - layout.Width - edge + (isOld ? layout.Margin(first!).Right!.Value + edge / 2 : 0);
         }
-        // Word 2010 までの決まりでは、線ではなく文字が段の左端に揃う
-        var shift = document.CompatibilityMode < 15 && first is not null ? layout.Margin(first).Left!.Value + edge / 2 : 0;
+        var shift = isOld ? layout.Margin(first!).Left!.Value + edge / 2 : 0;
         return (table.Format.Indent ?? 0) - shift;
     }
 
