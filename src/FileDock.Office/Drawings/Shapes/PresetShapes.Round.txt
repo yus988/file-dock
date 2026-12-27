@@ -181,7 +181,19 @@ gd dx2 cat2 rx q2 p2
 gd dy2 sat2 ry q2 p2
 gd x2 +- hc dx2 0
 gd y2 +- vc dy2 0
-# 文字の範囲は、帯の中心ではなく、外側の始まりと内側の終わりの点・通る端から決まる
+gd p3 sin wd2 en
+gd q3 cos hd2 en
+gd dx3 cat2 wd2 q3 p3
+gd dy3 sat2 hd2 q3 p3
+gd x3 +- hc dx3 0
+gd y3 +- vc dy3 0
+gd p4 sin rx st
+gd q4 cos ry st
+gd dx4 cat2 rx q4 p4
+gd dy4 sat2 ry q4 p4
+gd x4 +- hc dx4 0
+gd y4 +- vc dy4 0
+# 文字の範囲は、帯の 4 つの角と、外側の弧が通る上下左右の端を囲む四角形
 gd right +- 21600000 0 st
 gd d0 +- sw 0 right
 gd b0 +- cd4 0 st
@@ -196,10 +208,18 @@ gd t0 +- 3cd4 0 st
 gd t1 +- t0 21600000 0
 gd up ?: t0 t0 t1
 gd d3 +- sw 0 up
-gd maxx max x1 x2
-gd minx min x1 x2
-gd maxy max y1 y2
-gd miny min y1 y2
+gd maxx1 max x1 x2
+gd maxx2 max x3 x4
+gd maxx max maxx1 maxx2
+gd minx1 min x1 x2
+gd minx2 min x3 x4
+gd minx min minx1 minx2
+gd maxy1 max y1 y2
+gd maxy2 max y3 y4
+gd maxy max maxy1 maxy2
+gd miny1 min y1 y2
+gd miny2 min y3 y4
+gd miny min miny1 miny2
 gd ir ?: d0 r maxx
 gd ib ?: d1 b maxy
 gd il ?: d2 l minx

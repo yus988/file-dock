@@ -1444,3 +1444,130 @@ gd ib +- b 0 it
 rect il it ir ib
 path
 M x2 y1 C x3 y2 x4 y3 x5 y1 C x6 y2 x7 y3 x8 y1 L x15 y4 C x14 y6 x13 y5 x12 y4 C x11 y6 x10 y5 x9 y4 Z
+
+# ---- 弓なりのリボン。上下の線は 2 次曲線 y = f・x・(1 - x/w) を平行に動かしたもの（ribbon2 は上下を逆にしたもの） ----
+
+shape ellipseRibbon
+av adj1 25000
+av adj2 50000
+av adj3 12500
+gd a1 pin 0 adj1 100000
+gd a2 pin 25000 adj2 75000
+gd k1 +- 100000 0 a1
+gd k2 */ k1 1 2
+gd k3 +- a1 0 k2
+gd min3 max 0 k3
+gd a3 pin min3 adj3 a1
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x3 +- x2 wd8 0
+gd x4 +- r 0 x3
+gd x5 +- r 0 x2
+gd x6 +- r 0 wd8
+gd dy */ h a3 100000
+gd f */ 4 dy w
+gd k4 */ x3 x3 w
+gd k5 +- x3 0 k4
+gd e1 */ f k5 1
+gd cx1 */ x3 1 2
+gd c1 */ f cx1 1
+gd cx2 +- r 0 cx1
+gd deep */ h a1 100000
+gd fold +- deep 0 dy
+gd k6 */ x2 x2 w
+gd k7 +- x2 0 k6
+gd e5 */ f k7 1
+gd e3 +- e5 fold 0
+gd k8 +- dy fold e3
+gd k9 +- k8 dy 0
+gd c3 +- k9 fold 0
+gd low +- b 0 deep
+gd k10 */ dy 14 16
+gd e2 +/ k10 low 2
+gd e6 +- e5 low 0
+gd e7 +- e3 low 0
+gd cx4 */ x2 1 2
+gd k11 */ f cx4 1
+gd c4 +- k11 low 0
+gd cx5 +- r 0 cx4
+gd c6 +- c3 low 0
+gd e8 +- e1 fold 0
+gd k12 */ deep 2 1
+gd c7 +- k12 0 e8
+rect x2 deep x5 e7
+path stroke=0
+M l t Q cx1 c1 x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 Q cx2 c1 r t L x6 e2 L r low Q cx5 c4 x5 e6 L x5 e7 Q hc c6 x2 e7 L x2 e6 Q cx4 c4 l low L wd8 e2 Z
+path fill=darkenLess stroke=0
+M x3 e8 L x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 L x4 e8 Q hc c7 x3 e8 Z
+path fill=none
+M l t Q cx1 c1 x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 Q cx2 c1 r t L x6 e2 L r low Q cx5 c4 x5 e6 L x5 e7 Q hc c6 x2 e7 L x2 e6 Q cx4 c4 l low L wd8 e2 Z
+M x2 e6 L x2 e3 M x5 e3 L x5 e6 M x3 e1 L x3 e8 M x4 e8 L x4 e1
+
+shape ellipseRibbon2
+av adj1 25000
+av adj2 50000
+av adj3 12500
+gd a1 pin 0 adj1 100000
+gd a2 pin 25000 adj2 75000
+gd k1 +- 100000 0 a1
+gd k2 */ k1 1 2
+gd k3 +- a1 0 k2
+gd min3 max 0 k3
+gd a3 pin min3 adj3 a1
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x3 +- x2 wd8 0
+gd x4 +- r 0 x3
+gd x5 +- r 0 x2
+gd x6 +- r 0 wd8
+gd dy */ h a3 100000
+gd f */ 4 dy w
+gd k4 */ x3 x3 w
+gd k5 +- x3 0 k4
+gd e1 */ f k5 1
+gd cx1 */ x3 1 2
+gd c1 */ f cx1 1
+gd cx2 +- r 0 cx1
+gd deep */ h a1 100000
+gd fold +- deep 0 dy
+gd k6 */ x2 x2 w
+gd k7 +- x2 0 k6
+gd e5 */ f k7 1
+gd e3 +- e5 fold 0
+gd k8 +- dy fold e3
+gd k9 +- k8 dy 0
+gd c3 +- k9 fold 0
+gd low +- b 0 deep
+gd k10 */ dy 14 16
+gd e2 +/ k10 low 2
+gd e6 +- e5 low 0
+gd e7 +- e3 low 0
+gd cx4 */ x2 1 2
+gd k11 */ f cx4 1
+gd c4 +- k11 low 0
+gd cx5 +- r 0 cx4
+gd c6 +- c3 low 0
+gd e8 +- e1 fold 0
+gd k12 */ deep 2 1
+gd c7 +- k12 0 e8
+gd e1u +- b 0 e1
+gd c1u +- b 0 c1
+gd e3u +- b 0 e3
+gd c3u +- b 0 c3
+gd e2u +- b 0 e2
+gd lowu +- b 0 low
+gd c4u +- b 0 c4
+gd e6u +- b 0 e6
+gd e7u +- b 0 e7
+gd c6u +- b 0 c6
+gd e8u +- b 0 e8
+gd c7u +- b 0 c7
+gd deepu +- b 0 deep
+rect x2 e7u x5 deepu
+path stroke=0
+M l b Q cx1 c1u x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u Q cx2 c1u r b L x6 e2u L r lowu Q cx5 c4u x5 e6u L x5 e7u Q hc c6u x2 e7u L x2 e6u Q cx4 c4u l lowu L wd8 e2u Z
+path fill=darkenLess stroke=0
+M x3 e8u L x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u L x4 e8u Q hc c7u x3 e8u Z
+path fill=none
+M l b Q cx1 c1u x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u Q cx2 c1u r b L x6 e2u L r lowu Q cx5 c4u x5 e6u L x5 e7u Q hc c6u x2 e7u L x2 e6u Q cx4 c4u l lowu L wd8 e2u Z
+M x2 e6u L x2 e3u M x5 e3u L x5 e6u M x3 e1u L x3 e8u M x4 e8u L x4 e1u

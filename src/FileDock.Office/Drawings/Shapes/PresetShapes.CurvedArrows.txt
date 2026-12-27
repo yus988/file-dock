@@ -227,3 +227,566 @@ gd ty +- tip 0 up
 gd low +- y2 hd12 0
 path
 M l b Q wd6 hd3 x1 ssd8 L x0 t L r ty L x3 y3 L x2 y2 Q wd4 low l b Z
+
+# ---- 回る矢印 ----
+# 図形の端から矢印の幅の半分だけ内側に、太さ adj1 の楕円の帯を置く（外側 rx1・内側 rx2・真ん中 rx）。
+# adj3 は矢印の付け根の角度、adj2 はそこから先までの角度（先が帯の内側を突き抜けない所 u22 まで）、adj4 は帯の始まり。
+# 付け根の線（B→G）と外側・内側の楕円の交わりは、楕円を円に直して 2 次方程式で求める（no・ni、反対側は go・gi）。
+# 交わりが付け根の線の外に出たら（平たい図形）、付け根の角の代わりに交わりを使う。
+
+shape circularArrow
+av adj1 12500
+av adj2 1142319
+av adj3 20457681
+av adj4 10800000
+av adj5 12500
+gd a5 pin 0 adj5 25000
+gd max1 */ a5 2 1
+gd a1 pin 0 adj1 max1
+gd en pin 1 adj3 21599999
+gd st pin 0 adj4 21599999
+gd thick */ ss a1 100000
+gd wide */ ss a5 100000
+gd half */ thick 1 2
+gd rx1 +- wd2 half wide
+gd ry1 +- hd2 half wide
+gd rx2 +- rx1 0 thick
+gd ry2 +- ry1 0 thick
+gd rx +- rx2 half 0
+gd ry +- ry2 half 0
+gd ns sin rx en
+gd nc cos ry en
+gd ndx cat2 rx nc ns
+gd ndy sat2 ry nc ns
+gd ri min rx2 ry2
+gd u1 */ ndx ndx 1
+gd u2 */ ndy ndy 1
+gd u3 */ ri ri 1
+gd u4 +- u1 0 u3
+gd u5 +- u2 0 u3
+gd u6 */ u4 u5 u1
+gd u7 */ u6 1 u2
+gd u8 +- 1 0 u7
+gd u9 sqrt u8
+gd u10 */ u4 1 ndx
+gd u11 */ u10 1 ndy
+gd u12 +/ 1 u9 u11
+gd u13 at2 1 u12
+gd u14 +- u13 21600000 0
+gd u15 ?: u13 u13 u14
+gd u16 +- u15 0 en
+gd u17 +- u16 21600000 0
+gd u18 ?: u16 u16 u17
+gd u19 +- u18 0 cd2
+gd u20 +- u18 0 21600000
+gd u21 ?: u19 u20 u18
+gd u22 abs u21
+gd a2 pin 0 adj2 u22
+gd tip +- en a2 0
+gd nts sin rx tip
+gd ntc cos ry tip
+gd ntx cat2 rx ntc nts
+gd nty sat2 ry ntc nts
+gd nax +- hc ntx 0
+gd nay +- vc nty 0
+gd nex cos wide tip
+gd ney sin wide tip
+gd ngx +- ndx nex 0
+gd ngy +- ndy ney 0
+gd nbx +- ndx 0 nex
+gd nby +- ndy 0 ney
+gd nGx +- hc ngx 0
+gd nGy +- vc ngy 0
+gd nBx +- hc nbx 0
+gd nBy +- vc nby 0
+gd nobx */ nbx ss rx1
+gd noby */ nby ss ry1
+gd nogx */ ngx ss rx1
+gd nogy */ ngy ss ry1
+gd nodx +- nogx 0 nobx
+gd nody +- nogy 0 noby
+gd noa1 */ nodx nodx ss
+gd noa2 */ nody nody ss
+gd noa +- noa1 noa2 0
+gd noh1 */ nobx nodx ss
+gd noh2 */ noby nody ss
+gd noh +- noh1 noh2 0
+gd noc1 */ nobx nobx ss
+gd noc2 */ noby noby ss
+gd noc +- noc1 noc2 ss
+gd nok1 */ noh noh ss
+gd nok2 */ noa noc ss
+gd nok3 +- nok1 0 nok2
+gd nok4 */ nok3 ss 1
+gd nok sqrt nok4
+gd non +- nok 0 noh
+gd non2 */ non 2 1
+gd nomx */ nex non2 noa
+gd nomy */ ney non2 noa
+gd nox +- nbx nomx 0
+gd noy +- nby nomy 0
+gd noan0 at2 nox noy
+gd noan1 +- noan0 21600000 0
+gd noang ?: noan0 noan0 noan1
+gd noX +- hc nox 0
+gd noY +- vc noy 0
+gd nibx */ nbx ss rx2
+gd niby */ nby ss ry2
+gd nigx */ ngx ss rx2
+gd nigy */ ngy ss ry2
+gd nidx +- nigx 0 nibx
+gd nidy +- nigy 0 niby
+gd nia1 */ nidx nidx ss
+gd nia2 */ nidy nidy ss
+gd nia +- nia1 nia2 0
+gd nih1 */ nibx nidx ss
+gd nih2 */ niby nidy ss
+gd nih +- nih1 nih2 0
+gd nic1 */ nibx nibx ss
+gd nic2 */ niby niby ss
+gd nic +- nic1 nic2 ss
+gd nik1 */ nih nih ss
+gd nik2 */ nia nic ss
+gd nik3 +- nik1 0 nik2
+gd nik4 */ nik3 ss 1
+gd nik sqrt nik4
+gd nin +- nik 0 nih
+gd nin2 */ nin 2 1
+gd nimx */ nex nin2 nia
+gd nimy */ ney nin2 nia
+gd nix +- nbx nimx 0
+gd niy +- nby nimy 0
+gd nian0 at2 nix niy
+gd nian1 +- nian0 21600000 0
+gd niang ?: nian0 nian0 nian1
+gd niX +- hc nix 0
+gd niY +- vc niy 0
+gd nout +- non 0 noa
+gd ngX ?: nout noX nGx
+gd ngY ?: nout noY nGy
+gd nbX ?: nin nBx niX
+gd nbY ?: nin nBy niY
+gd fs sin rx1 st
+gd fc cos ry1 st
+gd fx cat2 rx1 fc fs
+gd fy sat2 ry1 fc fs
+gd X1 +- hc fx 0
+gd Y1 +- vc fy 0
+gd es sin rx2 st
+gd ec cos ry2 st
+gd ex cat2 rx2 ec es
+gd ey sat2 ry2 ec es
+gd X2 +- hc ex 0
+gd Y2 +- vc ey 0
+gd sw0 +- noang 0 st
+gd sw1 +- sw0 21600000 0
+gd sw ?: sw0 sw0 sw1
+gd sb0 +- st 0 niang
+gd sb1 +- sb0 0 21600000
+gd sb ?: sb0 sb1 sb0
+gd qx cos rx1 2700000
+gd qy sin ry1 2700000
+gd il +- hc 0 qx
+gd ir +- hc qx 0
+gd it +- vc 0 qy
+gd ib +- vc qy 0
+rect il it ir ib
+path
+M X1 Y1 A rx1 ry1 st sw L ngX ngY L nax nay L nbX nbY L niX niY A rx2 ry2 niang sb Z
+
+shape leftCircularArrow
+av adj1 12500
+av adj2 -1142319
+av adj3 1142319
+av adj4 10800000
+av adj5 12500
+gd a5 pin 0 adj5 25000
+gd max1 */ a5 2 1
+gd a1 pin 0 adj1 max1
+gd en pin 1 adj3 21599999
+gd st pin 0 adj4 21599999
+gd thick */ ss a1 100000
+gd wide */ ss a5 100000
+gd half */ thick 1 2
+gd rx1 +- wd2 half wide
+gd ry1 +- hd2 half wide
+gd rx2 +- rx1 0 thick
+gd ry2 +- ry1 0 thick
+gd rx +- rx2 half 0
+gd ry +- ry2 half 0
+gd ns sin rx en
+gd nc cos ry en
+gd ndx cat2 rx nc ns
+gd ndy sat2 ry nc ns
+gd ri min rx2 ry2
+gd u1 */ ndx ndx 1
+gd u2 */ ndy ndy 1
+gd u3 */ ri ri 1
+gd u4 +- u1 0 u3
+gd u5 +- u2 0 u3
+gd u6 */ u4 u5 u1
+gd u7 */ u6 1 u2
+gd u8 +- 1 0 u7
+gd u9 sqrt u8
+gd u10 */ u4 1 ndx
+gd u11 */ u10 1 ndy
+gd u12 +/ 1 u9 u11
+gd u13 at2 1 u12
+gd u14 +- u13 21600000 0
+gd u15 ?: u13 u13 u14
+gd u16 +- u15 0 en
+gd u17 +- u16 21600000 0
+gd u18 ?: u16 u16 u17
+gd u19 +- u18 0 cd2
+gd u20 +- u18 0 21600000
+gd u21 ?: u19 u20 u18
+gd u22 abs u21
+gd turn +- 0 0 adj2
+gd a2 pin 0 turn u22
+gd tip +- en 0 a2
+gd nts sin rx tip
+gd ntc cos ry tip
+gd ntx cat2 rx ntc nts
+gd nty sat2 ry ntc nts
+gd nax +- hc ntx 0
+gd nay +- vc nty 0
+gd nex cos wide tip
+gd ney sin wide tip
+gd ngx +- ndx nex 0
+gd ngy +- ndy ney 0
+gd nbx +- ndx 0 nex
+gd nby +- ndy 0 ney
+gd nGx +- hc ngx 0
+gd nGy +- vc ngy 0
+gd nBx +- hc nbx 0
+gd nBy +- vc nby 0
+gd nobx */ nbx ss rx1
+gd noby */ nby ss ry1
+gd nogx */ ngx ss rx1
+gd nogy */ ngy ss ry1
+gd nodx +- nogx 0 nobx
+gd nody +- nogy 0 noby
+gd noa1 */ nodx nodx ss
+gd noa2 */ nody nody ss
+gd noa +- noa1 noa2 0
+gd noh1 */ nobx nodx ss
+gd noh2 */ noby nody ss
+gd noh +- noh1 noh2 0
+gd noc1 */ nobx nobx ss
+gd noc2 */ noby noby ss
+gd noc +- noc1 noc2 ss
+gd nok1 */ noh noh ss
+gd nok2 */ noa noc ss
+gd nok3 +- nok1 0 nok2
+gd nok4 */ nok3 ss 1
+gd nok sqrt nok4
+gd non +- nok 0 noh
+gd non2 */ non 2 1
+gd nomx */ nex non2 noa
+gd nomy */ ney non2 noa
+gd nox +- nbx nomx 0
+gd noy +- nby nomy 0
+gd noan0 at2 nox noy
+gd noan1 +- noan0 21600000 0
+gd noang ?: noan0 noan0 noan1
+gd noX +- hc nox 0
+gd noY +- vc noy 0
+gd nibx */ nbx ss rx2
+gd niby */ nby ss ry2
+gd nigx */ ngx ss rx2
+gd nigy */ ngy ss ry2
+gd nidx +- nigx 0 nibx
+gd nidy +- nigy 0 niby
+gd nia1 */ nidx nidx ss
+gd nia2 */ nidy nidy ss
+gd nia +- nia1 nia2 0
+gd nih1 */ nibx nidx ss
+gd nih2 */ niby nidy ss
+gd nih +- nih1 nih2 0
+gd nic1 */ nibx nibx ss
+gd nic2 */ niby niby ss
+gd nic +- nic1 nic2 ss
+gd nik1 */ nih nih ss
+gd nik2 */ nia nic ss
+gd nik3 +- nik1 0 nik2
+gd nik4 */ nik3 ss 1
+gd nik sqrt nik4
+gd nin +- nik 0 nih
+gd nin2 */ nin 2 1
+gd nimx */ nex nin2 nia
+gd nimy */ ney nin2 nia
+gd nix +- nbx nimx 0
+gd niy +- nby nimy 0
+gd nian0 at2 nix niy
+gd nian1 +- nian0 21600000 0
+gd niang ?: nian0 nian0 nian1
+gd niX +- hc nix 0
+gd niY +- vc niy 0
+gd nout +- non 0 noa
+gd ngX ?: nout noX nGx
+gd ngY ?: nout noY nGy
+gd nbX ?: nin nBx niX
+gd nbY ?: nin nBy niY
+gd fs sin rx1 st
+gd fc cos ry1 st
+gd fx cat2 rx1 fc fs
+gd fy sat2 ry1 fc fs
+gd X1 +- hc fx 0
+gd Y1 +- vc fy 0
+gd es sin rx2 st
+gd ec cos ry2 st
+gd ex cat2 rx2 ec es
+gd ey sat2 ry2 ec es
+gd X2 +- hc ex 0
+gd Y2 +- vc ey 0
+gd sw0 +- noang 0 st
+gd sw1 +- sw0 0 21600000
+gd sw ?: sw0 sw1 sw0
+gd sb0 +- st 0 niang
+gd sb1 +- sb0 21600000 0
+gd sb ?: sb0 sb0 sb1
+gd qx cos rx1 2700000
+gd qy sin ry1 2700000
+gd il +- hc 0 qx
+gd ir +- hc qx 0
+gd it +- vc 0 qy
+gd ib +- vc qy 0
+rect il it ir ib
+path
+M X1 Y1 A rx1 ry1 st sw L ngX ngY L nax nay L nbX nbY L niX niY A rx2 ry2 niang sb Z
+
+shape leftRightCircularArrow
+av adj1 12500
+av adj2 1142319
+av adj3 20457681
+av adj4 11942319
+av adj5 12500
+gd a5 pin 0 adj5 25000
+gd max1 */ a5 2 1
+gd a1 pin 0 adj1 max1
+gd en pin 1 adj3 21599999
+gd st pin 0 adj4 21599999
+gd thick */ ss a1 100000
+gd wide */ ss a5 100000
+gd half */ thick 1 2
+gd rx1 +- wd2 half wide
+gd ry1 +- hd2 half wide
+gd rx2 +- rx1 0 thick
+gd ry2 +- ry1 0 thick
+gd rx +- rx2 half 0
+gd ry +- ry2 half 0
+gd ns sin rx en
+gd nc cos ry en
+gd ndx cat2 rx nc ns
+gd ndy sat2 ry nc ns
+gd ri min rx2 ry2
+gd u1 */ ndx ndx 1
+gd u2 */ ndy ndy 1
+gd u3 */ ri ri 1
+gd u4 +- u1 0 u3
+gd u5 +- u2 0 u3
+gd u6 */ u4 u5 u1
+gd u7 */ u6 1 u2
+gd u8 +- 1 0 u7
+gd u9 sqrt u8
+gd u10 */ u4 1 ndx
+gd u11 */ u10 1 ndy
+gd u12 +/ 1 u9 u11
+gd u13 at2 1 u12
+gd u14 +- u13 21600000 0
+gd u15 ?: u13 u13 u14
+gd u16 +- u15 0 en
+gd u17 +- u16 21600000 0
+gd u18 ?: u16 u16 u17
+gd u19 +- u18 0 cd2
+gd u20 +- u18 0 21600000
+gd u21 ?: u19 u20 u18
+gd u22 abs u21
+gd a2 pin 0 adj2 u22
+gd tip +- en a2 0
+gd tip2 +- st 0 a2
+gd gs sin rx st
+gd gc cos ry st
+gd gdx cat2 rx gc gs
+gd gdy sat2 ry gc gs
+gd nts sin rx tip
+gd ntc cos ry tip
+gd ntx cat2 rx ntc nts
+gd nty sat2 ry ntc nts
+gd nax +- hc ntx 0
+gd nay +- vc nty 0
+gd nex cos wide tip
+gd ney sin wide tip
+gd ngx +- ndx nex 0
+gd ngy +- ndy ney 0
+gd nbx +- ndx 0 nex
+gd nby +- ndy 0 ney
+gd nGx +- hc ngx 0
+gd nGy +- vc ngy 0
+gd nBx +- hc nbx 0
+gd nBy +- vc nby 0
+gd nobx */ nbx ss rx1
+gd noby */ nby ss ry1
+gd nogx */ ngx ss rx1
+gd nogy */ ngy ss ry1
+gd nodx +- nogx 0 nobx
+gd nody +- nogy 0 noby
+gd noa1 */ nodx nodx ss
+gd noa2 */ nody nody ss
+gd noa +- noa1 noa2 0
+gd noh1 */ nobx nodx ss
+gd noh2 */ noby nody ss
+gd noh +- noh1 noh2 0
+gd noc1 */ nobx nobx ss
+gd noc2 */ noby noby ss
+gd noc +- noc1 noc2 ss
+gd nok1 */ noh noh ss
+gd nok2 */ noa noc ss
+gd nok3 +- nok1 0 nok2
+gd nok4 */ nok3 ss 1
+gd nok sqrt nok4
+gd non +- nok 0 noh
+gd non2 */ non 2 1
+gd nomx */ nex non2 noa
+gd nomy */ ney non2 noa
+gd nox +- nbx nomx 0
+gd noy +- nby nomy 0
+gd noan0 at2 nox noy
+gd noan1 +- noan0 21600000 0
+gd noang ?: noan0 noan0 noan1
+gd noX +- hc nox 0
+gd noY +- vc noy 0
+gd nibx */ nbx ss rx2
+gd niby */ nby ss ry2
+gd nigx */ ngx ss rx2
+gd nigy */ ngy ss ry2
+gd nidx +- nigx 0 nibx
+gd nidy +- nigy 0 niby
+gd nia1 */ nidx nidx ss
+gd nia2 */ nidy nidy ss
+gd nia +- nia1 nia2 0
+gd nih1 */ nibx nidx ss
+gd nih2 */ niby nidy ss
+gd nih +- nih1 nih2 0
+gd nic1 */ nibx nibx ss
+gd nic2 */ niby niby ss
+gd nic +- nic1 nic2 ss
+gd nik1 */ nih nih ss
+gd nik2 */ nia nic ss
+gd nik3 +- nik1 0 nik2
+gd nik4 */ nik3 ss 1
+gd nik sqrt nik4
+gd nin +- nik 0 nih
+gd nin2 */ nin 2 1
+gd nimx */ nex nin2 nia
+gd nimy */ ney nin2 nia
+gd nix +- nbx nimx 0
+gd niy +- nby nimy 0
+gd nian0 at2 nix niy
+gd nian1 +- nian0 21600000 0
+gd niang ?: nian0 nian0 nian1
+gd niX +- hc nix 0
+gd niY +- vc niy 0
+gd nout +- non 0 noa
+gd ngX ?: nout noX nGx
+gd ngY ?: nout noY nGy
+gd nbX ?: nin nBx niX
+gd nbY ?: nin nBy niY
+gd gts sin rx tip2
+gd gtc cos ry tip2
+gd gtx cat2 rx gtc gts
+gd gty sat2 ry gtc gts
+gd gax +- hc gtx 0
+gd gay +- vc gty 0
+gd gex cos wide tip2
+gd gey sin wide tip2
+gd ggx +- gdx gex 0
+gd ggy +- gdy gey 0
+gd gbx +- gdx 0 gex
+gd gby +- gdy 0 gey
+gd gGx +- hc ggx 0
+gd gGy +- vc ggy 0
+gd gBx +- hc gbx 0
+gd gBy +- vc gby 0
+gd gobx */ gbx ss rx1
+gd goby */ gby ss ry1
+gd gogx */ ggx ss rx1
+gd gogy */ ggy ss ry1
+gd godx +- gogx 0 gobx
+gd gody +- gogy 0 goby
+gd goa1 */ godx godx ss
+gd goa2 */ gody gody ss
+gd goa +- goa1 goa2 0
+gd goh1 */ gobx godx ss
+gd goh2 */ goby gody ss
+gd goh +- goh1 goh2 0
+gd goc1 */ gobx gobx ss
+gd goc2 */ goby goby ss
+gd goc +- goc1 goc2 ss
+gd gok1 */ goh goh ss
+gd gok2 */ goa goc ss
+gd gok3 +- gok1 0 gok2
+gd gok4 */ gok3 ss 1
+gd gok sqrt gok4
+gd gon +- gok 0 goh
+gd gon2 */ gon 2 1
+gd gomx */ gex gon2 goa
+gd gomy */ gey gon2 goa
+gd gox +- gbx gomx 0
+gd goy +- gby gomy 0
+gd goan0 at2 gox goy
+gd goan1 +- goan0 21600000 0
+gd goang ?: goan0 goan0 goan1
+gd goX +- hc gox 0
+gd goY +- vc goy 0
+gd gibx */ gbx ss rx2
+gd giby */ gby ss ry2
+gd gigx */ ggx ss rx2
+gd gigy */ ggy ss ry2
+gd gidx +- gigx 0 gibx
+gd gidy +- gigy 0 giby
+gd gia1 */ gidx gidx ss
+gd gia2 */ gidy gidy ss
+gd gia +- gia1 gia2 0
+gd gih1 */ gibx gidx ss
+gd gih2 */ giby gidy ss
+gd gih +- gih1 gih2 0
+gd gic1 */ gibx gibx ss
+gd gic2 */ giby giby ss
+gd gic +- gic1 gic2 ss
+gd gik1 */ gih gih ss
+gd gik2 */ gia gic ss
+gd gik3 +- gik1 0 gik2
+gd gik4 */ gik3 ss 1
+gd gik sqrt gik4
+gd gin +- gik 0 gih
+gd gin2 */ gin 2 1
+gd gimx */ gex gin2 gia
+gd gimy */ gey gin2 gia
+gd gix +- gbx gimx 0
+gd giy +- gby gimy 0
+gd gian0 at2 gix giy
+gd gian1 +- gian0 21600000 0
+gd giang ?: gian0 gian0 gian1
+gd giX +- hc gix 0
+gd giY +- vc giy 0
+gd gout +- gon 0 goa
+gd ggX ?: gout goX gGx
+gd ggY ?: gout goY gGy
+gd gbX ?: gin gBx giX
+gd gbY ?: gin gBy giY
+gd sw0 +- noang 0 goang
+gd sw1 +- sw0 21600000 0
+gd sw ?: sw0 sw0 sw1
+gd sb0 +- giang 0 niang
+gd sb1 +- sb0 0 21600000
+gd sb ?: sb0 sb1 sb0
+gd qx cos rx1 2700000
+gd qy sin ry1 2700000
+gd il +- hc 0 qx
+gd ir +- hc qx 0
+gd it +- vc 0 qy
+gd ib +- vc qy 0
+rect il it ir ib
+path
+M gax gay L ggX ggY L goX goY A rx1 ry1 goang sw L ngX ngY L nax nay L nbX nbY L niX niY A rx2 ry2 niang sb L gbX gbY Z
