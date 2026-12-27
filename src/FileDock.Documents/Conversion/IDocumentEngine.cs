@@ -23,6 +23,9 @@ internal interface IDocumentEngine
     /// <summary>入っていて、今使えるか（続けて失敗した後・ユーザーが使っている間は false）。</summary>
     bool CanRun { get; }
 
+    /// <summary>入っているか（いま使えるかは問わない）。</summary>
+    bool IsInstalled => CanRun;
+
     /// <summary>true なら、頼んだ側が待つのをやめても最後まで変換してキャッシュに残す（途中で止めにくく、短い）。</summary>
     bool RunsToCompletion { get; }
 

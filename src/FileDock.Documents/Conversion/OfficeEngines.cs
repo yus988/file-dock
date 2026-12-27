@@ -31,6 +31,7 @@ internal abstract class OfficeEngine(string progId, string processName) : IDocum
 
     public abstract string Id { get; }
     public abstract string Name { get; }
+    public bool IsInstalled => _installed.Value;
     public virtual bool CanRun => _installed.Value && !_disposed && DateTime.UtcNow >= _blockedUntil;
     public bool RunsToCompletion => true;
 

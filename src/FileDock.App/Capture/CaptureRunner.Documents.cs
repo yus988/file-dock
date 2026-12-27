@@ -28,6 +28,13 @@ public static partial class CaptureRunner
         {
             case "docwait":
                 break;
+            case "originalwait":
+                // Word・PowerPoint の「原本どおり」に切り替わるまで（変換できなければ、そう出るまで）
+                for (var i = 0; i < 600 && panel.ModeDescription != "原本どおり" && !(panel.ModeStatus.Contains("不可") || panel.ModeStatus.Contains("使用中")); i++) await Task.Delay(100);
+                break;
+            case "autoconvert":
+                panel.SetAutoConvertForCapture(value != "off");
+                break;
             case "page":
                 if (value == "next") panel.PagesView.MovePage(1);
                 else if (value == "prev") panel.PagesView.MovePage(-1);
@@ -66,6 +73,6 @@ public static partial class CaptureRunner
         while (watch.Elapsed < TimeSpan.FromSeconds(60) && panel.DocumentState is "loading" or "converting" or "converted") await Task.Delay(50);
         while (watch.Elapsed < TimeSpan.FromSeconds(70) && !panel.IsPagesIdle) await Task.Delay(30);
         await Task.Delay(100);
-        Console.Out.WriteLine($"document: {label}: {panel.DocumentState} mode={panel.ModeDescription} pages={panel.PagesState} viewer={panel.ViewerState}（{watch.ElapsedMilliseconds} ms）");
+        Console.Out.WriteLine($"document: {label}: {panel.DocumentState} mode={panel.ModeDescription} pages={panel.PagesState} viewer={panel.ViewerState} status={panel.ModeStatus}（{watch.ElapsedMilliseconds} ms）");
     }
 }

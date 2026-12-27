@@ -77,6 +77,26 @@ public partial class PagedView : UserControl
     {
         Clear();
         _source = source;
+        ShowPageCount(source);
+        ApplyPageList();
+        _pages.SetSource(source);
+        UpdatePageText();
+    }
+
+    /// <summary>同じ文書の別の描き方に差し替える（ページ・位置・倍率を保つ）。前の source は閉じる。</summary>
+    public void Replace(IPageSource source)
+    {
+        var old = _source;
+        _source = source;
+        ShowPageCount(source);
+        _pages.ReplaceSource(source);
+        ApplyPageList();
+        UpdatePageText();
+        old?.Dispose();
+    }
+
+    private void ShowPageCount(IPageSource source)
+    {
         PageCountText.Text = $"/ {source.PageCount:N0}";
         var single = source.PageSizes.Count <= 1;
         ListButton.IsEnabled = PageBox.IsEnabled = !single;
@@ -85,9 +105,10 @@ public partial class PagedView : UserControl
             NoteText.Text = $"先頭の {source.PageSizes.Count:N0} ページを表示（全 {source.PageCount:N0} ページ）";
             NoteBorder.Visibility = Visibility.Visible;
         }
-        ApplyPageList();
-        _pages.SetSource(source);
-        UpdatePageText();
+        else
+        {
+            NoteBorder.Visibility = Visibility.Collapsed;
+        }
     }
 
     public void Clear()
