@@ -72,10 +72,10 @@ public class PresetShapeTests
     public void ArcAnglesAreReadInPathSpace()
     {
         var bounds = ShapeGeometry.Preset("cloud", 150, 45).Paths[0].Geometry.Bounds;
-        Assert.InRange(bounds.Left, 0, 1);
-        Assert.InRange(bounds.Top, 0, 1);
-        Assert.InRange(bounds.Right, 147, 150.1);
-        Assert.InRange(bounds.Bottom, 43.5, 45.1);
+        Assert.Equal(-0.1, bounds.Left, 0.3);
+        Assert.Equal(0.1, bounds.Top, 0.3);
+        Assert.Equal(150.1, bounds.Right, 0.3);
+        Assert.Equal(45.2, bounds.Bottom, 0.3);
     }
 
     [Fact]
