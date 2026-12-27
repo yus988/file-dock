@@ -120,7 +120,7 @@ internal sealed class DockTabHeader : Border
 }
 
 /// <summary>
-/// グループ 1 つ（DESIGN 4.1）: タブ帯（1 行 30px。収まらなければ同じ幅に縮め、折り返し、最大行数を超えたらホイールで横スクロール + 右端の「▾」）+ 中身。
+/// グループ 1 つ（DESIGN 4.1）: タブ帯（1 行 30px。同じ幅の格子に並べて折り返し、最大行数を超えたらホイールで横スクロール + 右端の「▾」）+ 中身。
 /// 中身は全タブの View を子に持ち、アクティブ以外は Collapsed にする（作り直さない）。
 /// </summary>
 internal sealed class DockGroupControl : Grid
@@ -154,10 +154,23 @@ internal sealed class DockGroupControl : Grid
         SetColumnSpan(baseLine, 3);
         _strip.Children.Add(baseLine);
 
-        _tabs = new DockTabPanel { Wrap = manager.WrapTabs, MaxRows = manager.MaxTabRows, MinHeight = StripHeight };
+        _tabs = new DockTabPanel { Wrap = manager.WrapTabs, MaxRows = manager.MaxTabRows, TabWidth = manager.TabWidth, MinHeight = StripHeight };
         _tabs.PreviewMouseWheel += OnStripWheel;
         _tabs.Arranged += (_, _) => UpdateOverflow();
         _strip.Children.Add(_tabs);
+        // 離れてすぐ戻ることがあるので、少し待ってから並べ直す
+        var leave = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(300) };
+        leave.Tick += (_, _) =>
+        {
+            leave.Stop();
+            _tabs.IsPointerOver = _strip.IsMouseOver;
+        };
+        _strip.MouseEnter += (_, _) =>
+        {
+            leave.Stop();
+            _tabs.IsPointerOver = true;
+        };
+        _strip.MouseLeave += (_, _) => leave.Start();
 
         _overflow = new Button { Visibility = Visibility.Hidden, Height = StripHeight, VerticalAlignment = VerticalAlignment.Top };
         _overflow.SetResourceReference(StyleProperty, "DockOverflowButton");
@@ -257,6 +270,7 @@ internal sealed class DockGroupControl : Grid
     {
         _tabs.Wrap = Manager.WrapTabs;
         _tabs.MaxRows = Manager.MaxTabRows;
+        _tabs.TabWidth = Manager.TabWidth;
     }
 
     /// <summary>中身をこのコントロールから外す（グループが消えたとき）。</summary>

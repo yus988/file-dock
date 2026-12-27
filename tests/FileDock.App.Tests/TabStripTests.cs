@@ -10,108 +10,108 @@ public class TabStripTests
 {
     private const double Min = TabStripLayout.MinTabWidth;
 
-    private static double[] Widths(int n, double w) => Enumerable.Repeat(w, n).ToArray();
-
     [Fact]
-    public void Fits_UsesNaturalWidthsOnOneRow()
+    public void CellsDependOnTheStripNotOnTheNumberOfTabs()
     {
-        var a = TabStripLayout.Compute([100, 150, 80], 400, wrap: true, maxRows: 3);
-        Assert.Equal(1, a.Rows);
-        Assert.False(a.Scrolls);
-        Assert.Equal([0d, 100d, 250d], a.Slots.Select(s => s.X));
-        Assert.Equal([100d, 150d, 80d], a.Slots.Select(s => s.Width));
-    }
-
-    [Fact]
-    public void DoesNotFit_ShrinksAllToSameWidthFillingTheStrip()
-    {
-        var a = TabStripLayout.Compute(Widths(5, 200), 700, wrap: true, maxRows: 3);
-        Assert.Equal(1, a.Rows);
-        Assert.False(a.Scrolls);
-        Assert.All(a.Slots, s => Assert.Equal(140, s.Width));
-        Assert.Equal(700, a.Slots[^1].X + a.Slots[^1].Width);
-    }
-
-    [Fact]
-    public void ShortTitlesAreWidenedToTheUniformWidth()
-    {
-        var a = TabStripLayout.Compute([40, 300, 300], 450, wrap: true, maxRows: 3);
-        Assert.All(a.Slots, s => Assert.Equal(150, s.Width));
-    }
-
-    [Fact]
-    public void BelowMinimum_WrapsWithEqualCountsAndAlignedEdges()
-    {
-        // 702 / 90 = 7 個まで 1 行 → 15 個は 3 行。各行 5 個にそろえ、幅 702 / 5
-        var a = TabStripLayout.Compute(Widths(15, 150), 702, wrap: true, maxRows: 3);
-        Assert.Equal(3, a.Rows);
-        Assert.False(a.Scrolls);
-        Assert.Equal([5, 5, 5], a.Slots.GroupBy(s => s.Row).Select(g => g.Count()));
-        foreach (var row in a.Slots.GroupBy(s => s.Row))
+        // 770 / 140 = 5 列。右端までそろえて 154
+        var full = TabStripLayout.Compute(15, 770, wrap: true, maxRows: 3);
+        Assert.Equal(5, full.Columns);
+        Assert.Equal(3, full.Rows);
+        Assert.False(full.Scrolls);
+        Assert.All(full.Slots, s => Assert.Equal(154, s.Width));
+        Assert.Equal(770, full.Slots[4].X + full.Slots[4].Width);
+        // 数が違っても、同じ番号のタブは同じ所・同じ大きさ
+        for (var n = 1; n < 15; n++)
         {
-            var slots = row.OrderBy(s => s.X).ToList();
-            Assert.Equal(0, slots[0].X);
-            Assert.Equal(702, slots[^1].X + slots[^1].Width);
-            for (var i = 1; i < slots.Count; i++) Assert.Equal(slots[i - 1].X + slots[i - 1].Width, slots[i].X);
-            Assert.All(slots, s => Assert.InRange(s.Width, Min, 141));
+            var a = TabStripLayout.Compute(n, 770, wrap: true, maxRows: 3);
+            Assert.Equal(full.Slots.Take(n), a.Slots);
+            Assert.Equal((n + 4) / 5, a.Rows);
         }
     }
 
-    [Fact]
-    public void Wrap_LastRowMayBeShorterButKeepsTheSameWidths()
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(723)]
+    [InlineData(561)]
+    public void EdgesAreWholeAndAlignedFromFourColumns(double width)
     {
-        // 7 個まで 1 行 → 8 個は 2 行（4 + 4）、9 個は 2 行（5 + 4。最後の行は左寄せで同じ幅）
-        var a = TabStripLayout.Compute(Widths(9, 150), 700, wrap: true, maxRows: 3);
-        Assert.Equal(2, a.Rows);
-        Assert.Equal([5, 4], a.Slots.GroupBy(s => s.Row).Select(g => g.Count()));
-        Assert.Equal(a.Slots[0].Width, a.Slots[5].Width);
-        Assert.Equal(0, a.Slots[5].X);
+        var a = TabStripLayout.Compute(9, width, wrap: true, maxRows: 5);
+        Assert.True(a.Columns >= 4);
+        foreach (var row in a.Slots.GroupBy(s => s.Row))
+        {
+            var slots = row.ToList();
+            Assert.Equal(0, slots[0].X);
+            for (var i = 1; i < slots.Count; i++) Assert.Equal(slots[i - 1].X + slots[i - 1].Width, slots[i].X);
+            if (slots.Count == a.Columns) Assert.Equal(width, slots[^1].X + slots[^1].Width);
+        }
+    }
+
+    [Theory]
+    [InlineData(300, 2, 150)]
+    [InlineData(270, 1, 175)] // 1 列でも、帯いっぱいまでは広げない
+    [InlineData(120, 1, 120)] // 帯より広くはしない
+    public void NarrowStrips(double width, int columns, double cell)
+    {
+        var a = TabStripLayout.Compute(3, width, wrap: true, maxRows: 5);
+        Assert.Equal(columns, a.Columns);
+        Assert.Equal(cell, a.Slots[0].Width);
     }
 
     [Fact]
-    public void BeyondMaxRows_KeepsMaxRowsAndScrollsAtMinimumWidth()
+    public void TooManyForTheRows_AddsColumnsThenScrolls()
     {
-        var a = TabStripLayout.Compute(Widths(40, 150), 702, wrap: true, maxRows: 3);
-        Assert.Equal(3, a.Rows);
-        Assert.True(a.Scrolls);
-        Assert.All(a.Slots, s => Assert.Equal(Min, s.Width));
-        Assert.Equal(14 * Min, a.ExtentWidth);
-        Assert.Equal([14, 14, 12], a.Slots.GroupBy(s => s.Row).Select(g => g.Count()));
+        // 5 列 × 3 行 = 15 個まで。16 個からは列を増やす
+        var more = TabStripLayout.Compute(16, 770, wrap: true, maxRows: 3);
+        Assert.Equal((6, 3, false), (more.Columns, more.Rows, more.Scrolls));
+        Assert.Equal(770, more.Slots[5].X + more.Slots[5].Width);
+        // 770 / 90 = 8 列 × 3 行 = 24 個を超えたら、最小の幅で横スクロール
+        var scrolled = TabStripLayout.Compute(40, 770, wrap: true, maxRows: 3);
+        Assert.Equal((14, 3, true), (scrolled.Columns, scrolled.Rows, scrolled.Scrolls));
+        Assert.All(scrolled.Slots, s => Assert.Equal(Min, s.Width));
+        Assert.Equal(14 * Min, scrolled.ExtentWidth);
     }
 
     [Fact]
-    public void SingleRowMode_ShrinksThenScrolls()
+    public void SingleRowMode_NarrowsThenScrolls()
     {
-        var shrunk = TabStripLayout.Compute(Widths(6, 150), 702, wrap: false, maxRows: 3);
-        Assert.Equal(1, shrunk.Rows);
-        Assert.False(shrunk.Scrolls);
-        Assert.All(shrunk.Slots, s => Assert.Equal(117, s.Width));
-
-        var scrolled = TabStripLayout.Compute(Widths(15, 150), 702, wrap: false, maxRows: 3);
-        Assert.Equal(1, scrolled.Rows);
-        Assert.True(scrolled.Scrolls);
-        Assert.Equal(15 * Min, scrolled.ExtentWidth);
+        Assert.Equal(154, TabStripLayout.Compute(2, 770, wrap: false, maxRows: 3).Slots[0].Width);
+        var narrow = TabStripLayout.Compute(7, 770, wrap: false, maxRows: 3);
+        Assert.Equal((7, 1, false), (narrow.Columns, narrow.Rows, narrow.Scrolls));
+        var scrolled = TabStripLayout.Compute(15, 770, wrap: false, maxRows: 3);
+        Assert.Equal((1, true, 15 * Min), (scrolled.Rows, scrolled.Scrolls, scrolled.ExtentWidth));
     }
 
     [Fact]
-    public void RowsDependOnlyOnWidth()
+    public void WhileClosing_ColumnsAndRowsAreHeld()
     {
-        // 同じ幅なら同じ行数（高さ・前回の結果に依存しない = 行数の変化で揺れない）
-        var natural = Widths(12, 160);
-        var first = TabStripLayout.Compute(natural, 500, true, 3);
-        var second = TabStripLayout.Compute(natural, 500, true, 3);
-        Assert.Equal(first.Rows, second.Rows);
-        Assert.Equal(first.Slots, second.Slots);
+        var before = TabStripLayout.Compute(16, 770, wrap: true, maxRows: 3);
+        for (var n = 15; n >= 1; n--)
+        {
+            var a = TabStripLayout.Compute(n, 770, wrap: true, maxRows: 3, hold: before);
+            Assert.Equal(before.Slots.Take(n), a.Slots);
+            Assert.Equal(before.Rows, a.Rows);
+        }
+        var scrolling = TabStripLayout.Compute(40, 770, wrap: true, maxRows: 3);
+        Assert.Equal(scrolling.Slots.Take(20), TabStripLayout.Compute(20, 770, wrap: true, maxRows: 3, hold: scrolling).Slots);
+        // 増えたときは、保っていても足りるだけ増やす
+        Assert.Equal(7, TabStripLayout.Compute(20, 770, wrap: true, maxRows: 3, hold: before).Columns);
+    }
+
+    [Fact]
+    public void WidthSettingChangesTheColumns()
+    {
+        Assert.Equal(3, TabStripLayout.Compute(3, 770, true, 3, tabWidth: 220).Columns);
+        Assert.Equal(8, TabStripLayout.Compute(3, 770, true, 3, tabWidth: 10).Columns); // 最小の幅より狭くはしない
     }
 
     [Fact]
     public void EmptyAndInfiniteWidth()
     {
-        Assert.Equal(1, TabStripLayout.Compute([], 300, true, 3).Rows);
-        var inf = TabStripLayout.Compute(Widths(30, 100), double.PositiveInfinity, true, 3);
+        Assert.Equal(1, TabStripLayout.Compute(0, 300, true, 3).Rows);
+        var inf = TabStripLayout.Compute(30, double.PositiveInfinity, true, 3);
         Assert.Equal(1, inf.Rows);
         Assert.False(inf.Scrolls);
-        Assert.Equal(3000, inf.ExtentWidth);
+        Assert.Equal(30 * 140, inf.ExtentWidth);
     }
 
     [Theory]

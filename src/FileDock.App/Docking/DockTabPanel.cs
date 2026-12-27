@@ -4,19 +4,24 @@ using System.Windows.Controls;
 namespace FileDock.App.Docking;
 
 /// <summary>
-/// タブ帯のタブを並べるパネル（DESIGN 4.1）。並べ方は TabStripLayout（同じ幅に縮める → 折り返す → 横スクロール）。
-/// 横スクロールは自前で持つ（ScrollViewer に入れると幅が無限で測られ、縮める・折り返す幅が分からないため）。
+/// タブ帯のタブを並べるパネル（DESIGN 4.1）。並べ方は TabStripLayout（同じ幅の格子に並べて折り返す → 列を増やす → 横スクロール）。
+/// 横スクロールは自前で持つ（ScrollViewer に入れると幅が無限で測られ、折り返す幅が分からないため）。
 /// </summary>
 internal sealed class DockTabPanel : Panel
 {
     public const double RowHeight = DockGroupControl.StripHeight;
 
-    private TabStripArrangement _arrangement = new([], 1, 0, false);
+    private TabStripArrangement _arrangement = new([], 1, 1, 0, false);
     private double _offset;
     private double _viewport;
     private UIElement? _keepVisible;
     private bool _wrap = true;
     private int _maxRows = 3;
+    private double _tabWidth = TabStripLayout.DefaultTabWidth;
+    private bool _isPointerOver;
+    private TabStripArrangement? _hold;
+    private double _measuredWidth;
+    private int _count;
 
     public DockTabPanel()
     {
@@ -45,6 +50,19 @@ internal sealed class DockTabPanel : Panel
         }
     }
 
+    /// <summary>タブの幅の目安（設定）。</summary>
+    public double TabWidth
+    {
+        get => _tabWidth;
+        set
+        {
+            if (_tabWidth.Equals(value)) return;
+            _tabWidth = value;
+            _hold = null;
+            InvalidateMeasure();
+        }
+    }
+
     /// <summary>最大行数（1 行の設定なら 1 行）でも収まらず、横スクロールになっている。</summary>
     public bool IsOverflowing => _arrangement.Scrolls && _arrangement.ExtentWidth > _viewport + 0.5;
 
@@ -68,22 +86,32 @@ internal sealed class DockTabPanel : Panel
         InvalidateArrange();
     }
 
+    /// <summary>
+    /// タブ帯の上にマウスがある。その間にタブが減ったら、離れるまで列と行の数を保つ（続けて閉じるとき、残りのタブも中身も動かさず、
+    /// 次のタブの閉じるボタンが同じ所に来るように。Chrome と同じ）。
+    /// </summary>
+    public bool IsPointerOver
+    {
+        get => _isPointerOver;
+        set
+        {
+            if (_isPointerOver == value) return;
+            _isPointerOver = value;
+            if (value || _hold is null) return;
+            _hold = null;
+            InvalidateMeasure();
+        }
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var children = InternalChildren;
-        var natural = new double[children.Count];
-        for (var i = 0; i < children.Count; i++)
-        {
-            children[i].Measure(new Size(double.PositiveInfinity, RowHeight));
-            // 端数で 1 DIP 足りずに名前が省略されないよう、本来の幅は切り上げる
-            natural[i] = Math.Ceiling(children[i].DesiredSize.Width);
-        }
-        _arrangement = TabStripLayout.Compute(natural, availableSize.Width, _wrap, _maxRows);
-        // 縮めたタブだけ割り当てた幅で測り直す（名前を省略させる）
-        for (var i = 0; i < children.Count; i++)
-        {
-            if (_arrangement.Slots[i].Width < natural[i]) children[i].Measure(new Size(_arrangement.Slots[i].Width, RowHeight));
-        }
+        if (Math.Abs(availableSize.Width - _measuredWidth) > 0.5) _hold = null;
+        else if (_isPointerOver && children.Count < _count) _hold ??= _arrangement;
+        _measuredWidth = availableSize.Width;
+        _count = children.Count;
+        _arrangement = TabStripLayout.Compute(children.Count, availableSize.Width, _wrap, _maxRows, _tabWidth, _hold);
+        for (var i = 0; i < children.Count; i++) children[i].Measure(new Size(_arrangement.Slots[i].Width, RowHeight));
         var width = double.IsInfinity(availableSize.Width) ? _arrangement.ExtentWidth : Math.Min(_arrangement.ExtentWidth, availableSize.Width);
         return new Size(width, _arrangement.Rows * RowHeight);
     }
@@ -98,8 +126,9 @@ internal sealed class DockTabPanel : Panel
         if (_keepVisible is { } keep)
         {
             _keepVisible = null;
+            // 続けて閉じている間は、アクティブなタブへ寄せない（閉じる場所が動いてしまう）
             var index = children.IndexOf(keep);
-            if (index >= 0) _offset = TabStripLayout.OffsetToShow(_offset, slots[index].X, slots[index].Width, _viewport, _arrangement.ExtentWidth);
+            if (index >= 0 && _hold is null) _offset = TabStripLayout.OffsetToShow(_offset, slots[index].X, slots[index].Width, _viewport, _arrangement.ExtentWidth);
         }
         _offset = Math.Clamp(_offset, 0, Math.Max(0, _arrangement.ExtentWidth - _viewport));
 

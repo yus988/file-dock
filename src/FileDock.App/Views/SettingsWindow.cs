@@ -111,6 +111,8 @@ public sealed partial class SettingsWindow : Window
         }));
 
         root.Children.Add(Section("タブ"));
+        root.Children.Add(Row("タブの幅（すべて同じ幅。右端がそろうように少し広がります）",
+            Number(S.TabWidth, 90, 320, v => Update(s => s.TabWidth = v))));
         root.Children.Add(Row("タブの並べ方（タブ帯に収まらないとき）", TabRowsChoice()));
         root.Children.Add(Row("最大行数（超えたらその行数のまま横スクロール）",
             Number(S.MaxTabRows, 1, 5, v => Update(s => s.MaxTabRows = v))));

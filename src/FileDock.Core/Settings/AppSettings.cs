@@ -14,6 +14,12 @@ public sealed class AppSettings
     /// <summary>タブ名の最大幅（半角換算の文字数。全角は 2）。超えたら中央を「…」で省略。</summary>
     public int TabTitleMaxUnits { get; set; } = 24;
 
+    /// <summary>
+    /// タブの幅の目安（DIP）。すべてのタブが同じ幅で、開いても閉じても変わらない（2026-12-27 ユーザー指示。DESIGN 4.1）。
+    /// 帯の右端がそろうように、実際は少し広がる。
+    /// </summary>
+    public int TabWidth { get; set; } = 140;
+
     /// <summary>タブ帯に収まらないとき、複数行に折り返す（false なら 1 行で横スクロール。DESIGN 4.1）。</summary>
     public bool WrapTabs { get; set; } = true;
 

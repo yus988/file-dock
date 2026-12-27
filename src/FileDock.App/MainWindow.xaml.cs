@@ -38,7 +38,7 @@ public partial class MainWindow : Window
         TitleBar.Attach(this, RootBorder);
 
         _dock = new DockManager(this);
-        _dock.SetTabStripOptions(services.Settings.WrapTabs, services.Settings.MaxTabRows);
+        _dock.SetTabStripOptions(services.Settings.WrapTabs, services.Settings.MaxTabRows, services.Settings.TabWidth);
         services.SettingsChanged += OnSettingsChangedForTabStrip;
         ApplyPaneFrameColor();
         Closed += (_, _) => services.SettingsChanged -= OnSettingsChangedForTabStrip;
@@ -139,7 +139,7 @@ public partial class MainWindow : Window
 
     private void OnSettingsChangedForTabStrip(object? sender, EventArgs e)
     {
-        _dock.SetTabStripOptions(_services.Settings.WrapTabs, _services.Settings.MaxTabRows);
+        _dock.SetTabStripOptions(_services.Settings.WrapTabs, _services.Settings.MaxTabRows, _services.Settings.TabWidth);
         ApplyPaneFrameColor();
     }
 

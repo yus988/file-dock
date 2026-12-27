@@ -62,11 +62,16 @@ internal sealed partial class DockManager
     /// <summary>折り返すときの最大行数。</summary>
     public int MaxTabRows { get; private set; } = 3;
 
+    /// <summary>タブの幅の目安（すべてのタブが同じ幅。DESIGN 4.1）。</summary>
+    public double TabWidth { get; private set; } = TabStripLayout.DefaultTabWidth;
+
     /// <summary>タブの並べ方を変えて、すべてのグループ（フローティングを含む）へ反映する。</summary>
-    public void SetTabStripOptions(bool wrap, int maxRows)
+    public void SetTabStripOptions(bool wrap, int maxRows, double tabWidth)
     {
         maxRows = Math.Clamp(maxRows, 1, TabStripLayout.MaxRowsLimit);
-        if (WrapTabs == wrap && MaxTabRows == maxRows) return;
+        tabWidth = Math.Clamp(tabWidth, TabStripLayout.MinTabWidth, 400);
+        if (WrapTabs == wrap && MaxTabRows == maxRows && TabWidth.Equals(tabWidth)) return;
+        TabWidth = tabWidth;
         WrapTabs = wrap;
         MaxTabRows = maxRows;
         foreach (var (_, host) in Hosts)
