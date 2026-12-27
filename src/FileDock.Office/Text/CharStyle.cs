@@ -50,5 +50,8 @@ internal sealed record CharStyle
     /// <summary>どちらの書体とも取れる文字（“ ” … ① など）を日本語の書体で出す。</summary>
     public bool PreferEastAsian { get; init; }
 
+    /// <summary>字の詰めをする（Word の w:kern）。続く約物の間を詰める。</summary>
+    public bool PairKerning { get; init; }
+
     public double GlyphSize => Size * ScriptScale;
 }

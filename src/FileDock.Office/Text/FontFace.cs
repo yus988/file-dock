@@ -34,6 +34,9 @@ internal sealed class FontFace
     /// <summary>GDI の tmExternalLeading（hhea の行間のうち、win の高さに含まれていない分）。</summary>
     public double ExternalLeading { get; private set; }
 
+    /// <summary>平均の字幅（xAvgCharWidth）。</summary>
+    public double AverageWidth { get; private set; } = 0.5;
+
     /// <summary>日本語・中国語・韓国語の書体（OS/2 の ulCodePageRange）。</summary>
     public bool IsEastAsian { get; private set; }
 
@@ -115,6 +118,7 @@ internal sealed class FontFace
         var hheaGap = BinaryPrimitives.ReadInt16BigEndian(buffer[4..]) / em;
         Read(file, os2, buffer[..86]);
         var version = BinaryPrimitives.ReadUInt16BigEndian(buffer);
+        AverageWidth = Math.Clamp(BinaryPrimitives.ReadInt16BigEndian(buffer[2..]) / em, 0.1, 1);
         var useTypo = version >= 4 && (BinaryPrimitives.ReadUInt16BigEndian(buffer[62..]) & 0x80) != 0;
         if (useTypo)
         {
