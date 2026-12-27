@@ -10,7 +10,8 @@
 - 右クリックはエクスプローラーと同じメニュー（シェル拡張込み）、コピー・移動・削除はエクスプローラーと同じ進捗ダイアログと「元に戻す」
 - 表示モード: 詳細 / タイル / 中・大・特大アイコン（サムネイル）。フォルダごとに記憶（Ctrl+Shift+1/2/3/6/7、Ctrl+ホイール）
 - プレビュー パネル（Alt+P）と、Space で大きく見るクイックルック: 中身だけを表示。一覧の音声・動画はマウスを載せた ▶ でその場で再生
-  - PDF・Word・PowerPoint・OpenDocument・RTF など: ページ送り・拡大・ページの一覧（Word などは、入っている Microsoft Office か LibreOffice で変換して表示）
+  - PDF・Word（.docx）・PowerPoint（.pptx）: ページ送り・拡大・ページの一覧。Office が無くても表示できる。Microsoft Office が入っていれば、自動で原本どおりの表示に切り替わる（オフにもできる）
+  - 古い形式（.doc・.ppt）・OpenDocument・RTF など: 入っている Microsoft Office か LibreOffice で変換して表示
   - Excel・CSV: シートのタブ付きの表（Excel が無くても表示。印刷イメージにも切り替えられる）
   - 画像（動く GIF・PSD・複数ページの TIFF も）・動画・音声の波形・行番号付きのテキスト・Markdown・HTML・SVG
   - 圧縮ファイル（zip・7z・rar など）の中の一覧、メール（.eml・.msg）、フォントの見本。そのほかはシェルのサムネイル

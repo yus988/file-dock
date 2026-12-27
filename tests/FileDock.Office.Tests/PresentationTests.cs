@@ -136,6 +136,84 @@ public sealed class PresentationTests : IDisposable
     }
 
     [Fact]
+    public async Task ShrunkTextUsesWholePoints()
+    {
+        // 29 × 0.85 = 24.65 は 25 ポイントになる。行間は 20% 減（25 × 1.2 × 0.8 = 24）
+        var pixels = await Draw(new PptxBuilder().Slide(Shape(100, 100, 300, 300, "",
+            $"<p:txBody><a:bodyPr tIns=\"0\" lIns=\"0\"><a:normAutofit fontScale=\"85000\" lnSpcReduction=\"20000\"/></a:bodyPr><a:lstStyle/>{Run("H", "sz=\"2900\"")}{Run("H", "sz=\"2900\"")}{Run("H", "sz=\"2900\"")}{Run("H", "sz=\"2900\"")}</p:txBody>")));
+        var ink = pixels.Dark(100, 95, 200, 200)!.Value;
+        var single = (await Draw(new PptxBuilder().Slide(Shape(100, 100, 300, 300, "", Text(Run("H", "sz=\"2500\""), "tIns=\"0\" lIns=\"0\""))))).Dark(100, 95, 200, 200)!.Value;
+        Assert.Equal(single.Bottom - single.Top + 72, ink.Bottom - ink.Top, 1.0);
+    }
+
+    [Fact]
+    public async Task TextColorComesFromTheStyleOfTheLayout()
+    {
+        const string Placeholder = "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"t\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr>";
+        var builder = new PptxBuilder
+        {
+            Layout = Placeholder + "<p:spPr><a:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"1270000\"/></a:xfrm></p:spPr><p:style><a:lnRef idx=\"0\"/><a:fillRef idx=\"0\"/><a:effectRef idx=\"0\"/><a:fontRef idx=\"minor\"><a:srgbClr val=\"FF0000\"/></a:fontRef></p:style></p:sp>",
+            TextStyles = "<p:txStyles><p:bodyStyle><a:lvl1pPr><a:buNone/><a:defRPr sz=\"6000\"><a:solidFill><a:srgbClr val=\"0000FF\"/></a:solidFill></a:defRPr></a:lvl1pPr></p:bodyStyle></p:txStyles>",
+        };
+        var pixels = await Draw(builder.Slide(Placeholder + "<p:spPr/>" + Text(Run("■■", "")) + "</p:sp>"));
+        Near(Colors.Red, pixels.At(140, 140));
+    }
+
+    [Fact]
+    public async Task ShadowsFollowTheirDirectionAndScale()
+    {
+        static string Effect(string attributes) => $"<a:effectLst><a:outerShdw {attributes}><a:srgbClr val=\"808080\"/></a:outerShdw></a:effectLst>";
+        var pixels = await Draw(new PptxBuilder().Slide(
+            // 右へ 20 ポイント。図形を 90 度回しても、影の向きは変わらない
+            Shape(100, 100, 100, 100, Solid("FF0000") + Effect("dist=\"254000\" dir=\"0\" rotWithShape=\"0\""), transform: "rot=\"5400000\"")
+            // 高さを 1/4 にした影を、下端を基準に 40 ポイント下へ
+            + Shape(400, 100, 100, 100, Solid("FF0000") + Effect("dist=\"508000\" dir=\"5400000\" sy=\"25000\" algn=\"b\""))));
+        Near(Color.FromRgb(128, 128, 128), pixels.At(215, 150));
+        Near(Colors.White, pixels.At(150, 215));
+        Near(Color.FromRgb(128, 128, 128), pixels.At(450, 230));
+        Near(Colors.White, pixels.At(450, 210));
+        Near(Colors.White, pixels.At(450, 245));
+    }
+
+    [Fact]
+    public async Task ReflectionsFadeBelowTheShape()
+    {
+        var pixels = await Draw(new PptxBuilder().Slide(Shape(100, 100, 100, 100,
+            Solid("FF0000") + "<a:effectLst><a:reflection stA=\"50000\" endPos=\"50000\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\"/></a:effectLst>")));
+        Near(Color.FromRgb(255, 130, 130), pixels.At(150, 201), 8);
+        Assert.InRange(pixels.At(150, 225).G, 180, 200);
+        Near(Colors.White, pixels.At(150, 255));
+    }
+
+    [Fact]
+    public async Task GradientCentersOutsideTheRangeStartFromTheMiddle()
+    {
+        var pixels = await Draw(new PptxBuilder().Slide(Shape(0, 0, 400, 400,
+            "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst><a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\" r=\"100000\" b=\"100000\"/></a:path></a:gradFill>")));
+        Near(Colors.Red, pixels.At(200, 200), 6);
+        Near(Colors.Blue, pixels.At(2, 2), 40);
+        Near(Colors.Blue, pixels.At(397, 397), 40);
+    }
+
+    [Fact]
+    public async Task DiagramsUseTheSavedDrawing()
+    {
+        // 図形は 90 度回っていて、文字の範囲は -90 度（合わせて、文字は横向き）
+        const string Drawing = "<dsp:drawing xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><dsp:spTree><dsp:sp><dsp:spPr><a:xfrm rot=\"5400000\"><a:off x=\"1905000\" y=\"-1270000\"/><a:ext cx=\"1270000\" cy=\"3810000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FFFF00\"/></a:solidFill></dsp:spPr>"
+            + "<dsp:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:r><a:rPr sz=\"3000\"/><a:t>横に長い文字</a:t></a:r></a:p></dsp:txBody><dsp:txXfrm rot=\"-5400000\"><a:off x=\"635000\" y=\"0\"/><a:ext cx=\"3810000\" cy=\"1270000\"/></dsp:txXfrm></dsp:sp></dsp:spTree></dsp:drawing>";
+        const string Data = "<dgm:dataModel xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><dgm:extLst><a:ext uri=\"x\"><dsp:dataModelExt xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\" relId=\"rIdG\"/></a:ext></dgm:extLst></dgm:dataModel>";
+        var builder = new PptxBuilder
+        {
+            SlideRelations = "<Relationship Id=\"rIdD\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData\" Target=\"../diagrams/data1.xml\"/><Relationship Id=\"rIdG\" Type=\"http://schemas.microsoft.com/office/2007/relationships/diagramDrawing\" Target=\"../diagrams/drawing1.xml\"/>",
+        }.Part("ppt/diagrams/data1.xml", Encoding.UTF8.GetBytes(Data)).Part("ppt/diagrams/drawing1.xml", Encoding.UTF8.GetBytes(Drawing));
+        var pixels = await Draw(builder.Slide("<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"d\"/></p:nvGraphicFramePr><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"2540000\"/></p:xfrm><a:graphic><a:graphicData uri=\"d\"><dgm:relIds xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" r:dm=\"rIdD\"/></a:graphicData></a:graphic></p:graphicFrame>"));
+        Near(Colors.Yellow, pixels.At(440, 110));
+        Near(Colors.White, pixels.At(300, 210));
+        var ink = pixels.Dark(100, 100, 400, 100)!.Value;
+        Assert.True(ink.Right - ink.Left > 150 && ink.Bottom - ink.Top < 40, ink.ToString());
+    }
+
+    [Fact]
     public async Task AlternateContentUsesTheFallbackForUnknownExtensions()
     {
         var pixels = await Draw(new PptxBuilder().Slide(

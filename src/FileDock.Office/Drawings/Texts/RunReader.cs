@@ -26,11 +26,13 @@ internal static class RunReader
             return null;
         }
 
-        var size = Math.Clamp(Units.CentiPoint(Units.Number(Attribute("sz")) ?? 1800) * scale, 0.5, 4000);
+        // 自動で縮めた文字は、整数のポイントに丸めた大きさになる（PowerPoint の値を読んで確認）
+        var points = (Units.Number(Attribute("sz")) ?? 1800) / 100;
+        if (scale != 1) points = Math.Max(1, Math.Round(points * scale, MidpointRounding.AwayFromZero));
+        var size = Math.Clamp(Units.Point(points), 0.5, 4000);
         var fillElement = chain.Select(FillReader.Find).FirstOrDefault(f => f is not null);
         Brush? fill = fillElement?.Name.LocalName == "noFill" ? null
-            : FillReader.MainColor(fillElement, scope) is { } color ? ColorReader.Brush(color)
-            : fillElement?.Name.LocalName == "blipFill" ? Brushes.Gray : ColorReader.Brush(scope.Color(TextOne) ?? Colors.Black);
+            : FillReader.CreateForText(fillElement, scope, size) ?? ColorReader.Brush(scope.Color(TextOne) ?? Colors.Black);
         var underline = Attribute("u") switch
         {
             null or "none" => UnderlineKind.None,
@@ -52,8 +54,11 @@ internal static class RunReader
         var rise = Units.Percent(Attribute("baseline")) ?? 0;
         var latin = scope.Theme.ResolveFont(Element("latin").Attr("typeface")) ?? scope.Theme.Minor.Latin;
         var line = LineReader.Create([chain.Select(e => e.Child("ln")).FirstOrDefault(l => l is not null)], scope, new Rect(0, 0, size, size));
+        var effects = Element("effectLst");
         return new CharStyle
         {
+            Shadow = EffectReader.Shadow(effects, scope, new Rect(0, 0, size, size), null) is { } shadow ? new TextShadow(shadow.Color, shadow.Offset, shadow.Blur) : null,
+            Reflection = EffectReader.Reflection(effects),
             Latin = latin,
             EastAsian = scope.Theme.ResolveFont(Element("ea").Attr("typeface")) ?? scope.Theme.Minor.EastAsian ?? (FontCatalog.Resolve(latin, false, false, false).IsEastAsian ? latin : "MS PGothic"),
             Symbol = Element("sym").Attr("typeface"),

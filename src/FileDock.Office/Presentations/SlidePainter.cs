@@ -133,9 +133,9 @@ internal sealed class SlidePainter(DrawingContext dc, SlideContext context, Rect
     private void PaintShape(ShapeAppearance appearance, XElement? text, TextStyles styles, (Rect Bounds, double Rotation, bool FlipH, bool FlipV) place, DrawingScope scope, Rect? textBounds = null)
     {
         var area = place.Bounds;
-        Rotated(place.Bounds, place.Rotation, () => area = ShapePainter.Paint(dc, appearance, place.Bounds, scope, place.FlipH, place.FlipV));
+        Rotated(place.Bounds, place.Rotation, () => area = ShapePainter.Paint(dc, appearance, place.Bounds, scope, place.FlipH, place.FlipV, place.Rotation));
         if (text is null) return;
-        var body = new TextBody(text, styles, scope, context.FieldText, context.Pages.Kinsoku);
+        var body = new TextBody(text, styles, scope, context.FieldText, context.Pages.Kinsoku, ShapePainter.EffectsForText(appearance, scope));
         if (body.IsEmpty) return;
         // 上下に反転した図形の文字は、逆さになる
         var rotation = XmlNames.IsTrue(styles.BodyAttribute("upright")) ? 0 : place.Rotation + (place.FlipV ? 180 : 0);
@@ -151,7 +151,7 @@ internal sealed class SlidePainter(DrawingContext dc, SlideContext context, Rect
 
     private void PaintPicture(ShapeAppearance appearance, XElement fill, (Rect Bounds, double Rotation, bool FlipH, bool FlipV) place, DrawingScope scope)
     {
-        Rotated(place.Bounds, place.Rotation, () => ShapePainter.PaintPicture(dc, appearance, fill, place.Bounds, scope, place.FlipH, place.FlipV));
+        Rotated(place.Bounds, place.Rotation, () => ShapePainter.PaintPicture(dc, appearance, fill, place.Bounds, scope, place.FlipH, place.FlipV, place.Rotation));
     }
 
     private void PaintFrame(ShapeSource source, DrawingScope scope, GroupTransform group)
@@ -205,11 +205,11 @@ internal sealed class SlidePainter(DrawingContext dc, SlideContext context, Rect
                 case "sp":
                     var text = shape.Child("txBody");
                     var styles = new TextStyles([.. new[] { text.Child2("lstStyle"), context.Pages.DefaultTextStyle }.OfType<XElement>()], [.. new[] { text.Child2("bodyPr") }.OfType<XElement>()], shape.Child("style")?.Child("fontRef"), 1);
-                    // 文字の範囲は、図形とは別に書いてある（回転も別）
+                    // 文字の範囲は、図形とは別に書いてある（回転は、図形の回転に足す分）
                     var textPlace = group.Place(shape.Child("txXfrm"));
                     PaintShape(new ShapeAppearance(properties, shape.Child("style")), null, styles, place, scope);
                     if (text is not null && (textPlace ?? place) is var target)
-                        Rotated(target.Bounds, target.Rotation, () => new TextBody(text, styles, scope, null, context.Pages.Kinsoku).Draw(dc, target.Bounds));
+                        Rotated(target.Bounds, textPlace is null ? place.Rotation : place.Rotation + target.Rotation, () => new TextBody(text, styles, scope, null, context.Pages.Kinsoku).Draw(dc, target.Bounds));
                     break;
                 case "pic" when shape.Child("blipFill") is { } fill:
                     PaintPicture(new ShapeAppearance(properties, shape.Child("style")), fill, place, scope);
