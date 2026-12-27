@@ -1,0 +1,413 @@
+# ボタン（書き方は PresetShapes.txt）
+
+# ---- ボタン ----
+# 絵は、真ん中の、短い辺の 3/4 の正方形の中（左上が ax・ay、大きさ s）に描く。x・y・r の後の数は、正方形の 1/21600 を単位にした位置
+
+shape actionButtonBlank
+path
+M l t L r t L r b L l b Z
+
+shape actionButtonForwardNext
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x0 y0 L x21600 y10800 L x0 y21600 Z
+path fill=darken stroke=0
+M x0 y0 L x21600 y10800 L x0 y21600 Z
+path fill=none
+M x0 y0 L x21600 y10800 L x0 y21600 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonBackPrevious
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x0 y10800 L x21600 y0 L x21600 y21600 Z
+path fill=darken stroke=0
+M x0 y10800 L x21600 y0 L x21600 y21600 Z
+path fill=none
+M x0 y10800 L x21600 y0 L x21600 y21600 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonEnd
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x16200d */ s 16200 21600
+gd x16200 +- ax x16200d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+gd x18900d */ s 18900 21600
+gd x18900 +- ax x18900d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x16200 y10800 L x0 y0 L x0 y21600 Z M x18900 y0 L x21600 y0 L x21600 y21600 L x18900 y21600 Z
+path fill=darken stroke=0
+M x16200 y10800 L x0 y0 L x0 y21600 Z M x18900 y0 L x21600 y0 L x21600 y21600 L x18900 y21600 Z
+path fill=none
+M x16200 y10800 L x0 y0 L x0 y21600 Z M x18900 y0 L x21600 y0 L x21600 y21600 L x18900 y21600 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonBeginning
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x5400d */ s 5400 21600
+gd x5400 +- ax x5400d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd x2700d */ s 2700 21600
+gd x2700 +- ax x2700d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x5400 y10800 L x21600 y0 L x21600 y21600 Z M x0 y0 L x2700 y0 L x2700 y21600 L x0 y21600 Z
+path fill=darken stroke=0
+M x5400 y10800 L x21600 y0 L x21600 y21600 Z M x0 y0 L x2700 y0 L x2700 y21600 L x0 y21600 Z
+path fill=none
+M x5400 y10800 L x21600 y0 L x21600 y21600 Z M x0 y0 L x2700 y0 L x2700 y21600 L x0 y21600 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonReturn
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y5400d */ s 5400 21600
+gd y5400 +- ay y5400d 0
+gd x16200d */ s 16200 21600
+gd x16200 +- ax x16200d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd x10800d */ s 10800 21600
+gd x10800 +- ax x10800d 0
+gd x13500d */ s 13500 21600
+gd x13500 +- ax x13500d 0
+gd y13500d */ s 13500 21600
+gd y13500 +- ay y13500d 0
+gd r2700 */ s 2700 21600
+gd x8100d */ s 8100 21600
+gd x8100 +- ax x8100d 0
+gd y16200d */ s 16200 21600
+gd y16200 +- ay y16200d 0
+gd x5400d */ s 5400 21600
+gd x5400 +- ax x5400d 0
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd r8100 */ s 8100 21600
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+gd x18900d */ s 18900 21600
+gd x18900 +- ax x18900d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x21600 y5400 L x16200 y0 L x10800 y5400 L x13500 y5400 L x13500 y13500 A r2700 r2700 0 cd4 L x8100 y16200 A r2700 r2700 cd4 cd4 L x5400 y5400 L x0 y5400 L x0 y13500 A r8100 r8100 cd2 -5400000 L x10800 y21600 A r8100 r8100 cd4 -5400000 L x18900 y5400 Z
+path fill=darken stroke=0
+M x21600 y5400 L x16200 y0 L x10800 y5400 L x13500 y5400 L x13500 y13500 A r2700 r2700 0 cd4 L x8100 y16200 A r2700 r2700 cd4 cd4 L x5400 y5400 L x0 y5400 L x0 y13500 A r8100 r8100 cd2 -5400000 L x10800 y21600 A r8100 r8100 cd4 -5400000 L x18900 y5400 Z
+path fill=none
+M x21600 y5400 L x16200 y0 L x10800 y5400 L x13500 y5400 L x13500 y13500 A r2700 r2700 0 cd4 L x8100 y16200 A r2700 r2700 cd4 cd4 L x5400 y5400 L x0 y5400 L x0 y13500 A r8100 r8100 cd2 -5400000 L x10800 y21600 A r8100 r8100 cd4 -5400000 L x18900 y5400 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonDocument
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x2700d */ s 2700 21600
+gd x2700 +- ax x2700d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd x13500d */ s 13500 21600
+gd x13500 +- ax x13500d 0
+gd x18900d */ s 18900 21600
+gd x18900 +- ax x18900d 0
+gd y5400d */ s 5400 21600
+gd y5400 +- ay y5400d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x2700 y0 L x13500 y0 L x18900 y5400 L x18900 y21600 L x2700 y21600 Z
+path fill=darkenLess stroke=0
+M x2700 y0 L x13500 y0 L x13500 y5400 L x18900 y5400 L x18900 y21600 L x2700 y21600 Z
+path fill=darken stroke=0
+M x13500 y0 L x13500 y5400 L x18900 y5400 Z
+path fill=none
+M x2700 y0 L x13500 y0 L x18900 y5400 L x18900 y21600 L x2700 y21600 Z
+M x18900 y5400 L x13500 y5400 L x13500 y0
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonSound
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y6750d */ s 6750 21600
+gd y6750 +- ay y6750d 0
+gd y14850d */ s 14850 21600
+gd y14850 +- ay y14850d 0
+gd x6750d */ s 6750 21600
+gd x6750 +- ax x6750d 0
+gd x13500d */ s 13500 21600
+gd x13500 +- ax x13500d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd x16200d */ s 16200 21600
+gd x16200 +- ax x16200d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y2700d */ s 2700 21600
+gd y2700 +- ay y2700d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd y18900d */ s 18900 21600
+gd y18900 +- ay y18900d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x0 y6750 L x0 y14850 L x6750 y14850 L x13500 y21600 L x13500 y0 L x6750 y6750 Z
+path fill=darken stroke=0
+M x0 y6750 L x0 y14850 L x6750 y14850 L x13500 y21600 L x13500 y0 L x6750 y6750 Z
+path fill=none
+M x0 y6750 L x0 y14850 L x6750 y14850 L x13500 y21600 L x13500 y0 L x6750 y6750 Z
+M x16200 y6750 L x21600 y2700 M x16200 y10800 L x21600 y10800 M x16200 y14850 L x21600 y18900
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonMovie
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y5280d */ s 5280 21600
+gd y5280 +- ay y5280d 0
+gd y9555d */ s 9555 21600
+gd y9555 +- ay y9555d 0
+gd x1455d */ s 1455 21600
+gd x1455 +- ax x1455d 0
+gd x1905d */ s 1905 21600
+gd x1905 +- ax x1905d 0
+gd y9067d */ s 9067 21600
+gd y9067 +- ay y9067d 0
+gd x2325d */ s 2325 21600
+gd x2325 +- ax x2325d 0
+gd y15592d */ s 15592 21600
+gd y15592 +- ay y15592d 0
+gd x17010d */ s 17010 21600
+gd x17010 +- ax x17010d 0
+gd y13342d */ s 13342 21600
+gd y13342 +- ay y13342d 0
+gd x19335d */ s 19335 21600
+gd x19335 +- ax x19335d 0
+gd x20595d */ s 20595 21600
+gd x20595 +- ax x20595d 0
+gd y14580d */ s 14580 21600
+gd y14580 +- ay y14580d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd y6630d */ s 6630 21600
+gd y6630 +- ay y6630d 0
+gd x19725d */ s 19725 21600
+gd x19725 +- ax x19725d 0
+gd y7492d */ s 7492 21600
+gd y7492 +- ay y7492d 0
+gd x16155d */ s 16155 21600
+gd x16155 +- ax x16155d 0
+gd y5730d */ s 5730 21600
+gd y5730 +- ay y5730d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x0 y5280 L x0 y9555 L x1455 y9555 L x1905 y9067 L x2325 y9067 L x2325 y15592 L x17010 y15592 L x17010 y13342 L x19335 y13342 L x20595 y14580 L x21600 y14580 L x21600 y6630 L x20595 y6630 L x19725 y7492 L x17010 y7492 L x17010 y6630 L x16155 y5730 L x1905 y5730 L x1455 y5280 Z
+path fill=darken stroke=0
+M x0 y5280 L x0 y9555 L x1455 y9555 L x1905 y9067 L x2325 y9067 L x2325 y15592 L x17010 y15592 L x17010 y13342 L x19335 y13342 L x20595 y14580 L x21600 y14580 L x21600 y6630 L x20595 y6630 L x19725 y7492 L x17010 y7492 L x17010 y6630 L x16155 y5730 L x1905 y5730 L x1455 y5280 Z
+path fill=none
+M x0 y5280 L x0 y9555 L x1455 y9555 L x1905 y9067 L x2325 y9067 L x2325 y15592 L x17010 y15592 L x17010 y13342 L x19335 y13342 L x20595 y14580 L x21600 y14580 L x21600 y6630 L x20595 y6630 L x19725 y7492 L x17010 y7492 L x17010 y6630 L x16155 y5730 L x1905 y5730 L x1455 y5280 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonHome
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x10800d */ s 10800 21600
+gd x10800 +- ax x10800d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd x0d */ s 0 21600
+gd x0 +- ax x0d 0
+gd y10800d */ s 10800 21600
+gd y10800 +- ay y10800d 0
+gd x2700d */ s 2700 21600
+gd x2700 +- ax x2700d 0
+gd y21600d */ s 21600 21600
+gd y21600 +- ay y21600d 0
+gd x18900d */ s 18900 21600
+gd x18900 +- ax x18900d 0
+gd x21600d */ s 21600 21600
+gd x21600 +- ax x21600d 0
+gd x17550d */ s 17550 21600
+gd x17550 +- ax x17550d 0
+gd y6750d */ s 6750 21600
+gd y6750 +- ay y6750d 0
+gd y1350d */ s 1350 21600
+gd y1350 +- ay y1350d 0
+gd x14850d */ s 14850 21600
+gd x14850 +- ax x14850d 0
+gd y4050d */ s 4050 21600
+gd y4050 +- ay y4050d 0
+gd x9450d */ s 9450 21600
+gd x9450 +- ax x9450d 0
+gd y16200d */ s 16200 21600
+gd y16200 +- ay y16200d 0
+gd x12150d */ s 12150 21600
+gd x12150 +- ax x12150d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x10800 y0 L x0 y10800 L x2700 y10800 L x2700 y21600 L x18900 y21600 L x18900 y10800 L x21600 y10800 L x17550 y6750 L x17550 y1350 L x14850 y1350 L x14850 y4050 Z
+path fill=darkenLess stroke=0
+M x17550 y6750 L x17550 y1350 L x14850 y1350 L x14850 y4050 Z
+M x2700 y10800 L x2700 y21600 L x9450 y21600 L x9450 y16200 L x12150 y16200 L x12150 y21600 L x18900 y21600 L x18900 y10800 Z
+path fill=darken stroke=0
+M x10800 y0 L x0 y10800 L x21600 y10800 Z
+M x9450 y16200 L x12150 y16200 L x12150 y21600 L x9450 y21600 Z
+path fill=none
+M x10800 y0 L x0 y10800 L x2700 y10800 L x2700 y21600 L x18900 y21600 L x18900 y10800 L x21600 y10800 L x17550 y6750 L x17550 y1350 L x14850 y1350 L x14850 y4050 Z
+M x14850 y4050 L x17550 y6750 M x18900 y10800 L x2700 y10800 M x9450 y21600 L x9450 y16200 L x12150 y16200 L x12150 y21600
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonHelp
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x4629d */ s 4629 21600
+gd x4629 +- ax x4629d 0
+gd y6171d */ s 6171 21600
+gd y6171 +- ay y6171d 0
+gd r6171 */ s 6171 21600
+gd r3086 */ s 3086 21600
+gd r4629 */ s 4629 21600
+gd r1543 */ s 1543 21600
+gd r2314 */ s 2314 21600
+gd x12343d */ s 12343 21600
+gd x12343 +- ax x12343d 0
+gd y16200d */ s 16200 21600
+gd y16200 +- ay y16200d 0
+gd x9257d */ s 9257 21600
+gd x9257 +- ax x9257d 0
+gd y13114d */ s 13114 21600
+gd y13114 +- ay y13114d 0
+gd x10800d */ s 10800 21600
+gd x10800 +- ax x10800d 0
+gd y16971d */ s 16971 21600
+gd y16971 +- ay y16971d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x4629 y6171 A r6171 r6171 cd2 cd2 A r3086 r4629 0 cd4 A r1543 r2314 3cd4 -5400000 L x12343 y16200 L x9257 y16200 L x9257 y13114 A r3086 r4629 cd2 cd4 A r1543 r2314 cd4 -5400000 A r3086 r3086 0 -10800000 Z M x10800 y16971 A r2314 r2314 3cd4 21600000 Z
+path fill=darken stroke=0
+M x4629 y6171 A r6171 r6171 cd2 cd2 A r3086 r4629 0 cd4 A r1543 r2314 3cd4 -5400000 L x12343 y16200 L x9257 y16200 L x9257 y13114 A r3086 r4629 cd2 cd4 A r1543 r2314 cd4 -5400000 A r3086 r3086 0 -10800000 Z M x10800 y16971 A r2314 r2314 3cd4 21600000 Z
+path fill=none
+M x4629 y6171 A r6171 r6171 cd2 cd2 A r3086 r4629 0 cd4 A r1543 r2314 3cd4 -5400000 L x12343 y16200 L x9257 y16200 L x9257 y13114 A r3086 r4629 cd2 cd4 A r1543 r2314 cd4 -5400000 A r3086 r3086 0 -10800000 Z M x10800 y16971 A r2314 r2314 3cd4 21600000 Z
+path fill=none
+M l t L r t L r b L l b Z
+
+shape actionButtonInformation
+gd e */ ss 3 8
+gd s */ ss 3 4
+gd ax +- hc 0 e
+gd ay +- vc 0 e
+gd x10800d */ s 10800 21600
+gd x10800 +- ax x10800d 0
+gd y0d */ s 0 21600
+gd y0 +- ay y0d 0
+gd r10800 */ s 10800 21600
+gd y675d */ s 675 21600
+gd y675 +- ay y675d 0
+gd r2025 */ s 2025 21600
+gd x6750d */ s 6750 21600
+gd x6750 +- ax x6750d 0
+gd y6750d */ s 6750 21600
+gd y6750 +- ay y6750d 0
+gd y8100d */ s 8100 21600
+gd y8100 +- ay y8100d 0
+gd x8775d */ s 8775 21600
+gd x8775 +- ax x8775d 0
+gd y17550d */ s 17550 21600
+gd y17550 +- ay y17550d 0
+gd y18900d */ s 18900 21600
+gd y18900 +- ay y18900d 0
+gd x14850d */ s 14850 21600
+gd x14850 +- ax x14850d 0
+gd x12825d */ s 12825 21600
+gd x12825 +- ax x12825d 0
+path stroke=0
+M l t L r t L r b L l b Z
+M x10800 y0 A r10800 r10800 3cd4 21600000 Z
+path fill=darken stroke=0
+M x10800 y0 A r10800 r10800 3cd4 21600000 Z
+M x10800 y675 A r2025 r2025 3cd4 21600000 Z M x6750 y6750 L x6750 y8100 L x8775 y8100 L x8775 y17550 L x6750 y17550 L x6750 y18900 L x14850 y18900 L x14850 y17550 L x12825 y17550 L x12825 y6750 Z
+path fill=lighten stroke=0
+M x10800 y675 A r2025 r2025 3cd4 21600000 Z M x6750 y6750 L x6750 y8100 L x8775 y8100 L x8775 y17550 L x6750 y17550 L x6750 y18900 L x14850 y18900 L x14850 y17550 L x12825 y17550 L x12825 y6750 Z
+path fill=none
+M x10800 y0 A r10800 r10800 3cd4 21600000 Z
+M x10800 y675 A r2025 r2025 3cd4 21600000 Z M x6750 y6750 L x6750 y8100 L x8775 y8100 L x8775 y17550 L x6750 y17550 L x6750 y18900 L x14850 y18900 L x14850 y17550 L x12825 y17550 L x12825 y6750 Z
+path fill=none
+M l t L r t L r b L l b Z

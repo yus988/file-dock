@@ -1,0 +1,369 @@
+# リボン・巻物・波（書き方は PresetShapes.txt）
+
+# ---- リボン ----
+# 折り返しの角は、幅 w/32 の丸み。adj1 は帯の重なりの深さ、adj2 は手前の帯の幅
+
+shape ribbon
+av adj1 16667
+av adj2 50000
+gd a1 pin 0 adj1 33333
+gd a2 pin 25000 adj2 75000
+gd x10 +- r 0 wd8
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x9 +- hc half 0
+gd x3 +- x2 wd32 0
+gd x8 +- x9 0 wd32
+gd x5 +- x2 wd8 0
+gd x6 +- x9 0 wd8
+gd x4 +- x5 0 wd32
+gd x7 +- x6 wd32 0
+gd y1 */ h a1 200000
+gd y2 */ h a1 100000
+gd y4 +- b 0 y2
+gd y3 */ y4 1 2
+gd ry */ h a1 400000
+gd y5 +- b 0 ry
+gd y6 +- y2 0 ry
+rect x2 y2 x9 b
+path stroke=0
+M l t L x4 t A wd32 ry 3cd4 cd2 L x3 y1 A wd32 ry 3cd4 -10800000 L x8 y2 A wd32 ry cd4 -10800000 L x7 y1 A wd32 ry cd4 cd2 L r t L x10 y3 L r y4 L x9 y4
+L x9 y5 A wd32 ry 0 cd4 L x3 b A wd32 ry cd4 cd4 L x2 y4 L l y4 L wd8 y3 Z
+path fill=darkenLess stroke=0
+M x5 ry A wd32 ry 0 cd4 L x3 y1 A wd32 ry 3cd4 -10800000 L x5 y2 Z
+M x6 ry A wd32 ry cd2 -5400000 L x8 y1 A wd32 ry 3cd4 cd2 L x6 y2 Z
+path fill=none
+M l t L x4 t A wd32 ry 3cd4 cd2 L x3 y1 A wd32 ry 3cd4 -10800000 L x8 y2 A wd32 ry cd4 -10800000 L x7 y1 A wd32 ry cd4 cd2 L r t L x10 y3 L r y4 L x9 y4
+L x9 y5 A wd32 ry 0 cd4 L x3 b A wd32 ry cd4 cd4 L x2 y4 L l y4 L wd8 y3 Z
+M x5 ry L x5 y2 M x6 y2 L x6 ry M x2 y4 L x2 y6 M x9 y6 L x9 y4
+
+shape ribbon2
+av adj1 16667
+av adj2 50000
+gd a1 pin 0 adj1 33333
+gd a2 pin 25000 adj2 75000
+gd x10 +- r 0 wd8
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x9 +- hc half 0
+gd x3 +- x2 wd32 0
+gd x8 +- x9 0 wd32
+gd x5 +- x2 wd8 0
+gd x6 +- x9 0 wd8
+gd x4 +- x5 0 wd32
+gd x7 +- x6 wd32 0
+gd d1 */ h a1 200000
+gd y1 +- b 0 d1
+gd d2 */ h a1 100000
+gd y2 +- b 0 d2
+gd y4 +- t d2 0
+gd y3 +/ y4 b 2
+gd ry */ h a1 400000
+gd y6 +- b 0 ry
+gd y7 +- y1 0 ry
+rect x2 t x9 y2
+path stroke=0
+M l b L x4 b A wd32 ry cd4 -10800000 L x3 y1 A wd32 ry cd4 cd2 L x8 y2 A wd32 ry 3cd4 cd2 L x7 y1 A wd32 ry 3cd4 -10800000 L r b L x10 y3 L r y4 L x9 y4
+L x9 ry A wd32 ry 0 -5400000 L x3 t A wd32 ry 3cd4 -5400000 L x2 y4 L l y4 L wd8 y3 Z
+path fill=darkenLess stroke=0
+M x5 y6 A wd32 ry 0 -5400000 L x3 y1 A wd32 ry cd4 cd2 L x5 y2 Z
+M x6 y6 A wd32 ry cd2 cd4 L x8 y1 A wd32 ry cd4 -10800000 L x6 y2 Z
+path fill=none
+M l b L x4 b A wd32 ry cd4 -10800000 L x3 y1 A wd32 ry cd4 cd2 L x8 y2 A wd32 ry 3cd4 cd2 L x7 y1 A wd32 ry 3cd4 -10800000 L r b L x10 y3 L r y4 L x9 y4
+L x9 ry A wd32 ry 0 -5400000 L x3 t A wd32 ry 3cd4 -5400000 L x2 y4 L l y4 L wd8 y3 Z
+M x5 y2 L x5 y6 M x6 y6 L x6 y2 M x2 y7 L x2 y4 M x9 y4 L x9 y7
+
+shape leftRightRibbon
+av adj1 50000
+av adj2 50000
+av adj3 16667
+gd a3 pin 0 adj3 33333
+gd max1 +- 100000 0 a3
+gd a1 pin 0 adj1 max1
+gd w1 +- wd2 0 wd32
+gd max2 */ 100000 w1 ss
+gd a2 pin 0 adj2 max2
+gd x1 */ ss a2 100000
+gd x4 +- r 0 x1
+gd dy1 */ h a1 200000
+gd dy2 */ h a3 -200000
+gd ly1 +- vc dy2 dy1
+gd ry4 +- vc dy1 dy2
+gd ly2 +- ly1 dy1 0
+gd ry3 +- b 0 ly2
+gd ly4 */ ly2 2 1
+gd ry1 +- b 0 ly4
+gd ly3 +- ly4 0 ly1
+gd ry2 +- b 0 ly3
+gd ry */ a3 ss 400000
+gd x2 +- hc 0 wd32
+gd x3 +- hc wd32 0
+gd y1 +- ly1 ry 0
+gd y2 +- ry2 0 ry
+rect x1 ly1 x4 ry4
+path stroke=0
+M l ly2 L x1 t L x1 ly1 L hc ly1 A wd32 ry 3cd4 cd2 A wd32 ry 3cd4 -10800000 L x4 ry2 L x4 ry1 L r ry3 L x4 b L x4 ry4 L hc ry4 A wd32 ry cd4 cd4 L x2 ly3 L x1 ly3 L x1 ly4 Z
+path fill=darkenLess stroke=0
+M x3 y1 A wd32 ry 0 cd4 A wd32 ry 3cd4 -10800000 L x3 ry2 Z
+path fill=none
+M l ly2 L x1 t L x1 ly1 L hc ly1 A wd32 ry 3cd4 cd2 A wd32 ry 3cd4 -10800000 L x4 ry2 L x4 ry1 L r ry3 L x4 b L x4 ry4 L hc ry4 A wd32 ry cd4 cd4 L x2 ly3 L x1 ly3 L x1 ly4 Z
+M x3 y1 L x3 ry2 M x2 y2 L x2 ly3
+
+# ---- 巻物・波 ----
+
+shape verticalScroll
+av adj 12500
+gd a pin 0 adj 25000
+gd c */ ss a 100000
+gd c2 */ ss a 200000
+gd c4 */ ss a 400000
+gd x3 +- c c2 0
+gd x4 +- c c 0
+gd x6 +- r 0 c
+gd x7 +- r 0 c2
+gd x5 +- x6 0 c2
+gd y3 +- b 0 c
+gd y4 +- b 0 c2
+rect c c x6 y4
+path stroke=0
+M c2 b A c2 c2 cd4 -5400000 L c2 y4 A c4 c4 cd4 -10800000 L c y3 L c c2 A c2 c2 cd2 cd4 L x7 t A c2 c2 3cd4 cd2 L x6 c L x6 y4 A c2 c2 0 cd4 Z
+M x4 c2 A c2 c2 0 cd4 A c4 c4 cd4 cd2 Z
+path fill=darkenLess stroke=0
+M x4 c2 A c2 c2 0 cd4 A c4 c4 cd4 cd2 Z
+M c y4 A c2 c2 0 3cd4 A c4 c4 3cd4 cd2 Z
+path fill=none
+M c y3 L c c2 A c2 c2 cd2 cd4 L x7 t A c2 c2 3cd4 cd2 L x6 c L x6 y4 A c2 c2 0 cd4 L c2 b A c2 c2 cd4 cd2 Z
+M x3 t A c2 c2 3cd4 cd2 A c4 c4 cd4 cd2 L x4 c2
+M x6 c L x3 c
+M c2 y3 A c4 c4 3cd4 cd2 L c y4
+M c2 b A c2 c2 cd4 -5400000 L c y3
+
+shape horizontalScroll
+av adj 12500
+gd a pin 0 adj 25000
+gd c */ ss a 100000
+gd c2 */ ss a 200000
+gd c4 */ ss a 400000
+gd y3 +- c c2 0
+gd y4 +- c c 0
+gd y6 +- b 0 c
+gd y7 +- b 0 c2
+gd y5 +- y6 0 c2
+gd x3 +- r 0 c
+gd x4 +- r 0 c2
+rect c c x4 y6
+path stroke=0
+M r c2 A c2 c2 0 cd4 L x4 c2 A c4 c4 0 cd2 L x3 c L c2 c A c2 c2 3cd4 -5400000 L l y7 A c2 c2 cd2 -10800000 L c y6 L x4 y6 A c2 c2 cd4 -5400000 Z
+M c2 y4 A c2 c2 cd4 -5400000 A c4 c4 0 -10800000 Z
+path fill=darkenLess stroke=0
+M c2 y4 A c2 c2 cd4 -5400000 A c4 c4 0 -10800000 Z
+M x4 c A c2 c2 cd4 -16200000 A c4 c4 cd2 -10800000 Z
+path fill=none
+M l y3 A c2 c2 cd2 cd4 L x3 c L x3 c2 A c2 c2 cd2 cd2 L r y5 A c2 c2 0 cd4 L c y6 L c y7 A c2 c2 0 cd2 Z
+M x3 c L x4 c A c2 c2 cd4 -5400000
+M x4 c L x4 c2 A c4 c4 0 cd2
+M c2 y4 L c2 y3 A c4 c4 cd2 cd2 A c2 c2 0 cd2
+M c y3 L c y6
+
+# 波の上下の線は、同じ 3 次曲線を平行に動かしたもの。adj2 は横へのずらし
+shape wave
+av adj1 12500
+av adj2 0
+gd a1 pin 0 adj1 20000
+gd a2 pin -10000 adj2 10000
+gd y1 */ h a1 100000
+gd k */ y1 10 3
+gd y2 +- y1 0 k
+gd y3 +- y1 k 0
+gd y4 +- b 0 y1
+gd y5 +- y4 0 k
+gd y6 +- y4 k 0
+gd dx1 */ w a2 100000
+gd of2 */ w a2 50000
+gd half abs dx1
+gd dx2 ?: of2 0 of2
+gd x2 +- l 0 dx2
+gd dx5 ?: of2 of2 0
+gd x5 +- r 0 dx5
+gd third +/ dx2 x5 3
+gd x3 +- x2 third 0
+gd x4 +/ x3 x5 2
+gd x6 +- l dx5 0
+gd x10 +- r dx2 0
+gd x7 +- x6 third 0
+gd x8 +/ x7 x10 2
+gd x1 +- hc 0 half
+gd x9 +- hc half 0
+gd il max x2 x6
+gd ir min x5 x10
+gd it */ h a1 50000
+gd ib +- b 0 it
+rect il it ir ib
+path
+M x2 y1 C x3 y2 x4 y3 x5 y1 L x10 y4 C x8 y6 x7 y5 x6 y4 Z
+
+shape doubleWave
+av adj1 6250
+av adj2 0
+gd a1 pin 0 adj1 12500
+gd a2 pin -10000 adj2 10000
+gd y1 */ h a1 100000
+gd k */ y1 10 3
+gd y2 +- y1 0 k
+gd y3 +- y1 k 0
+gd y4 +- b 0 y1
+gd y5 +- y4 0 k
+gd y6 +- y4 k 0
+gd of2 */ w a2 50000
+gd dx2 ?: of2 0 of2
+gd x2 +- l 0 dx2
+gd dx8 ?: of2 of2 0
+gd x8 +- r 0 dx8
+gd dx3 +/ dx2 x8 6
+gd x3 +- x2 dx3 0
+gd dx4 +/ dx2 x8 3
+gd x4 +- x2 dx4 0
+gd x5 +/ x2 x8 2
+gd x6 +- x5 dx3 0
+gd x7 +/ x6 x8 2
+gd x9 +- l dx8 0
+gd x15 +- r dx2 0
+gd x10 +- x9 dx3 0
+gd x11 +- x9 dx4 0
+gd x12 +/ x9 x15 2
+gd x13 +- x12 dx3 0
+gd x14 +/ x13 x15 2
+gd il max x2 x9
+gd ir min x8 x15
+gd it */ h a1 50000
+gd ib +- b 0 it
+rect il it ir ib
+path
+M x2 y1 C x3 y2 x4 y3 x5 y1 C x6 y2 x7 y3 x8 y1 L x15 y4 C x14 y6 x13 y5 x12 y4 C x11 y6 x10 y5 x9 y4 Z
+
+# ---- 弓なりのリボン。上下の線は 2 次曲線 y = f・x・(1 - x/w) を平行に動かしたもの（ribbon2 は上下を逆にしたもの） ----
+
+shape ellipseRibbon
+av adj1 25000
+av adj2 50000
+av adj3 12500
+gd a1 pin 0 adj1 100000
+gd a2 pin 25000 adj2 75000
+gd k1 +- 100000 0 a1
+gd k2 */ k1 1 2
+gd k3 +- a1 0 k2
+gd min3 max 0 k3
+gd a3 pin min3 adj3 a1
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x3 +- x2 wd8 0
+gd x4 +- r 0 x3
+gd x5 +- r 0 x2
+gd x6 +- r 0 wd8
+gd dy */ h a3 100000
+gd f */ 4 dy w
+gd k4 */ x3 x3 w
+gd k5 +- x3 0 k4
+gd e1 */ f k5 1
+gd cx1 */ x3 1 2
+gd c1 */ f cx1 1
+gd cx2 +- r 0 cx1
+gd deep */ h a1 100000
+gd fold +- deep 0 dy
+gd k6 */ x2 x2 w
+gd k7 +- x2 0 k6
+gd e5 */ f k7 1
+gd e3 +- e5 fold 0
+gd k8 +- dy fold e3
+gd k9 +- k8 dy 0
+gd c3 +- k9 fold 0
+gd low +- b 0 deep
+gd k10 */ dy 14 16
+gd e2 +/ k10 low 2
+gd e6 +- e5 low 0
+gd e7 +- e3 low 0
+gd cx4 */ x2 1 2
+gd k11 */ f cx4 1
+gd c4 +- k11 low 0
+gd cx5 +- r 0 cx4
+gd c6 +- c3 low 0
+gd e8 +- e1 fold 0
+gd k12 */ deep 2 1
+gd c7 +- k12 0 e8
+rect x2 deep x5 e7
+path stroke=0
+M l t Q cx1 c1 x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 Q cx2 c1 r t L x6 e2 L r low Q cx5 c4 x5 e6 L x5 e7 Q hc c6 x2 e7 L x2 e6 Q cx4 c4 l low L wd8 e2 Z
+path fill=darkenLess stroke=0
+M x3 e8 L x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 L x4 e8 Q hc c7 x3 e8 Z
+path fill=none
+M l t Q cx1 c1 x3 e1 L x2 e3 Q hc c3 x5 e3 L x4 e1 Q cx2 c1 r t L x6 e2 L r low Q cx5 c4 x5 e6 L x5 e7 Q hc c6 x2 e7 L x2 e6 Q cx4 c4 l low L wd8 e2 Z
+M x2 e6 L x2 e3 M x5 e3 L x5 e6 M x3 e1 L x3 e8 M x4 e8 L x4 e1
+
+shape ellipseRibbon2
+av adj1 25000
+av adj2 50000
+av adj3 12500
+gd a1 pin 0 adj1 100000
+gd a2 pin 25000 adj2 75000
+gd k1 +- 100000 0 a1
+gd k2 */ k1 1 2
+gd k3 +- a1 0 k2
+gd min3 max 0 k3
+gd a3 pin min3 adj3 a1
+gd half */ w a2 200000
+gd x2 +- hc 0 half
+gd x3 +- x2 wd8 0
+gd x4 +- r 0 x3
+gd x5 +- r 0 x2
+gd x6 +- r 0 wd8
+gd dy */ h a3 100000
+gd f */ 4 dy w
+gd k4 */ x3 x3 w
+gd k5 +- x3 0 k4
+gd e1 */ f k5 1
+gd cx1 */ x3 1 2
+gd c1 */ f cx1 1
+gd cx2 +- r 0 cx1
+gd deep */ h a1 100000
+gd fold +- deep 0 dy
+gd k6 */ x2 x2 w
+gd k7 +- x2 0 k6
+gd e5 */ f k7 1
+gd e3 +- e5 fold 0
+gd k8 +- dy fold e3
+gd k9 +- k8 dy 0
+gd c3 +- k9 fold 0
+gd low +- b 0 deep
+gd k10 */ dy 14 16
+gd e2 +/ k10 low 2
+gd e6 +- e5 low 0
+gd e7 +- e3 low 0
+gd cx4 */ x2 1 2
+gd k11 */ f cx4 1
+gd c4 +- k11 low 0
+gd cx5 +- r 0 cx4
+gd c6 +- c3 low 0
+gd e8 +- e1 fold 0
+gd k12 */ deep 2 1
+gd c7 +- k12 0 e8
+gd e1u +- b 0 e1
+gd c1u +- b 0 c1
+gd e3u +- b 0 e3
+gd c3u +- b 0 c3
+gd e2u +- b 0 e2
+gd lowu +- b 0 low
+gd c4u +- b 0 c4
+gd e6u +- b 0 e6
+gd e7u +- b 0 e7
+gd c6u +- b 0 c6
+gd e8u +- b 0 e8
+gd c7u +- b 0 c7
+gd deepu +- b 0 deep
+rect x2 e7u x5 deepu
+path stroke=0
+M l b Q cx1 c1u x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u Q cx2 c1u r b L x6 e2u L r lowu Q cx5 c4u x5 e6u L x5 e7u Q hc c6u x2 e7u L x2 e6u Q cx4 c4u l lowu L wd8 e2u Z
+path fill=darkenLess stroke=0
+M x3 e8u L x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u L x4 e8u Q hc c7u x3 e8u Z
+path fill=none
+M l b Q cx1 c1u x3 e1u L x2 e3u Q hc c3u x5 e3u L x4 e1u Q cx2 c1u r b L x6 e2u L r lowu Q cx5 c4u x5 e6u L x5 e7u Q hc c6u x2 e7u L x2 e6u Q cx4 c4u l lowu L wd8 e2u Z
+M x2 e6u L x2 e3u M x5 e3u L x5 e6u M x3 e1u L x3 e8u M x4 e8u L x4 e1u

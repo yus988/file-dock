@@ -1,0 +1,265 @@
+# じょうご・数式の記号・四隅の印（書き方は PresetShapes.txt）
+
+shape funnel
+gd d */ ss 1 20
+gd rx +- wd2 0 d
+gd ry +- hd4 0 d
+gd ca cos wd2 480000
+gd cb sin hd4 480000
+gd da at2 ca cb
+gd two */ da 2 1
+gd st +- cd2 0 da
+gd sw +- cd2 two 0
+gd sw2 +- cd2 0 two
+gd x1 +- hc 0 ca
+gd y1 +- hd4 cb 0
+gd rx2 */ wd2 1 4
+gd ry2 */ hd4 1 4
+gd ca2 cos rx2 480000
+gd cb2 sin ry2 480000
+gd yc +- b 0 ry2
+gd x2 +- hc ca2 0
+gd y2 +- yc cb2 0
+gd x3 +- hc 0 rx
+path
+M x1 y1 A wd2 hd4 st sw L x2 y2 A rx2 ry2 da sw2 Z
+M x3 hd4 A rx ry cd2 -21600000 Z
+
+# ---- 数式の記号。横棒の長さは幅の 73.49% ----
+
+shape mathPlus
+av adj1 23520
+gd a1 pin 0 adj1 73490
+gd dx */ w 73490 200000
+gd dy */ h 73490 200000
+gd half */ ss a1 200000
+gd x1 +- hc 0 dx
+gd x2 +- hc 0 half
+gd x3 +- hc half 0
+gd x4 +- hc dx 0
+gd y1 +- vc 0 dy
+gd y2 +- vc 0 half
+gd y3 +- vc half 0
+gd y4 +- vc dy 0
+rect x1 y2 x4 y3
+path
+M x1 y2 L x2 y2 L x2 y1 L x3 y1 L x3 y2 L x4 y2 L x4 y3 L x3 y3 L x3 y4 L x2 y4 L x2 y3 L x1 y3 Z
+
+shape mathMinus
+av adj1 23520
+gd a1 pin 0 adj1 100000
+gd dx */ w 73490 200000
+gd dy */ h a1 200000
+gd x1 +- hc 0 dx
+gd x2 +- hc dx 0
+gd y1 +- vc 0 dy
+gd y2 +- vc dy 0
+rect x1 y1 x2 y2
+path
+M x1 y1 L x2 y1 L x2 y2 L x1 y2 Z
+
+shape mathMultiply
+av adj1 23520
+gd a1 pin 0 adj1 51965
+gd th */ ss a1 100000
+gd ang at2 w h
+gd len mod w h 0
+gd keep */ len 51965 100000
+gd skip +- len 0 keep
+gd half */ skip 1 2
+gd xm cos half ang
+gd ym sin half ang
+gd th2 */ th 1 2
+gd ox sin th2 ang
+gd oy cos th2 ang
+gd xa +- xm 0 ox
+gd ya +- ym oy 0
+gd xb +- xm ox 0
+gd yb +- ym 0 oy
+gd db +- hc 0 xb
+gd slope */ db h w
+gd yc +- slope yb 0
+gd xd +- r 0 xb
+gd xe +- r 0 xa
+gd da +- vc 0 ya
+gd dx */ da w h
+gd xf +- xe 0 dx
+gd xl +- xa dx 0
+gd yg +- b 0 ya
+gd yh +- b 0 yb
+gd yi +- b 0 yc
+rect xa yb xe yh
+path
+M xa ya L xb yb L hc yc L xd yb L xe ya L xf vc L xe yg L xd yh L hc yi L xb yh L xa yg L xl vc Z
+
+shape mathDivide
+av adj1 23520
+av adj2 5880
+av adj3 11760
+gd a1 pin 1000 adj1 36745
+gd k0 +- 73490 0 a1
+gd k1 */ k0 1 4
+gd k2 */ 36745 w h
+gd max3 min k1 k2
+gd a3 pin 1000 adj3 max3
+gd k3 */ a3 4 1
+gd max2 +- k0 0 k3
+gd a2 pin 0 adj2 max2
+gd dy */ h a1 200000
+gd gap */ h a2 100000
+gd rad */ h a3 100000
+gd dx */ w 73490 200000
+gd y3 +- vc 0 dy
+gd y4 +- vc dy 0
+gd far +- gap rad 0
+gd yc +- y3 0 far
+gd y1 +- yc 0 rad
+gd y5 +- b 0 y1
+gd x1 +- hc 0 dx
+gd x3 +- hc dx 0
+rect x1 y3 x3 y4
+path
+M hc y1 A rad rad 3cd4 21600000 Z
+M hc y5 A rad rad cd4 21600000 Z
+M x1 y3 L x3 y3 L x3 y4 L x1 y4 Z
+
+shape mathEqual
+av adj1 23520
+av adj2 11760
+gd a1 pin 0 adj1 36745
+gd two */ a1 2 1
+gd max2 +- 100000 0 two
+gd a2 pin 0 adj2 max2
+gd d1 */ h a1 100000
+gd d2 */ h a2 200000
+gd dx */ w 73490 200000
+gd y2 +- vc 0 d2
+gd y3 +- vc d2 0
+gd y1 +- y2 0 d1
+gd y4 +- y3 d1 0
+gd x1 +- hc 0 dx
+gd x2 +- hc dx 0
+rect x1 y1 x2 y4
+path
+M x1 y1 L x2 y1 L x2 y2 L x1 y2 Z
+M x1 y3 L x2 y3 L x2 y4 L x1 y4 Z
+
+# 斜めの線は、上下の辺に届く長方形（傾き adj2、太さは横棒と同じ）
+shape mathNotEqual
+av adj1 23520
+av adj2 6600000
+av adj3 11760
+gd a1 pin 0 adj1 50000
+gd ang pin 4200000 adj2 6600000
+gd two */ a1 2 1
+gd max3 +- 100000 0 two
+gd a3 pin 0 adj3 max3
+gd d1 */ h a1 100000
+gd d2 */ h a3 200000
+gd dx */ w 73490 200000
+gd x1 +- hc 0 dx
+gd x8 +- hc dx 0
+gd y2 +- vc 0 d2
+gd y3 +- vc d2 0
+gd y1 +- y2 0 d1
+gd y4 +- y3 d1 0
+gd lean +- ang 0 cd4
+gd off tan hd2 lean
+gd len mod off hd2 0
+gd wide */ len d1 hd2
+gd w2 */ wide 1 2
+gd x7 +- hc off w2
+gd e1 */ off y1 hd2
+gd e2 */ off y2 hd2
+gd e3 */ off y3 hd2
+gd e4 */ off y4 hd2
+gd xa +- x7 0 e1
+gd xb +- x7 0 e2
+gd xc +- x7 0 e3
+gd xd +- x7 0 e4
+gd ra +- xa wide 0
+gd rb +- xb wide 0
+gd rc +- xc wide 0
+gd rd +- xd wide 0
+gd r7 +- x7 wide 0
+gd cx */ d1 hd2 len
+gd cy */ d1 off len
+gd ncy +- 0 0 cy
+gd xt +- x7 cx 0
+gd xu +- r7 0 cx
+gd rx ?: lean xt r7
+gd ry ?: lean cy t
+gd lx ?: lean x7 xu
+gd ly ?: lean t ncy
+gd blx +- r 0 rx
+gd bly +- b 0 ry
+gd brx +- r 0 lx
+gd bry +- b 0 ly
+rect x1 y1 x8 y4
+path
+M x1 y1 L xa y1 L lx ly L rx ry L ra y1 L x8 y1 L x8 y2 L rb y2 L rc y3 L x8 y3 L x8 y4 L rd y4 L brx bry L blx bly L xd y4 L x1 y4 L x1 y3 L xc y3 L xb y2 L x1 y2 Z
+
+# ---- 四隅の印・表の種類の印 ----
+
+shape cornerTabs
+gd m mod w h 0
+gd d */ m 1 20
+gd x1 +- r 0 d
+gd y1 +- b 0 d
+rect d d x1 y1
+path
+M l t L d t L l d Z
+path
+M l y1 L d b L l b Z
+path
+M x1 t L r t L r d Z
+path
+M r y1 L r b L x1 b Z
+
+shape squareTabs
+gd m mod w h 0
+gd d */ m 1 20
+gd x1 +- r 0 d
+gd y1 +- b 0 d
+rect d d x1 y1
+path
+M l t L d t L d d L l d Z
+path
+M l y1 L d y1 L d b L l b Z
+path
+M x1 t L r t L r d L x1 d Z
+path
+M x1 y1 L r y1 L r b L x1 b Z
+
+shape plaqueTabs
+gd m mod w h 0
+gd d */ m 1 20
+gd x1 +- r 0 d
+gd y1 +- b 0 d
+rect d d x1 y1
+path
+M l t L d t A d d 0 cd4 Z
+path
+M l y1 A d d 3cd4 cd4 L l b Z
+path
+M r t L r d A d d cd4 cd4 Z
+path
+M x1 b A d d cd2 cd4 L r b Z
+
+shape chartPlus
+path w=10 h=10 stroke=0
+M 0 0 L 0 10 L 10 10 L 10 0 Z
+path w=10 h=10 fill=none
+M 5 0 L 5 10 M 0 5 L 10 5
+
+shape chartStar
+path w=10 h=10 stroke=0
+M 0 0 L 0 10 L 10 10 L 10 0 Z
+path w=10 h=10 fill=none
+M 0 0 L 10 10 M 0 10 L 10 0 M 5 0 L 5 10
+
+shape chartX
+path w=10 h=10 stroke=0
+M 0 0 L 0 10 L 10 10 L 10 0 Z
+path w=10 h=10 fill=none
+M 0 0 L 10 10 M 0 10 L 10 0
