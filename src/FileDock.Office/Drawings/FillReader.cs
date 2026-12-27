@@ -43,6 +43,17 @@ internal static class FillReader
         _ => null,
     };
 
+    /// <summary>文字の塗り。グラデーションは、字の並びの範囲に広げる。</summary>
+    public static Brush? CreateForText(XElement? fill, DrawingScope scope, double size)
+    {
+        if (Create(fill, scope, new Rect(0, 0, fill?.Name.LocalName == "gradFill" ? 1 : size, fill?.Name.LocalName == "gradFill" ? 1 : size)) is not { } brush) return null;
+        if (brush is not LinearGradientBrush linear) return brush;
+        var relative = linear.Clone();
+        relative.MappingMode = BrushMappingMode.RelativeToBoundingBox;
+        relative.Freeze();
+        return relative;
+    }
+
     private static Brush? Gradient(XElement fill, DrawingScope scope, Rect bounds, Color? placeholder)
     {
         var stops = new GradientStopCollection();
@@ -57,7 +68,8 @@ internal static class FillReader
             // 中心（fillToRect）から外へ広がる。四角形に沿う形（rect・shape）も、円で近づける
             var to = path.Child("fillToRect");
             double left = Units.Percent(to.Attr("l")) ?? 0, right = Units.Percent(to.Attr("r")) ?? 0, top = Units.Percent(to.Attr("t")) ?? 0, bottom = Units.Percent(to.Attr("b")) ?? 0;
-            var center = new Point((left + 1 - right) / 2, (top + 1 - bottom) / 2);
+            // 左右・上下の合計が 100% を超えていたら、左・上を取る
+            var center = new Point(left + right > 1 ? Math.Clamp(left, 0, 1) : (left + 1 - right) / 2, top + bottom > 1 ? Math.Clamp(top, 0, 1) : (top + 1 - bottom) / 2);
             double radiusX = Math.Max(center.X, 1 - center.X), radiusY = Math.Max(center.Y, 1 - center.Y);
             if (path.Attr("path") == "circle") (radiusX, radiusY) = (radiusX * Math.Sqrt(2), radiusY * Math.Sqrt(2));
             brush = new RadialGradientBrush(stops) { Center = center, GradientOrigin = center, RadiusX = Math.Max(0.01, radiusX), RadiusY = Math.Max(0.01, radiusY) };

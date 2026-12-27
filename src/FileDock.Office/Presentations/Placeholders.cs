@@ -71,7 +71,7 @@ internal sealed class ShapeSource
         var kind = PlaceholderType is null ? "otherStyle" : MasterType(PlaceholderType) switch { "title" => "titleStyle", "body" => "bodyStyle", _ => "otherStyle" };
         if (styles?.Child(kind) is { } master) lists.Add(master);
         if (context.Pages.DefaultTextStyle is { } defaults) lists.Add(defaults);
-        return new TextStyles(lists, [.. bodies.Select(b => b.Child2("bodyPr")).OfType<XElement>()], Shape.Child("style")?.Child("fontRef"), own);
+        return new TextStyles(lists, [.. bodies.Select(b => b.Child2("bodyPr")).OfType<XElement>()], Chain.Select(s => s.Child("style")).FirstOrDefault(s => s is not null)?.Child("fontRef"), own);
     }
 }
 

@@ -10,7 +10,11 @@ internal enum ArrowKind { None, Triangle, Stealth, Diamond, Oval, Arrow }
 internal readonly record struct ArrowEnd(ArrowKind Kind, double Width, double Length);
 
 /// <summary>線の書式。Head は線の始まり、Tail は終わり。</summary>
-internal sealed record LineStyle(Pen Pen, ArrowEnd Head, ArrowEnd Tail);
+internal sealed record LineStyle(Pen Pen, ArrowEnd Head, ArrowEnd Tail)
+{
+    /// <summary>二重線・三重線の、線の内訳（太さに対する、線と間の割合。線から始まる）。ふつうの線は null。</summary>
+    public double[]? Compound { get; init; }
+}
 
 /// <summary>DrawingML の線（a:ln、表の罫線の lnL など）。</summary>
 internal static class LineReader
@@ -25,8 +29,8 @@ internal static class LineReader
         if (lines.Select(FillReader.Find).FirstOrDefault(f => f is not null) is not { } fill) return null;
         if (FillReader.Create(fill, scope, bounds, placeholder) is not { } brush) return null;
         var width = Units.Emu(lines.Select(l => l.Attr("w")).FirstOrDefault(w => w is not null), 1);
-        // 太さ 0 は「いちばん細い線」
-        width = Math.Clamp(width, 0.5, 2000);
+        // 太さ 0 は「いちばん細い線」（画面では 1 ピクセル）
+        width = width <= 0 ? 1 : Math.Clamp(width, 0.5, 2000);
         var cap = lines.Select(l => l.Attr("cap")).FirstOrDefault(c => c is not null) switch { "rnd" => PenLineCap.Round, "sq" => PenLineCap.Square, _ => PenLineCap.Flat };
         var join = lines.Select(l => l.Elements().FirstOrDefault(e => e.Name.LocalName is "round" or "bevel" or "miter")).FirstOrDefault(j => j is not null)?.Name.LocalName;
         var pen = new Pen(brush, width)
@@ -41,7 +45,17 @@ internal static class LineReader
             pen.DashStyle = new DashStyle(dashes, 0);
         }
         pen.Freeze();
-        return new LineStyle(pen, End("headEnd"), End("tailEnd"));
+        return new LineStyle(pen, End("headEnd"), End("tailEnd"))
+        {
+            Compound = width < 1.5 ? null : lines.Select(l => l.Attr("cmpd")).FirstOrDefault(c => c is not null) switch
+            {
+                "dbl" => [1 / 3.0, 1 / 3.0, 1 / 3.0],
+                "thickThin" => [0.6, 0.2, 0.2],
+                "thinThick" => [0.2, 0.2, 0.6],
+                "tri" => [1 / 6.0, 1 / 6.0, 1 / 3.0, 1 / 6.0, 1 / 6.0],
+                _ => null,
+            },
+        };
 
         ArrowEnd End(string name)
         {

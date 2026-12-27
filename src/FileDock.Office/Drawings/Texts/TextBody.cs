@@ -28,7 +28,8 @@ internal sealed class TextBody
 
     /// <param name="body">txBody（中の bodyPr・lstStyle は、styles に入れておく）。</param>
     /// <param name="fieldText">自動の文字（スライド番号など）。null を返せば、ファイルに書いてある文字を使う。</param>
-    public TextBody(XElement? body, TextStyles styles, DrawingScope scope, Func<string, string?>? fieldText = null, Kinsoku? kinsoku = null)
+    /// <param name="effects">塗りも線も無い図形の効果（effectLst）。文字に付く。</param>
+    public TextBody(XElement? body, TextStyles styles, DrawingScope scope, Func<string, string?>? fieldText = null, Kinsoku? kinsoku = null, XElement? effects = null)
     {
         _styles = styles;
         var fit = styles.BodyElement("normAutofit", "noAutofit", "spAutoFit");
@@ -49,7 +50,17 @@ internal sealed class TextBody
             var level = Math.Clamp(Units.Int(own.Attr("lvl")), 0, 8);
             var properties = styles.Paragraph(own, level).ToList();
             var inlines = new List<Inline>();
-            CharStyle Style(XElement? run) => RunReader.Read(styles.Run(run, own, level), scope, scale);
+            CharStyle Style(XElement? run)
+            {
+                var chain = styles.Run(run, own, level);
+                if (effects is not null) chain.Add(new XElement("defRPr", new XElement(effects)));
+                var style = RunReader.Read(chain, scope, scale);
+                if (Direction == 0 || style.Shadow is not { } shadow) return style;
+                // 回して書く文字の影は、回す前の向きにしておく
+                var turn = Matrix.Identity;
+                turn.Rotate(-Direction);
+                return style with { Shadow = shadow with { Offset = turn.Transform(shadow.Offset) } };
+            }
             foreach (var item in p.Elements())
             {
                 switch (item.Name.LocalName)
@@ -106,7 +117,9 @@ internal sealed class TextBody
             _ => text.Size,
         };
         var fill = First("buClrTx", "buClr") is { Name.LocalName: "buClr" } color && scope.Color(color) is { } c ? ColorReader.Brush(c) : text.Fill;
-        var style = text with { Size = size, Fill = fill, Underline = UnderlineKind.None, Strike = StrikeKind.None, Rise = 0, ScriptScale = 1, Highlight = null, Outline = null, Caps = CapsKind.None };
+        var style = text with { Size = size, Fill = fill, Underline = UnderlineKind.None, Strike = StrikeKind.None, Rise = 0, ScriptScale = 1, Highlight = null, Outline = null, Caps = CapsKind.None, Reflection = null };
+        // 書体の指定が無い記号は、日本語の文字に付くものでも、英字の書体で出る
+        if (kind.Name.LocalName == "buChar") style = style with { PreferEastAsian = false };
         // 番号は、書体が名前で指定されていても文字と同じ書体で出る（テーマの書体を指すときだけ、それに従う）
         if (First("buFontTx", "buFont") is { Name.LocalName: "buFont" } font && (kind.Name.LocalName != "buAutoNum" || font.Attr("typeface")?.StartsWith('+') == true) && scope.Theme.ResolveFont(font.Attr("typeface")) is { } name) style = style with { Latin = name, EastAsian = name };
 
@@ -124,7 +137,8 @@ internal sealed class TextBody
             var side = size * 0.8;
             return scope.Image(kind.Child("blip")?.RelationId("embed"), side, side) is { } image ? [new ObjectInline(new ImageObject(image, side), style)] : [new TextInline("•", style)];
         }
-        return kind.Attr("char") is { Length: > 0 } text2 ? [new TextInline(text2, style)] : null;
+        // 何文字か書いてあっても、使うのは最初の 1 文字
+        return kind.Attr("char") is { Length: > 0 } text2 ? [new TextInline(System.Globalization.StringInfo.GetNextTextElement(text2), style)] : null;
     }
 
     private sealed class ImageObject(ImageSource image, double height) : IInlineObject
@@ -183,12 +197,24 @@ internal sealed class TextBody
             x += (area.Width - (right - left)) / 2 - left;
         }
         dc.PushTransform(new TranslateTransform(x, y));
+        if (_paragraphs.SelectMany(p => p.Inlines).Select(i => i.Style.Reflection).FirstOrDefault(r => r is not null) is { } reflection)
+        {
+            // 行の下端ではなく、見えている文字の下端で折り返して映す
+            var drawing = new DrawingGroup();
+            using (var inner = drawing.Open()) DrawLines(inner, lines);
+            if (!drawing.Bounds.IsEmpty) EffectReader.PaintReflection(dc, reflection, drawing.Bounds.Bottom, drawing.Bounds.Height, () => dc.DrawDrawing(drawing));
+        }
+        DrawLines(dc, lines);
+        dc.Pop();
+    }
+
+    private static void DrawLines(DrawingContext dc, List<Line> lines)
+    {
         foreach (var line in lines)
         {
-            line.Bullet?.Draw(dc, line.BulletInlines!, line.BulletX, line.Baseline, line.Top, line.Bottom, _shaping.Vertical);
-            line.Text.Draw(dc, line.Inlines, line.X, line.Baseline, line.Top, line.Bottom, _shaping.Vertical);
+            line.Bullet?.Draw(dc, line.BulletInlines!, line.BulletX, line.Baseline, line.Top, line.Bottom);
+            line.Text.Draw(dc, line.Inlines, line.X, line.Baseline, line.Top, line.Bottom);
         }
-        dc.Pop();
     }
 
     private List<Line> Layout(double width, double columnHeight, out double height, int columns = 1)
