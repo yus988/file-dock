@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using FileDock.Documents.Ooxml;
 
 namespace FileDock.Documents.Sheets;
 
@@ -15,7 +16,7 @@ internal sealed class XlsxStyles
     /// <summary>ファイルに書かれているテーブルの書式（名前 → 書式）。</summary>
     public IReadOnlyDictionary<string, TableStyle> TableStyles { get; init; } = new Dictionary<string, TableStyle>();
 
-    public static XlsxStyles Read(XlsxPackage package, string? stylesPart, string? themePart)
+    public static XlsxStyles Read(OoxmlPackage package, string? stylesPart, string? themePart)
     {
         var root = stylesPart is null ? null : package.LoadXml(stylesPart);
         var palette = new SheetPalette

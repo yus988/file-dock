@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FileDock.Documents.Tests" />
+    <InternalsVisibleTo Include="FileDock.Office" />
+    <InternalsVisibleTo Include="FileDock.Office.Tests" />
   </ItemGroup>
 
 </Project>

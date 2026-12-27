@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using FileDock.Documents.Ooxml;
 
 namespace FileDock.Documents.Sheets;
 
@@ -9,9 +10,9 @@ internal static class XlsxReader
 {
     public static Workbook Open(string path, SheetLimits limits, CancellationToken cancellationToken)
     {
-        var budget = new ExtractionBudget(limits);
+        var budget = new ExtractionBudget(limits.MaxEntryBytes, limits.MaxTotalBytes);
         var stamp = Stamp(path);
-        using var package = new XlsxPackage(path, budget, cancellationToken);
+        using var package = new OoxmlPackage(path, budget, cancellationToken);
         var workbookPart = package.Relations("").Values.FirstOrDefault(r => r.Type == "officeDocument").Part ?? "xl/workbook.xml";
         var root = package.LoadXml(workbookPart) ?? throw new InvalidDataException("workbook.xml が無い");
         var relations = package.Relations(workbookPart);
@@ -38,7 +39,7 @@ internal static class XlsxReader
             if (isChart) return new Sheet(name, styles.Styles, styles.NormalFont, []) { HasChart = true };
             // 書式・共有文字列は開いた時のものなので、書き換わったファイルと混ぜない
             if (Stamp(path) != stamp) throw new DocumentReadException("ファイルが変更されたため、開き直すと表示できます");
-            using var reopened = new XlsxPackage(path, budget, ct);
+            using var reopened = new OoxmlPackage(path, budget, ct);
             return new XlsxSheetReader(reopened, styles, strings, date1904, limits, ct).Read(name, part);
         }));
     }
@@ -50,7 +51,7 @@ internal static class XlsxReader
     }
 
     /// <summary>共有文字列（string か RichText）。</summary>
-    private static List<object> ReadSharedStrings(XlsxPackage package, string? part, SheetPalette palette, SheetLimits limits, CancellationToken cancellationToken)
+    private static List<object> ReadSharedStrings(OoxmlPackage package, string? part, SheetPalette palette, SheetLimits limits, CancellationToken cancellationToken)
     {
         var result = new List<object>();
         if (part is null) return result;

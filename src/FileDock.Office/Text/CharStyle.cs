@@ -1,0 +1,54 @@
+using System.Windows.Media;
+
+namespace FileDock.Office.Text;
+
+internal enum UnderlineKind { None, Single, Double, Thick, Dotted, Dash, DotDash, Wave }
+
+internal enum StrikeKind { None, Single, Double }
+
+internal enum CapsKind { None, All, Small }
+
+/// <summary>文字の書式（継承を決め終えた後のもの）。大きさは DIP。Brush は Freeze 済みにする。</summary>
+internal sealed record CharStyle
+{
+    public string Latin { get; init; } = "Calibri";
+    public string EastAsian { get; init; } = "Yu Gothic";
+
+    /// <summary>記号の書体（DrawingML の sym）。指定があるときだけ、U+F0xx の文字に使う。</summary>
+    public string? Symbol { get; init; }
+
+    public double Size { get; init; } = Units.Point(11);
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    public UnderlineKind Underline { get; init; }
+
+    /// <summary>下線の色。null なら文字と同じ。</summary>
+    public Brush? UnderlineBrush { get; init; }
+
+    public StrikeKind Strike { get; init; }
+
+    /// <summary>文字の色。null なら描かない（隠れた文字ではなく「塗りなし」）。</summary>
+    public Brush? Fill { get; init; } = Brushes.Black;
+
+    /// <summary>文字の輪郭（ワードアートなど）。</summary>
+    public Pen? Outline { get; init; }
+
+    public Brush? Highlight { get; init; }
+    public CapsKind Caps { get; init; }
+
+    /// <summary>1 文字ごとに足す間隔。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>横の倍率（Word の w:w）。</summary>
+    public double HorizontalScale { get; init; } = 1;
+
+    /// <summary>上付き・下付き: 字形の大きさの倍率と、基準線からの上がり（Size に対する割合。負で下がる）。</summary>
+    public double ScriptScale { get; init; } = 1;
+
+    public double Rise { get; init; }
+
+    /// <summary>どちらの書体とも取れる文字（“ ” … ① など）を日本語の書体で出す。</summary>
+    public bool PreferEastAsian { get; init; }
+
+    public double GlyphSize => Size * ScriptScale;
+}

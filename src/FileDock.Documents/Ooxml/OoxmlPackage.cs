@@ -2,32 +2,32 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace FileDock.Documents.Sheets;
+namespace FileDock.Documents.Ooxml;
 
-/// <summary>1 つのブックで展開した大きさの記録（シートを読むたびに開き直すので、入れ物とは別に持つ）。</summary>
-internal sealed class ExtractionBudget(SheetLimits limits)
+/// <summary>1 つのファイルで展開した大きさの記録（開き直しても続けて数えるので、入れ物とは別に持つ）。</summary>
+internal sealed class ExtractionBudget(long maxEntryBytes, long maxTotalBytes)
 {
     private readonly Dictionary<string, long> _used = new(StringComparer.OrdinalIgnoreCase);
     private long _total;
 
-    public SheetLimits Limits => limits;
+    public long MaxEntryBytes => maxEntryBytes;
 
     /// <summary>entry を先頭から read バイトまで展開した。上限を超えたら DocumentReadException。</summary>
     public void Report(string entry, long read)
     {
-        if (read > limits.MaxEntryBytes) Fail();
+        if (read > maxEntryBytes) Fail();
         _used.TryGetValue(entry, out var before);
         if (read <= before) return;
         _used[entry] = read;
         _total += read - before;
-        if (_total > limits.MaxTotalBytes) Fail();
+        if (_total > maxTotalBytes) Fail();
     }
 
     private static void Fail() => throw new DocumentReadException("展開後の大きさが上限を超えるため表示できません");
 }
 
-/// <summary>OOXML の入れ物（zip）。部品の名前は「xl/workbook.xml」の形（先頭の / なし）。</summary>
-internal sealed class XlsxPackage : IDisposable
+/// <summary>OOXML（.xlsx・.docx・.pptx）の入れ物（zip）。部品の名前は「xl/workbook.xml」の形（先頭の / なし）。どのスレッドから使ってもよいが、同時には使わない。</summary>
+internal sealed class OoxmlPackage : IDisposable
 {
     // 木にして読む部品（書式・図の配置など）の大きさの上限
     private const long MaxTreeBytes = 64L * 1024 * 1024;
@@ -43,17 +43,20 @@ internal sealed class XlsxPackage : IDisposable
         CloseInput = true,
     };
 
-    private readonly FileStream _file;
+    private readonly Stream _file;
     private readonly ZipArchive _zip;
     private readonly ExtractionBudget _budget;
     private readonly CancellationToken _cancellation;
     private readonly Dictionary<string, ZipArchiveEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
-    public XlsxPackage(string path, ExtractionBudget budget, CancellationToken cancellationToken)
+    public OoxmlPackage(string path, ExtractionBudget budget, CancellationToken cancellationToken) : this(OpenShared(path), budget, cancellationToken) { }
+
+    /// <summary>stream は、この入れ物が閉じる。</summary>
+    public OoxmlPackage(Stream stream, ExtractionBudget budget, CancellationToken cancellationToken)
     {
         _budget = budget;
         _cancellation = cancellationToken;
-        _file = SheetReader.OpenShared(path);
+        _file = stream;
         try
         {
             Span<byte> head = stackalloc byte[8];
@@ -73,9 +76,15 @@ internal sealed class XlsxPackage : IDisposable
         }
     }
 
+    /// <summary>ほかのアプリが開いていても読む。開いている間の上書き・削除も妨げない。</summary>
+    public static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
+
+    /// <summary>最初の部品（[Content_Types].xml ではなく、ルートの関係が officeDocument と言うもの）。</summary>
+    public string? MainPart => Relations("").Values.FirstOrDefault(r => r.Type == "officeDocument").Part;
+
     public bool Has(string part) => _entries.ContainsKey(part);
 
-    public Stream? Open(string part) => _entries.TryGetValue(part, out var entry) ? new LimitedStream(entry.Open(), part, _budget, _budget.Limits.MaxEntryBytes, _cancellation) : null;
+    public Stream? Open(string part) => _entries.TryGetValue(part, out var entry) ? new LimitedStream(entry.Open(), part, _budget, _budget.MaxEntryBytes, _cancellation) : null;
 
     /// <summary>流し読み（大きな部品用）。</summary>
     public XmlReader? OpenXml(string part) => Open(part) is { } stream ? XmlReader.Create(stream, XmlSettings) : null;
@@ -86,6 +95,14 @@ internal sealed class XlsxPackage : IDisposable
         if (!_entries.TryGetValue(part, out var entry)) return null;
         using var reader = XmlReader.Create(new LimitedStream(entry.Open(), part, _budget, MaxTreeBytes, _cancellation), XmlSettings);
         return XElement.Load(reader);
+    }
+
+    /// <summary>木にして読み、新旧の書き方の並び（mc:AlternateContent）を、読める方だけにする。</summary>
+    public XElement? LoadMarkup(string? part)
+    {
+        if (part is null || LoadXml(part) is not { } root) return null;
+        MarkupCompatibility.Resolve(root);
+        return root;
     }
 
     public byte[]? ReadBytes(string part, long maxBytes)

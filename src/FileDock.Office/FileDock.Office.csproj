@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Word・PowerPoint の文書を、ほかのソフトを使わずに自分で組んで描く（DESIGN 4.14.7）。WPF は描画（ベクターの絵）にだけ使い、画面の部品は持たない -->
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>FileDock.Office</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FileDock.Documents\FileDock.Documents.csproj" />
+    <EmbeddedResource Include="Drawings\Shapes\PresetShapes*.txt" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="FileDock.Office.Tests" />
+  </ItemGroup>
+
+</Project>

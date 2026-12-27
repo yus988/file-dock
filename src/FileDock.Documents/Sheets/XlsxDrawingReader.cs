@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Xml.Linq;
+using FileDock.Documents.Ooxml;
 
 namespace FileDock.Documents.Sheets;
 
 /// <summary>シートの図（xl/drawings/drawingN.xml）から、貼られた画像の位置と中身を読む。図形・グループの中は対象外。</summary>
-internal sealed class XlsxDrawingReader(XlsxPackage package, SheetLimits limits, CancellationToken cancellationToken)
+internal sealed class XlsxDrawingReader(OoxmlPackage package, SheetLimits limits, CancellationToken cancellationToken)
 {
     private const double EmuPerDip = 9525;
 

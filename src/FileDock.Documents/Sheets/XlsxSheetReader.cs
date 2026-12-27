@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Xml;
+using FileDock.Documents.Ooxml;
 
 namespace FileDock.Documents.Sheets;
 
 /// <summary>シート 1 枚（xl/worksheets/sheetN.xml と、そこから指す図）を読む。</summary>
-internal sealed class XlsxSheetReader(XlsxPackage package, XlsxStyles styles, List<object> strings, bool date1904, SheetLimits limits, CancellationToken cancellationToken)
+internal sealed class XlsxSheetReader(OoxmlPackage package, XlsxStyles styles, List<object> strings, bool date1904, SheetLimits limits, CancellationToken cancellationToken)
 {
     // 上限を超えた後も、結合・図の指定（セルの後ろにある）を探してここまでは読み進める
     private static readonly TimeSpan TailBudget = TimeSpan.FromSeconds(2);

@@ -1,0 +1,161 @@
+# 既定の形（DrawingML の prstGeom）の定義。式の書き方は ECMA-376 の 20.1.9.11、名前と調整の値は 20.1.10.55 と同じ。
+#
+#   shape 名前 [同じ形の別の名前 …]
+#   av 調整の名前 既定の値
+#   gd 名前 式
+#   rect 左 上 右 下            文字の入る範囲（書かなければ全体）
+#   path [w=幅 h=高さ] [fill=none|lighten|lightenLess|darken|darkenLess] [stroke=0]
+#   M x y  L x y  Q x1 y1 x y  C x1 y1 x2 y2 x y  A 横の半径 縦の半径 始まりの角度 回る角度  Z     （1 行に続けて書ける）
+#
+# この PresetShapes.txt は基本の形。ほかの形は PresetShapes.*.txt に分けて書く（名前が PresetShapes で始まれば読み込まれる）。
+
+shape rect flowChartProcess textBox
+path
+M l t L r t L r b L l b Z
+
+shape line straightConnector1
+path fill=none
+M l t L r b
+
+shape ellipse flowChartConnector
+gd idx cos wd2 2700000
+gd idy sin hd2 2700000
+gd il +- hc 0 idx
+gd ir +- hc idx 0
+gd it +- vc 0 idy
+gd ib +- vc idy 0
+rect il it ir ib
+path
+M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z
+
+shape roundRect
+av adj 16667
+gd a pin 0 adj 50000
+gd x1 */ ss a 100000
+gd x2 +- r 0 x1
+gd y2 +- b 0 x1
+gd il */ x1 29289 100000
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path
+M l x1 A x1 x1 cd2 cd4 L x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4 L x1 b A x1 x1 cd4 cd4 Z
+
+shape triangle
+av adj 50000
+gd a pin 0 adj 100000
+gd x1 */ w a 200000
+gd x2 */ w a 100000
+gd x3 +- x1 wd2 0
+rect x1 vc x3 b
+path
+M l b L x2 t L r b Z
+
+shape rtTriangle
+gd it */ h 7 12
+gd ir */ w 7 12
+gd ib */ h 11 12
+rect wd12 it ir ib
+path
+M l b L l t L r b Z
+
+shape diamond flowChartDecision
+gd ir */ w 3 4
+gd ib */ h 3 4
+rect wd4 hd4 ir ib
+path
+M l vc L hc t L r vc L hc b Z
+
+shape rightArrow
+av adj1 50000
+av adj2 50000
+gd maxAdj2 */ 100000 w ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 maxAdj2
+gd dx1 */ ss a2 100000
+gd x1 +- r 0 dx1
+gd dy1 */ h a1 200000
+gd y1 +- vc 0 dy1
+gd y2 +- vc dy1 0
+gd dx2 */ y1 dx1 hd2
+gd x2 +- x1 dx2 0
+rect l y1 x2 y2
+path
+M l y1 L x1 y1 L x1 t L r vc L x1 b L x1 y2 L l y2 Z
+
+shape leftArrow
+av adj1 50000
+av adj2 50000
+gd maxAdj2 */ 100000 w ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 maxAdj2
+gd dx2 */ ss a2 100000
+gd x2 +- l dx2 0
+gd dy1 */ h a1 200000
+gd y1 +- vc 0 dy1
+gd y2 +- vc dy1 0
+gd dx1 */ y1 dx2 hd2
+gd x1 +- x2 0 dx1
+rect x1 y1 r y2
+path
+M l vc L x2 t L x2 y1 L r y1 L r y2 L x2 y2 L x2 b Z
+
+shape upArrow
+av adj1 50000
+av adj2 50000
+gd maxAdj2 */ 100000 h ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 maxAdj2
+gd dy2 */ ss a2 100000
+gd y2 +- t dy2 0
+gd dx1 */ w a1 200000
+gd x1 +- hc 0 dx1
+gd x2 +- hc dx1 0
+gd dy1 */ x1 dy2 wd2
+gd y1 +- y2 0 dy1
+rect x1 y1 x2 b
+path
+M l y2 L hc t L r y2 L x2 y2 L x2 b L x1 b L x1 y2 Z
+
+shape downArrow
+av adj1 50000
+av adj2 50000
+gd maxAdj2 */ 100000 h ss
+gd a1 pin 0 adj1 100000
+gd a2 pin 0 adj2 maxAdj2
+gd dy1 */ ss a2 100000
+gd y1 +- b 0 dy1
+gd dx1 */ w a1 200000
+gd x1 +- hc 0 dx1
+gd x2 +- hc dx1 0
+gd dy2 */ x1 dy1 wd2
+gd y2 +- y1 dy2 0
+rect x1 t x2 y2
+path
+M l y1 L x1 y1 L x1 t L x2 t L x2 y1 L r y1 L hc b Z
+
+shape bentConnector2
+path fill=none
+M l t L r t L r b
+
+shape bentConnector3
+av adj1 50000
+gd x1 */ w adj1 100000
+path fill=none
+M l t L x1 t L x1 b L r b
+
+shape bracketPair
+av adj 16667
+gd a pin 0 adj 50000
+gd x1 */ ss a 100000
+gd x2 +- r 0 x1
+gd y2 +- b 0 x1
+gd il */ x1 29289 100000
+gd ir +- r 0 il
+gd ib +- b 0 il
+rect il il ir ib
+path stroke=0
+M l x1 A x1 x1 cd2 cd4 L x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4 L x1 b A x1 x1 cd4 cd4 Z
+path fill=none
+M x1 b A x1 x1 cd4 cd4 L l x1 A x1 x1 cd2 cd4
+M x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4
