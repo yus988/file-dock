@@ -152,7 +152,7 @@ internal sealed class TextLine
     // ---- 描画 ----
 
     /// <summary>描く。x は行の左端、top・bottom は行の上下（蛍光ペンの塗りに使う）。</summary>
-    public void Draw(DrawingContext dc, IReadOnlyList<Inline> inlines, double x, double baseline, double top, double bottom, bool vertical = false)
+    public void Draw(DrawingContext dc, IReadOnlyList<Inline> inlines, double x, double baseline, double top, double bottom)
     {
         var positions = new double[_advances.Length + 1];
         positions[0] = x;
