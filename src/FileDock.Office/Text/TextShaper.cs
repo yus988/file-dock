@@ -12,8 +12,13 @@ internal sealed record ShapingOptions
     /// <summary>行末の句読点を余白にはみ出させる。</summary>
     public bool HangingPunctuation { get; init; }
 
-    /// <summary>日本語と英数字の間を少し空ける（Word の autoSpaceDE・autoSpaceDN。文字の大きさの 1/4）。</summary>
+    /// <summary>日本語と英数字の間を少し空ける（Word の autoSpaceDE・autoSpaceDN。日本語の後は文字の大きさの 1/4、英数字の後はその書体の平均の字幅の半分）。</summary>
     public bool AutoSpace { get; init; }
+
+    /// <summary>AutoSpace のうち、数字との間は空けない（autoSpaceDN が無効）／英字との間は空けない（autoSpaceDE が無効）。</summary>
+    public bool NoDigitSpace { get; init; }
+
+    public bool NoLetterSpace { get; init; }
 
     /// <summary>続く約物の間を詰める（Word の compressPunctuation）。</summary>
     public bool CompressPunctuation { get; init; }
@@ -58,7 +63,7 @@ internal static class TextShaper
         }
         var result = glyphs.ToArray();
         FindBreaks(result, options.Kinsoku);
-        if (options.AutoSpace || options.CompressPunctuation) AdjustSpacing(result, options);
+        if (options.AutoSpace || options.CompressPunctuation || inlines.Any(i => i.Style.PairKerning)) AdjustSpacing(result, options);
         return result;
     }
 
@@ -191,7 +196,7 @@ internal static class TextShaper
             }
             if (a.IsEastAsian || b.IsEastAsian)
             {
-                a.CanBreakAfter = !kinsoku.CannotEnd(a.CodePoint) && !kinsoku.CannotStart(b.CodePoint);
+                a.CanBreakAfter = !(kinsoku.CannotEnd(a.CodePoint) && !a.Style.IgnoresKinsoku) && !(kinsoku.CannotStart(b.CodePoint) && !b.Style.IgnoresKinsoku);
                 continue;
             }
             // 英文の語の中のハイフン
@@ -212,9 +217,13 @@ internal static class TextShaper
             {
                 var wide = a.IsEastAsian ? a.CodePoint : b.CodePoint;
                 var narrow = a.IsEastAsian ? b.CodePoint : a.CodePoint;
-                if (IsIdeographOrKana(wide) && narrow < 0x10000 && char.IsLetterOrDigit((char)narrow)) a.Advance += Math.Min(a.Style.Size, b.Style.Size) * 0.25;
+                if (IsIdeographOrKana(wide) && narrow < 0x10000 && char.IsLetterOrDigit((char)narrow) && !(char.IsAsciiDigit((char)narrow) ? options.NoDigitSpace : options.NoLetterSpace))
+                {
+                    a.AutoSpace = a.IsEastAsian ? a.Style.Size * 0.25 : a.Style.Size * (a.Face?.AverageWidth ?? 0.5) / 2;
+                    a.Advance += a.AutoSpace;
+                }
             }
-            if (options.CompressPunctuation && a.IsEastAsian && b.IsEastAsian && a.Advance >= a.Size * 0.9)
+            if ((options.CompressPunctuation || a.Style.PairKerning) && a.IsEastAsian && b.IsEastAsian && a.Advance >= a.Size * 0.9)
             {
                 // 「」、」の」「（ などは、片側の空きが重ならないよう半分ずつ詰める
                 if (IsClosing(a.CodePoint) && (IsClosing(b.CodePoint) || IsOpening(b.CodePoint))) a.Advance -= a.Size * 0.5;

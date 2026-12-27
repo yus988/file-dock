@@ -30,6 +30,11 @@ internal sealed class LineBreaker(Glyph[] glyphs, TabStops tabs)
 
     public bool AtEnd => Position >= glyphs.Length;
 
+    /// <summary>
+    /// 行に収めるために、句読点・閉じかっこの後ろの空きを詰めてよい（Word の「追い込み」）。次の 1 文字がわずかに入らないときだけ使う。
+    /// </summary>
+    public bool CompressPunctuation { get; init; }
+
     /// <summary>前に組んだ行をやり直す（使える幅が、行の高さで変わったとき）。</summary>
     public void Rewind(int position) => Position = position;
 
@@ -46,6 +51,7 @@ internal sealed class LineBreaker(Glyph[] glyphs, TabStops tabs)
         var end = glyphs.Length;
         var lastBreak = -1;
         var breakKind = -1;
+        var compressed = false;
         for (var i = start; i < glyphs.Length; i++)
         {
             ref readonly var glyph = ref glyphs[i];
@@ -77,6 +83,13 @@ internal sealed class LineBreaker(Glyph[] glyphs, TabStops tabs)
             }
             else if (glyph.Kind is not (GlyphKind.Space or GlyphKind.Anchor) && x + advance - Math.Max(0, glyph.Style.Spacing) > width + Tolerance && !(glyph.CanHang && x <= width + Tolerance))
             {
+                if (CompressPunctuation && !compressed && x < width - 0.5 && glyph.CanBreakAfter && Compress(start, i, advances, x + advance - width))
+                {
+                    compressed = true;
+                    lastBreak = i;
+                    x = width;
+                    continue;
+                }
                 end = lastBreak >= start ? lastBreak + 1 : Math.Max(i, start + 1);
                 if (end > i) advances.Add(advance);
                 break;
@@ -87,6 +100,19 @@ internal sealed class LineBreaker(Glyph[] glyphs, TabStops tabs)
         }
         Position = end;
         return new TextLine(glyphs, start, end, advances, leaders, breakKind);
+    }
+
+    /// <summary>start から last までの句読点の後ろを、合わせて amount だけ詰める。足りなければ何もせず false。</summary>
+    private bool Compress(int start, int last, List<double> advances, double amount)
+    {
+        double Room(int i) => glyphs[i].IsEastAsian && TextShaper.IsClosing(glyphs[i].CodePoint) ? Math.Max(0, (i < last ? advances[i - start] : glyphs[i].Advance) - glyphs[i].Size * 0.5) : 0;
+        double total = 0;
+        for (var i = start; i <= last; i++) total += Room(i);
+        if (total < amount || total < 0.01) return false;
+        var ratio = amount / total;
+        advances.Add(glyphs[last].Advance - Room(last) * ratio);
+        for (var i = start; i < last; i++) advances[i - start] -= Room(i) * ratio;
+        return true;
     }
 
     /// <summary>右揃え・中央揃え・小数点揃えのタブで、後ろに続く文字の幅のうち、タブの位置より左に来る分。</summary>

@@ -116,6 +116,39 @@ internal sealed class TextLine
         Measure();
     }
 
+    /// <summary>
+    /// 両端揃え（Word）: 空白と、日本語と英数字の間の空きを先に（2 倍まで）広げ、残りをすべての字の間に等しく分ける。日本語の無い行は、空白だけを広げる。
+    /// </summary>
+    public void JustifyMixed(double target)
+    {
+        var extra = target - Width;
+        if (extra <= 0.01) return;
+        var from = Start;
+        for (var i = Start; i < VisibleEnd; i++)
+            if (_glyphs[i].Kind == GlyphKind.Tab) from = i + 1;
+        double elastic = 0;
+        var wide = false;
+        for (var i = from; i < VisibleEnd - 1; i++)
+        {
+            wide |= _glyphs[i].IsEastAsian || _glyphs[i + 1].IsEastAsian;
+            elastic += Elastic(i);
+        }
+        if (!wide)
+        {
+            Justify(target);
+            return;
+        }
+        if (elastic > 0)
+        {
+            var share = Math.Min(1, extra / elastic);
+            for (var i = from; i < VisibleEnd - 1; i++) _advances[i - Start] += Elastic(i) * share;
+            Measure();
+        }
+        if (target - Width > 0.01) Justify(target);
+
+        double Elastic(int i) => _glyphs[i].Kind == GlyphKind.Space && _glyphs[i].CodePoint != 0x3000 ? _glyphs[i].Advance : _glyphs[i].AutoSpace;
+    }
+
     // ---- 描画 ----
 
     /// <summary>描く。x は行の左端、top・bottom は行の上下（蛍光ペンの塗りに使う）。</summary>

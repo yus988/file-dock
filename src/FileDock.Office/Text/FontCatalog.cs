@@ -65,6 +65,8 @@ internal static class FontCatalog
     public static FontFace Resolve(string? name, bool eastAsian, bool bold, bool italic) =>
         Faces.GetOrAdd((name ?? string.Empty, eastAsian, bold, italic), static key =>
         {
+            // 「Arial Black」のような太い書体の太字: WPF に太字を頼むと、同じ系統の細い太字（Arial Bold）が返るので、そのまま使う
+            if (key.Bold && Resolve(key.Name, key.EastAsian, false, key.Italic) is { Glyphs.Weight: var weight } heavy && weight.ToOpenTypeWeight() > 700) return heavy;
             foreach (var candidate in Candidates(key.Name, key.EastAsian))
             {
                 if (FindInstalled(candidate) is not { } found) continue;

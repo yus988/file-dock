@@ -67,6 +67,9 @@ internal struct Glyph
     /// <summary>送り幅（字間を含む）。タブは行を組むときに決まる。</summary>
     public double Advance;
 
+    /// <summary>Advance のうち、日本語と英数字の間の空き（行の幅を合わせるとき、先に広げる）。</summary>
+    public double AutoSpace;
+
     /// <summary>字形の大きさ（小型英大文字・上付きを反映した後）。</summary>
     public double Size;
 

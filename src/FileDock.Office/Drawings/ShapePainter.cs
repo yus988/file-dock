@@ -71,7 +71,7 @@ internal static class ShapePainter
     {
         if (shape.Chain.Select(FillReader.Find).FirstOrDefault(f => f is not null) is { } fill) return FillReader.Create(fill, scope, bounds);
         var reference = shape.Style?.Child("fillRef");
-        return FillReader.Create(scope.Theme.Fill(Units.Int(reference.Attr("idx"))), scope, bounds, scope.Color(reference));
+        return FillReader.Create(scope.Theme.Fill(Units.Int(reference.Attr("idx"))), scope.ForTheme, bounds, scope.Color(reference));
     }
 
     public static LineStyle? Line(ShapeAppearance shape, DrawingScope scope, Rect bounds)

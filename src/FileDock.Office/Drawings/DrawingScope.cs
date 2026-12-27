@@ -44,5 +44,10 @@ internal sealed class DrawingScope
 
     public BitmapSource? Image(string? id, double width, double height) => PartOf(id) is { } part ? Images.Load(Package, part, width, height) : null;
 
-    public DrawingScope WithGroupFill(XElement fill, Rect bounds) => new(Package, Part, Theme, Colors, Images) { GroupFill = (fill, bounds) };
+    /// <summary>テーマの部品の名前。テーマの塗りの型にある画像は、この部品の番号で引く。</summary>
+    public string? ThemePart { get; init; }
+
+    public DrawingScope ForTheme => ThemePart is null ? this : new DrawingScope(Package, ThemePart, Theme, Colors, Images) { ThemePart = ThemePart };
+
+    public DrawingScope WithGroupFill(XElement fill, Rect bounds) => new(Package, Part, Theme, Colors, Images) { GroupFill = (fill, bounds), ThemePart = ThemePart };
 }

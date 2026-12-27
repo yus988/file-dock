@@ -61,6 +61,12 @@ internal sealed record CharStyle
     /// <summary>どちらの書体とも取れる文字（“ ” … ① など）を日本語の書体で出す。</summary>
     public bool PreferEastAsian { get; init; }
 
+    /// <summary>字の詰めをする（Word の w:kern）。続く約物の間を詰める。</summary>
+    public bool PairKerning { get; init; }
+
+    /// <summary>行頭・行末の禁則を使わない。</summary>
+    public bool IgnoresKinsoku { get; init; }
+
     /// <summary>「\」を円記号で出す（日本語の PowerPoint の文字）。</summary>
     public bool YenForBackslash { get; init; }
 
