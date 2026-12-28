@@ -62,6 +62,66 @@ public class FbxReaderTests
         Assert.Equal(new ModelMaterial("Red", new ModelColor(1, 0, 0)), Assert.Single(part.Materials!));
     }
 
+    [Fact]
+    public void Big_endian_binary_is_read()
+    {
+        // 三角形 1 つだけの、大きい桁から並ぶバイナリを直に書く
+        using var ms = new MemoryStream();
+        void Int(uint v) => ms.Write([(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v]);
+        void Node(string name, uint count, Action values, params Action[] children)
+        {
+            var start = ms.Position;
+            Int(0);
+            Int(count);
+            Int(0);
+            ms.WriteByte((byte)name.Length);
+            ms.Write(Encoding.ASCII.GetBytes(name));
+            var first = ms.Position;
+            values();
+            var length = ms.Position - first;
+            foreach (var c in children) c();
+            if (children.Length > 0) ms.Write(new byte[13]);
+            var end = ms.Position;
+            ms.Position = start;
+            Int((uint)end);
+            ms.Position = start + 8;
+            Int((uint)length);
+            ms.Position = end;
+        }
+        void Text(string s)
+        {
+            ms.WriteByte((byte)'S');
+            Int((uint)s.Length);
+            ms.Write(Encoding.ASCII.GetBytes(s));
+        }
+        void Double(double v)
+        {
+            var b = BitConverter.GetBytes(v);
+            Array.Reverse(b);
+            ms.WriteByte((byte)'D');
+            ms.Write(b);
+        }
+        ms.Write("Kaydara FBX Binary  \0"u8);
+        ms.Write([0x1A, 1]);
+        Int(6000);
+        Node("Objects", 0, () => { }, () => Node("Model", 2, () => { Text("a\0\u0001Model"); Text("Mesh"); },
+            () => Node("Vertices", 9, () => { foreach (var v in new double[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }) Double(v); }),
+            () => Node("PolygonVertexIndex", 3, () => { foreach (var v in new[] { 0, 1, ~2 }) { ms.WriteByte((byte)'I'); Int((uint)v); } })));
+        ms.Write(new byte[13]);
+        var model = FbxReader.Read(ms.ToArray(), "x");
+        Assert.Empty(model.Notes);
+        Near(10, 0, 0, Corner(Assert.Single(model.Parts), 1));
+    }
+
+    [Fact]
+    public void Ascii_values_may_start_on_the_next_line()
+    {
+        var text = Encoding.UTF8.GetString(Fbx.Ascii(Simple(), old: true)).Replace("Vertices: ", "Vertices: \r\r\n\t\t\t");
+        var model = FbxReader.Read(Encoding.UTF8.GetBytes("; FBX 6.1.0 project file\nTakes: {\n\tKey: \n\t\t0,1.5,L\n\t\t,-2,3,L\n}\n" + text), "x");
+        Assert.Empty(model.Notes);
+        Assert.Equal(1, model.TriangleCount);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

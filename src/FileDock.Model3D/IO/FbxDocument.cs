@@ -100,14 +100,17 @@ internal sealed class FbxDocument
 
     private readonly byte[] _data;
     private readonly CancellationToken _ct;
+    /// <summary>数が大きい桁から並ぶファイル（昔の Mac などで作ったもの）。</summary>
+    private readonly bool _bigEndian;
     private int _nodeCount;
     private long _expanded;
 
-    private FbxDocument(byte[] data, bool binary, CancellationToken ct)
+    private FbxDocument(byte[] data, bool binary, bool bigEndian, CancellationToken ct)
     {
         _data = data;
         _ct = ct;
         IsBinary = binary;
+        _bigEndian = bigEndian;
         Root = new FbxNode(this, string.Empty);
     }
 
@@ -125,14 +128,15 @@ internal sealed class FbxDocument
     {
         if (data.AsSpan().StartsWith(Magic) && data.Length >= 27)
         {
-            var doc = new FbxDocument(data, true, ct) { Version = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(23)) };
+            var doc = new FbxDocument(data, true, data[22] == 1, ct);
+            doc.Version = (int)doc.UInt32(data.AsSpan(23));
             doc.ParseBinary(doc.Root, 27, data.Length, doc.Version >= 7500, 0);
             return doc;
         }
         var head = data.AsSpan(0, Math.Min(data.Length, 4096));
         if (!head.Contains((byte)0) && (head.IndexOf("FBXHeaderExtension"u8) >= 0 || (head.IndexOf("; FBX"u8) is >= 0 and < 8)))
         {
-            var doc = new FbxDocument(data, false, ct);
+            var doc = new FbxDocument(data, false, false, ct);
             var pos = data.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
             doc.ParseAscii(doc.Root, ref pos, 0, keep: true);
             if (doc.Root.Child("FBXHeaderExtension")?.Child("FBXVersion")?.Values is [{ Kind: FbxValueKind.Integer } v, ..]) doc.Version = (int)Math.Clamp(v.Integer, 0, 100_000);
@@ -159,15 +163,15 @@ internal sealed class FbxDocument
             ulong nodeEnd, count, length;
             if (wide)
             {
-                nodeEnd = BinaryPrimitives.ReadUInt64LittleEndian(span);
-                count = BinaryPrimitives.ReadUInt64LittleEndian(span[8..]);
-                length = BinaryPrimitives.ReadUInt64LittleEndian(span[16..]);
+                nodeEnd = UInt64(span);
+                count = UInt64(span[8..]);
+                length = UInt64(span[16..]);
             }
             else
             {
-                nodeEnd = BinaryPrimitives.ReadUInt32LittleEndian(span);
-                count = BinaryPrimitives.ReadUInt32LittleEndian(span[4..]);
-                length = BinaryPrimitives.ReadUInt32LittleEndian(span[8..]);
+                nodeEnd = UInt32(span);
+                count = UInt32(span[4..]);
+                length = UInt32(span[8..]);
             }
             int nameLength = span[header - 1];
             if (nodeEnd == 0) return true;
@@ -208,26 +212,26 @@ internal sealed class FbxDocument
         switch (type)
         {
             case (byte)'Y' when span.Length >= (size = 2):
-                value = Integer(BinaryPrimitives.ReadInt16LittleEndian(span));
+                value = Integer(_bigEndian ? BinaryPrimitives.ReadInt16BigEndian(span) : BinaryPrimitives.ReadInt16LittleEndian(span));
                 break;
             case (byte)'C' or (byte)'B' when span.Length >= (size = 1):
                 value = Integer(span[0]);
                 break;
             case (byte)'I' when span.Length >= (size = 4):
-                value = Integer(BinaryPrimitives.ReadInt32LittleEndian(span));
+                value = Integer((int)UInt32(span));
                 break;
             case (byte)'L' when span.Length >= (size = 8):
-                value = Integer(BinaryPrimitives.ReadInt64LittleEndian(span));
+                value = Integer((long)UInt64(span));
                 break;
             case (byte)'F' when span.Length >= (size = 4):
-                value = new FbxValue(FbxValueKind.Real, 0, BinaryPrimitives.ReadSingleLittleEndian(span), 0, 0);
+                value = new FbxValue(FbxValueKind.Real, 0, BitConverter.UInt32BitsToSingle(UInt32(span)), 0, 0);
                 break;
             case (byte)'D' when span.Length >= (size = 8):
-                value = new FbxValue(FbxValueKind.Real, 0, BinaryPrimitives.ReadDoubleLittleEndian(span), 0, 0);
+                value = new FbxValue(FbxValueKind.Real, 0, BitConverter.UInt64BitsToDouble(UInt64(span)), 0, 0);
                 break;
             case (byte)'S' or (byte)'R' when span.Length >= 4:
             {
-                var length = BinaryPrimitives.ReadUInt32LittleEndian(span);
+                var length = UInt32(span);
                 if (length > (uint)(span.Length - 4)) return false;
                 value = new FbxValue(FbxValueKind.Text, 0, 0, pos + 4, (int)length);
                 size = 4 + (int)length;
@@ -235,9 +239,9 @@ internal sealed class FbxDocument
             }
             case (byte)'f' or (byte)'d' or (byte)'l' or (byte)'i' or (byte)'b' or (byte)'c' when span.Length >= 12:
             {
-                var length = BinaryPrimitives.ReadUInt32LittleEndian(span);
-                var encoding = BinaryPrimitives.ReadUInt32LittleEndian(span[4..]);
-                var stored = encoding == 0 ? (long)length * ElementSize(type) : BinaryPrimitives.ReadUInt32LittleEndian(span[8..]);
+                var length = UInt32(span);
+                var encoding = UInt32(span[4..]);
+                var stored = encoding == 0 ? (long)length * ElementSize(type) : UInt32(span[8..]);
                 if (length > int.MaxValue || stored > span.Length - 12)
                 {
                     // 途中で切れた配列は、入っている分だけ読めるように範囲を縮める
@@ -256,6 +260,10 @@ internal sealed class FbxDocument
 
         static FbxValue Integer(long v) => new(FbxValueKind.Integer, v, 0, 0, 0);
     }
+
+    private uint UInt32(ReadOnlySpan<byte> s) => _bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(s) : BinaryPrimitives.ReadUInt32LittleEndian(s);
+
+    private ulong UInt64(ReadOnlySpan<byte> s) => _bigEndian ? BinaryPrimitives.ReadUInt64BigEndian(s) : BinaryPrimitives.ReadUInt64LittleEndian(s);
 
     private static int ElementSize(byte type) => type switch
     {
@@ -309,7 +317,7 @@ internal sealed class FbxDocument
         }
     }
 
-    /// <summary>値の並びの終わりまで進める。行の終わりで終わるが、カンマの後・カンマで始まる次の行（6.1）は続き。</summary>
+    /// <summary>値の並びの終わりまで進める。行の終わりで終わるが、カンマの後と、カンマや数で始まる次の行（6.1）は続き。</summary>
     private void SkipAsciiValues(ref int pos)
     {
         var comma = false;
@@ -322,7 +330,8 @@ internal sealed class FbxDocument
             {
                 var next = pos;
                 SkipSpace(ref next, stopAtLineEnd: false);
-                if (next >= _data.Length || _data[next] != ',') return;
+                // 名前の後で改行してから値を並べる書き方もある（6.1 の Key:）。名前は数字や引用符では始まらない
+                if (next >= _data.Length || !(char.IsAsciiDigit((char)_data[next]) || _data[next] is (byte)',' or (byte)'-' or (byte)'"')) return;
                 pos = next;
                 continue;
             }
@@ -533,6 +542,10 @@ internal sealed class FbxDocument
                 var want = (int)Math.Min(buffer.Length, (long)(result.Length - done) * size);
                 var got = stream.ReadAtLeast(buffer.AsSpan(0, want), want, throwOnEndOfStream: false);
                 var n = got / size;
+                if (_bigEndian && size > 1)
+                {
+                    for (var i = 0; i < n; i++) buffer.AsSpan(i * size, size).Reverse();
+                }
                 Convert(buffer.AsSpan(0, n * size), array.ArrayType, result.AsSpan(done, n));
                 done += n;
                 if (got < want) break;
