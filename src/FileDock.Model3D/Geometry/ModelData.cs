@@ -12,6 +12,10 @@ public enum ModelFormat
     Step,
     /// <summary>変換プログラムの出力（.fdmesh）を直接開いたもの。</summary>
     FdMesh,
+    Fbx,
+    Blend,
+    /// <summary>Fusion（.f3d .f3z）と、その形のデータ（Autodesk ShapeManager・ACIS）。</summary>
+    Fusion,
 }
 
 /// <summary>上の軸。STL・3MF・STEP は Z、OBJ は Y が多い。</summary>
@@ -42,7 +46,32 @@ public readonly record struct ModelColor(float R, float G, float B, float A = 1f
 }
 
 /// <summary>
-/// 読み込んだままの部品: 頂点の位置と三角形の番号。法線は持たない（RenderMeshBuilder が溶接して折れ角で作り直す）。
+/// 材質に貼る画像。中身（PNG・JPEG・TGA など、ファイルそのままのバイト列）か、見つけたファイルのパスのどちらかを持つ。
+/// 画素にするのは TextureDecoder（読めない画像は無いものとして材質の色で描く）。同じ画像は 1 つのインスタンスを使い回す。
+/// </summary>
+public sealed class ModelTexture
+{
+    public ModelTexture(string name, byte[]? data, string? filePath)
+    {
+        if (data is null && filePath is null) throw new ArgumentException("中身かパスのどちらかが要る");
+        Name = name;
+        Data = data;
+        FilePath = filePath;
+    }
+
+    public string Name { get; }
+
+    public byte[]? Data { get; }
+
+    public string? FilePath { get; }
+}
+
+/// <summary>材質。画像があれば画像の色 × Color で描く（画像だけの材質は Color を白にする）。色は sRGB。</summary>
+public sealed record ModelMaterial(string Name, ModelColor Color, ModelTexture? Texture = null);
+
+/// <summary>
+/// 読み込んだままの部品: 頂点の位置と三角形の番号。法線は無くてよい（RenderMeshBuilder が溶接して折れ角で作り直す）。
+/// ゲーム・映像用の形式（FBX・Blender）は、角ごとの法線・貼る画像の位置と、三角形ごとの材質も持つ。
 /// </summary>
 public sealed class ModelPart
 {
@@ -65,6 +94,17 @@ public sealed class ModelPart
     public int[] Indices { get; }
 
     public ModelColor? Color { get; }
+
+    /// <summary>角ごとの法線（x,y,z。長さは Indices の 3 倍）。無ければ折れ角で作る。長さ 0 の法線は面の向きで補う。</summary>
+    public float[]? CornerNormals { get; init; }
+
+    /// <summary>角ごとの画像の位置（u,v。長さは Indices の 2 倍）。左下が (0,0)、右上が (1,1)。外へ出たら繰り返す。</summary>
+    public float[]? CornerTexCoords { get; init; }
+
+    /// <summary>三角形ごとの Materials の番号（-1 は材質なし = Color）。null なら全部 Color。</summary>
+    public int[]? TriangleMaterials { get; init; }
+
+    public IReadOnlyList<ModelMaterial>? Materials { get; init; }
 
     public int VertexCount => Positions.Length / 3;
 
@@ -108,6 +148,9 @@ public sealed class RawModel
 
     /// <summary>単位をファイルが持たず mm とみなした（STL・OBJ）。</summary>
     public bool UnitsAssumed { get; }
+
+    /// <summary>表示していないもの・元と違って見えるところ（利用者に見せる一行ずつの日本語。無ければ空）。</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 
     public long TriangleCount => Parts.Sum(p => (long)p.TriangleCount);
 }

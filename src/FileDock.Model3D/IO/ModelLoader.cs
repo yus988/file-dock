@@ -13,6 +13,7 @@ public sealed class LoadedModel
         Format = raw.Format;
         DefaultUp = raw.DefaultUp;
         UnitsAssumed = raw.UnitsAssumed;
+        Notes = raw.Notes;
         PartCount = raw.Parts.Count;
         SourceTriangleCount = raw.TriangleCount;
         Mesh = mesh;
@@ -24,6 +25,10 @@ public sealed class LoadedModel
     public ModelFormat Format { get; }
     public UpAxis DefaultUp { get; }
     public bool UnitsAssumed { get; }
+
+    /// <summary>表示していないもの・元と違って見えるところ（情報の行のツールチップに出す）。</summary>
+    public IReadOnlyList<string> Notes { get; }
+
     public int PartCount { get; }
 
     /// <summary>ファイルの三角形の数（潰れたものを捨てる前）。</summary>
@@ -44,7 +49,7 @@ public static class ModelLoader
     private static readonly string[] StepExtensions = [".step", ".stp", ".iges", ".igs"];
 
     /// <summary>扱える拡張子（小文字、点付き）。</summary>
-    public static IReadOnlyList<string> Extensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".fdmesh"];
+    public static IReadOnlyList<string> Extensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".fbx", ".blend", ".fdmesh"];
 
     public static bool IsSupported(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -81,6 +86,8 @@ public static class ModelLoader
                     ".stl" => StlReader.Read(path, cancellationToken),
                     ".obj" => ObjReader.Read(path, cancellationToken),
                     ".3mf" => ThreeMfReader.Read(path, cancellationToken),
+                    ".fbx" => FbxReader.Read(path, cancellationToken),
+                    ".blend" => BlendReader.Read(path, cancellationToken),
                     ".fdmesh" => FdMeshReader.Read(path, ModelFormat.FdMesh, cancellationToken),
                     _ => throw new ModelLoadException("この形式の 3D モデルは表示できません"),
                 }, cancellationToken).ConfigureAwait(false);
