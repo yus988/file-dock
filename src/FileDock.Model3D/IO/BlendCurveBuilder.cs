@@ -87,23 +87,21 @@ internal static class BlendCurveBuilder
             var frames = flat ? FlatFrames(path) : Frames(path, curve.Int("twist_mode", 3), ct);
             if (filled >= 0)
             {
-                // 外側の線は左回りで外が右。穴はその逆
-                var outward = SignedArea(path) > 0 == ((depths[filled] & 1) == 0);
-                if (!outward) for (var i = 0; i < frames.Length; i++) frames[i].Right = -frames[i].Right;
+                // 外側の線は右回りで外が左。穴はその逆
+                var outward = SignedArea(path) < 0 == ((depths[filled] & 1) == 0);
+                if (!outward) for (var i = 0; i < frames.Length; i++) frames[i].Side = -frames[i].Side;
             }
             int n = path.Points.Count, m = profile.Length;
             ModelLimits.Check((long)n * m * 2 + output.Corners.Count);
             var grid = new int[n * m];
             for (var i = 0; i < n; i++)
             {
-                var (right, up) = (frames[i].Right, frames[i].Up);
+                var (sideways, up) = (frames[i].Side, frames[i].Up);
                 for (var k = 0; k < m; k++)
-                    grid[i * m + k] = output.Add(path.Points[i] + (right * (profile[k].X + side) + up * profile[k].Y) * path.Radius[i]);
+                    grid[i * m + k] = output.Add(path.Points[i] + (sideways * (profile[k].X + side) + up * profile[k].Y) * path.Radius[i]);
             }
-            // 向きをそろえる: 断面は（右、上）の平面で左回りなので、線の向きと合わせて外が表になる
-            var reverse = Vector3.Dot(Vector3.Cross(frames[0].Right, frames[0].Up), Direction(path, 0)) > 0;
-            // 押し出しただけの帯は、線の左側が表
-            if (depth == 0 && filled < 0) reverse = !reverse;
+            // 向きをそろえる: 断面は（横、上）の平面で左回りなので、線の向きと合わせて外が表になる
+            var reverse = Vector3.Dot(Vector3.Cross(frames[0].Side, frames[0].Up), Direction(path, 0)) > 0;
             var lastRing = path.Closed ? n : n - 1;
             var lastSide = profileClosed ? m : m - 1;
             for (var i = 0; i < lastRing; i++)
@@ -112,7 +110,7 @@ internal static class BlendCurveBuilder
                 for (var k = 0; k < lastSide; k++)
                 {
                     var beside = (k + 1) % m;
-                    output.Quad(grid[i * m + k], grid[next * m + k], grid[next * m + beside], grid[i * m + beside], reverse, path);
+                    output.Quad(grid[next * m + k], grid[next * m + beside], grid[i * m + beside], grid[i * m + k], reverse, path);
                 }
             }
             if (!path.Closed && profileClosed && (flag & 1 << 14) != 0)
@@ -136,7 +134,7 @@ internal static class BlendCurveBuilder
         return row;
     }
 
-    /// <summary>断面（X = 線の右、Y = 上）。下から外側を通って上へ、左回り。</summary>
+    /// <summary>断面（X = 線の左、Y = 上）。下から横を通って上へ、左回り。</summary>
     private static Vector2[] Profile(int flag, float extrude, float depth, int resolution, out bool closed)
     {
         closed = false;
@@ -227,10 +225,11 @@ internal static class BlendCurveBuilder
         static Vector3 At(BlendRecord p, int k) => new(p.Float("vec", 0, k * 3), p.Float("vec", 0, k * 3 + 1), p.Float("vec", 0, k * 3 + 2));
         if (nurb.Follow("bezt", 0) is not { } first) return false;
         var previous = first;
-        var segments = path.Closed ? count : count - 1;
-        for (var i = 1; i <= segments; i++)
+        // 閉じた線は、最後の点から最初の点への区間から始まる
+        if (path.Closed && nurb.Follow("bezt", count - 1) is { } last) previous = last;
+        for (var i = path.Closed ? 0 : 1; i < count; i++)
         {
-            if ((i < count ? nurb.Follow("bezt", i) : first) is not { } next) return false;
+            if (nurb.Follow("bezt", i) is not { } next) return false;
             Vector3 a = At(previous, 1), b = At(previous, 2), c = At(next, 0), d = At(next, 1);
             float r0 = previous.Float("radius", 1), r1 = next.Float("radius", 1), t0 = previous.Float("alfa"), t1 = next.Float("alfa");
             // 両側が「ベクトル」のハンドルなら直線
@@ -250,6 +249,8 @@ internal static class BlendCurveBuilder
         }
         return true;
     }
+
+    private static Vector3 Towards(Vector4 a, Vector4 b) => BlendMesh.Normalize(new Vector3(b.X - a.X, b.Y - a.Y, b.Z - a.Z));
 
     private static bool Nurbs(BlendRecord nurb, int count, int resolution, Path path)
     {
@@ -306,6 +307,11 @@ internal static class BlendCurveBuilder
             if (weight == 0) continue;
             path.Add(sum / weight, radius / weight, tilt / weight);
         }
+        if (!path.Closed)
+        {
+            path.StartDirection = Towards(points[0].P, points[1].P);
+            path.EndDirection = Towards(points[^2].P, points[^1].P);
+        }
         return true;
     }
 
@@ -313,7 +319,7 @@ internal static class BlendCurveBuilder
 
     private struct Frame
     {
-        public Vector3 Right;
+        public Vector3 Side;
         public Vector3 Up;
     }
 
@@ -330,31 +336,31 @@ internal static class BlendCurveBuilder
         return both != Vector3.Zero ? both : after;
     }
 
-    /// <summary>2D のカーブ: 上は Z、右は線の右側。角では、幅が変わらないように広げる。</summary>
+    /// <summary>2D のカーブ: 上は Z、横は線の左側。角では、幅が変わらないように広げる。</summary>
     private static Frame[] FlatFrames(Path path)
     {
         var frames = new Frame[path.Points.Count];
         for (var i = 0; i < frames.Length; i++)
         {
             var direction = Direction(path, i);
-            var right = BlendMesh.Normalize(new Vector3(direction.Y, -direction.X, 0));
+            var left = BlendMesh.Normalize(new Vector3(-direction.Y, direction.X, 0));
             if (path.Closed || i > 0 && i < frames.Length - 1)
             {
                 var n = path.Points.Count;
                 var after = BlendMesh.Normalize(path.Points[(i + 1) % n] - path.Points[i]);
-                var cos = Vector3.Dot(right, new Vector3(after.Y, -after.X, 0));
-                if (cos > 1e-3f) right /= cos;
+                var cos = Vector3.Dot(left, new Vector3(-after.Y, after.X, 0));
+                if (cos > 1e-3f) left /= cos;
             }
-            frames[i] = new Frame { Right = right, Up = Vector3.UnitZ };
+            frames[i] = new Frame { Side = left, Up = Vector3.UnitZ };
         }
         return frames;
     }
 
     private static Frame ZUp(Vector3 direction)
     {
-        var right = BlendMesh.Normalize(Vector3.Cross(direction, Vector3.UnitZ));
-        if (right == Vector3.Zero) right = Vector3.UnitX;
-        return new Frame { Right = right, Up = Vector3.Cross(right, direction) };
+        var left = BlendMesh.Normalize(Vector3.Cross(Vector3.UnitZ, direction));
+        if (left == Vector3.Zero) left = -Vector3.UnitX;
+        return new Frame { Side = left, Up = Vector3.Cross(direction, left) };
     }
 
     private static Vector3 Rotate(Vector3 v, Vector3 axis, float angle) => Vector3.Transform(v, Quaternion.CreateFromAxisAngle(axis, angle));
@@ -366,18 +372,33 @@ internal static class BlendCurveBuilder
         var frames = new Frame[n];
         var directions = new Vector3[n];
         for (var i = 0; i < n; i++) directions[i] = Direction(path, i);
-        frames[0] = ZUp(directions[0]);
-        for (var i = 1; i < n; i++)
+        if (twistMode == TwistZUp)
         {
-            if ((i & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
-            frames[i] = twistMode == TwistZUp ? ZUp(directions[i]) : Carry(frames[i - 1], directions[i - 1], directions[i]);
+            for (var i = 0; i < n; i++) frames[i] = ZUp(directions[i]);
         }
-        if (path.Closed && twistMode != TwistZUp)
+        else
         {
-            // 一周した時のずれを、全体に少しずつ配る
-            var end = Carry(frames[n - 1], directions[n - 1], directions[0]);
-            var angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(end.Right, frames[0].Right), directions[0]), Vector3.Dot(end.Right, frames[0].Right));
-            for (var i = 1; i < n; i++) Turn(ref frames[i], directions[i], angle * i / n);
+            // 閉じた線は、最後の点から始める（Blender と同じ）
+            var first = path.Closed ? n - 1 : 0;
+            frames[first] = ZUp(directions[first]);
+            for (var k = 1; k < n; k++)
+            {
+                if ((k & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
+                int i = (first + k) % n, before = (i + n - 1) % n;
+                frames[i] = Carry(frames[before], directions[before], directions[i]);
+            }
+            if (path.Closed)
+            {
+                // 一周した時のずれを、全体に少しずつ配る
+                var axis = directions[first];
+                var end = Carry(frames[n - 2], directions[n - 2], axis);
+                var angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(end.Side, frames[first].Side), axis), Vector3.Dot(end.Side, frames[first].Side));
+                for (var k = 0; k < n; k++)
+                {
+                    var i = (first + k) % n;
+                    Turn(ref frames[i], directions[i], angle * (k + 1) / n);
+                }
+            }
         }
         for (var i = 0; i < n; i++)
         {
@@ -389,7 +410,7 @@ internal static class BlendCurveBuilder
     private static void Turn(ref Frame frame, Vector3 axis, float angle)
     {
         if (axis == Vector3.Zero) return;
-        frame.Right = Rotate(frame.Right, axis, angle);
+        frame.Side = Rotate(frame.Side, axis, angle);
         frame.Up = Rotate(frame.Up, axis, angle);
     }
 

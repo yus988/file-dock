@@ -10,12 +10,11 @@ internal static class BlendSubdivision
 {
     private const float Infinite = 10f;
 
-    /// <summary>極限の位置を求めるために余分に分けてよい段数。</summary>
-    private const int MaxExtraLevels = 3;
-
     private const long MaxExtraCorners = 4_000_000;
 
-    public static BlendMesh Subdivide(BlendMesh mesh, int levels, bool simple, bool limit, bool useCreases, bool sharpCorners, CancellationToken ct)
+    /// <param name="limit">極限の曲面の上へ動かすか。</param>
+    /// <param name="quality">鋭い辺・角のまわりを何段まで分けて極限を求めるか。</param>
+    public static BlendMesh Subdivide(BlendMesh mesh, int levels, bool simple, bool limit, int quality, bool useCreases, bool sharpCorners, CancellationToken ct)
     {
         if (levels <= 0 || mesh.FaceCount == 0) return mesh;
         Dictionary<ulong, float>? sharpness = null;
@@ -29,10 +28,15 @@ internal static class BlendSubdivision
         var result = state.Mesh;
         if (simple || !limit) return result;
 
-        // 鋭さが残っているうちは極限の式が使えないので、残りの分だけ余分に分けて、元からある頂点の位置だけをもらう
+        // Blender は決まった段数（quality）まで分けた形から極限を求める。鋭さの残る辺があると値が変わるので、同じ段数まで分けて、
+        // 元からある頂点の位置だけをもらう
+        var single = FindCorners(mesh);
         var deep = state;
-        for (var i = 0; i < MaxExtraLevels && deep.HasFinite && deep.Mesh.Corners.LongLength * 4 <= MaxExtraCorners; i++) deep = Refine(deep, false, ct);
-        var limits = LimitPositions(deep, ct);
+        if (deep.HasFinite || Array.IndexOf(single, true) >= 0)
+        {
+            for (var i = levels; i < quality && deep.Mesh.Corners.LongLength * 4 <= MaxExtraCorners; i++) deep = Refine(deep, false, ct);
+        }
+        var limits = LimitPositions(deep, single, ct);
         return new BlendMesh
         {
             Positions = limits.AsSpan(0, result.Positions.Length).ToArray(), FaceStarts = result.FaceStarts, Corners = result.Corners, Smooth = result.Smooth,
@@ -249,7 +253,8 @@ internal static class BlendSubdivision
     }
 
     /// <summary>全部四角形になったメッシュの頂点を、際限なく分けた時の位置へ動かす。</summary>
-    private static Vector3[] LimitPositions(State state, CancellationToken ct)
+    /// <param name="single">元のメッシュで 1 つの面だけが使う頂点（Blender と同じく、分けた位置のままにする）。</param>
+    private static Vector3[] LimitPositions(State state, bool[] single, CancellationToken ct)
     {
         var mesh = state.Mesh;
         var p = mesh.Positions;
@@ -266,7 +271,8 @@ internal static class BlendSubdivision
             valence[b]++;
             edgeSum[a] += p[b];
             edgeSum[b] += p[a];
-            if (sharpness[e] <= 0) continue;
+            // ここまで分けても残った鋭さは、Blender も見ない
+            if (sharpness[e] < Infinite) continue;
             crease[a].Add(b);
             crease[b].Add(a);
         }
@@ -275,7 +281,7 @@ internal static class BlendSubdivision
         for (var v = 0; v < p.Length; v++)
         {
             float n = valence[v];
-            if (n == 0 || crease[v].Count > 2 || state.Corner is not null && state.Corner[v]) result[v] = p[v];
+            if (n == 0 || crease[v].Count > 2 || v < single.Length && single[v] || state.Corner is not null && state.Corner[v]) result[v] = p[v];
             else if (crease[v].Count == 2) result[v] = (p[v] * 4 + p[crease[v].A] + p[crease[v].B]) / 6;
             else result[v] = (p[v] * (n * n) + edgeSum[v] * 4 + faceSum[v]) / (n * (n + 5));
         }

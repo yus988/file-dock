@@ -177,27 +177,36 @@ internal sealed class BlendModifiers(Func<BlendRecord, Matrix4x4> world, Func<Bl
             ct.ThrowIfCancellationRequested();
             matrix *= step;
             var current = new int[n];
-            var merged = new bool[n];
+            // 前の写しとつないだ頂点（1）、最初のものとつないだ頂点（2）
+            var merged = new byte[n];
             // 最後の写しは、頼まれていれば最初のものともつなぐ
             var closing = merge && (flags & 2) != 0 && i == count - 1 ? Twins(mesh.Positions, mesh.Positions, matrix, distanceLimit) : null;
             for (var v = 0; v < n; v++)
             {
-                if (closing is not null && closing[v] >= 0) current[v] = closing[v];
-                else if (twins is not null && twins[v] >= 0) current[v] = map[twins[v]];
+                if (closing is not null && closing[v] >= 0)
+                {
+                    current[v] = closing[v];
+                    merged[v] = 2;
+                }
+                else if (twins is not null && twins[v] >= 0)
+                {
+                    current[v] = map[twins[v]];
+                    merged[v] = 1;
+                }
                 else
                 {
                     current[v] = builder.Add(Vector3.Transform(mesh.Positions[v], matrix));
-                    continue;
                 }
-                merged[v] = true;
             }
+            // 丸ごと隣とつながった面は、隣の面と重なるので足さない
             builder.AddFaces(mesh, current, reverse: false, skip: twins is null ? null : (face, _) =>
             {
-                for (var c = mesh.FaceStarts[face]; c < mesh.FaceStarts[face + 1]; c++)
+                var side = merged[mesh.Corners[mesh.FaceStarts[face]]];
+                for (var c = mesh.FaceStarts[face] + 1; c < mesh.FaceStarts[face + 1]; c++)
                 {
-                    if (!merged[mesh.Corners[c]]) return false;
+                    if (merged[mesh.Corners[c]] != side) return false;
                 }
-                return true;
+                return side != 0;
             });
             map = current;
         }
@@ -250,7 +259,7 @@ internal sealed class BlendModifiers(Func<BlendRecord, Matrix4x4> world, Func<Bl
         while (levels > 1 && ((long)mesh.Corners.Length << 2 * (levels - 1)) * 2 > MaxSubdivided) levels--;
         if (mesh.Corners.Length * 2L > ModelLimits.MaxTriangles) return mesh;
         var flags = md.Int("flags");
-        return BlendSubdivision.Subdivide(mesh, levels, simple: md.Int("subdivType") == 1, limit: (flags & 64) == 0, useCreases: (flags & 16) != 0,
+        return BlendSubdivision.Subdivide(mesh, levels, simple: md.Int("subdivType") == 1, limit: (flags & 64) == 0, Math.Clamp(md.Int("quality", 3), 1, 6), useCreases: (flags & 16) != 0,
             sharpCorners: md.Int("boundary_smooth") == 1, ct);
     }
 
