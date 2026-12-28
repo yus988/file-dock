@@ -270,6 +270,22 @@ public sealed class DrawingViewport : UserControl
         Changed();
     }
 
+    /// <summary>(x, y) を中心に factor 倍に拡大する（ホイールと同じ）。キャプチャ用。</summary>
+    public void ZoomForCapture(double factor, double x, double y)
+    {
+        _view = _view.ZoomAt(factor, x, y, ActualWidth, ActualHeight);
+        _fitted = false;
+        Changed();
+    }
+
+    /// <summary>ドラッグで動かしたのと同じだけ移動する。キャプチャ用。</summary>
+    public void PanForCapture(double dx, double dy)
+    {
+        _view = _view.Pan(dx, dy);
+        _fitted = false;
+        Changed();
+    }
+
     private void SetFit()
     {
         _fitted = true;

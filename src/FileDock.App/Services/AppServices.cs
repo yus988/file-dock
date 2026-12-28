@@ -39,8 +39,9 @@ public sealed partial class AppServices : IDisposable
         DirectoryLister = new DirectoryLister();
         WatcherFactory = new FolderWatcherFactory(() => TimeSpan.FromSeconds(Math.Max(1, Settings.PollingIntervalSeconds)));
 
-        var icons = new IconProvider();
-        Icons = Track(icons);
+        var shellIcons = new IconProvider();
+        Track(shellIcons);
+        Icons = isCaptureMode && Capture.PlainIconProvider.Enabled ? new Capture.PlainIconProvider(shellIcons) : shellIcons;
         var thumbs = new ThumbnailProvider();
         Thumbnails = Track(thumbs);
         var clipboard = new ClipboardService();

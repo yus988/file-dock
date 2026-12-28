@@ -82,6 +82,17 @@ public partial class MainWindow
         if (IsPanelVisible(DefaultLayout.PreviewId)) TogglePanel(DefaultLayout.PreviewId);
     }
 
+    /// <summary>キャプチャ用: 左のパネルを隠し、フォルダの一覧とプレビュー（幅の比 previewRatio）だけにする。</summary>
+    internal void ShowOnlyListAndPreviewForCapture(double previewRatio)
+    {
+        foreach (var id in new[] { DefaultLayout.QuickAccessId, DefaultLayout.TagsId })
+            if (IsPanelVisible(id)) TogglePanel(id);
+        if (!IsPanelVisible(DefaultLayout.PreviewId)) TogglePanel(DefaultLayout.PreviewId);
+        if (_dock.MainLayout.Root is not Docking.DockSplit { Ratios.Count: 2 } root) return;
+        root.SetRatios([1 - previewRatio, previewRatio]);
+        _dock.MainHost.Rebuild();
+    }
+
     private void OnTogglePreviewClick(object sender, RoutedEventArgs e) => TogglePanel(DefaultLayout.PreviewId);
 
     /// <summary>最後の場所が無いとき: フォルダのタブのグループの右（ルートの右端）。</summary>

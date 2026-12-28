@@ -1,0 +1,2 @@
+{ "ListFontSize": 15, "AutoConvertDocuments": false, "PreviewAutoPlay": false, "CheckUpdatesOnStartup": false, "TabWidth": 170, "ActivePaneFrameColor": "None", "QuickLookPageList": false, "CollapsedQuickAccessSections": ["drives"],
+  "ListColumns": [ {"Id":"Name","Visible":true,"Width":250}, {"Id":"Modified","Visible":false}, {"Id":"Type","Visible":false}, {"Id":"Size","Visible":true,"Width":90}, {"Id":"Tags","Visible":false} ] }

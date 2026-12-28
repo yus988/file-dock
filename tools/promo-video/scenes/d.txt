@@ -1,0 +1,21 @@
+fps 60
+scale 3
+panels 0.66
+prepare 紹介スライド.pptx
+cursor next
+rec
+move item:印刷タイムラプス.mp4 0.5
+click
+mark video
+select 印刷タイムラプス.mp4
+move play 0.45
+click
+play 5.2 0.08
+pause
+move item:起動音.wav 0.5
+click
+mark audio
+select 起動音.wav
+move play 0.35
+click
+play 1.6 0.08

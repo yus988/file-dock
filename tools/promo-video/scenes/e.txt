@@ -1,0 +1,21 @@
+fps 60
+scale 3
+panels 0.66
+prepare 起動音.wav
+cursor play
+rec
+move item:ロボット.step 0.5
+click
+select ロボット.step
+hold 0.3
+mark space
+hold 0.35
+key Space
+mark ql
+hold 0.2
+move model:0.30,0.60 0.35
+orbit 2.6 model:0.55,0.48 model:0.74,0.60
+hold 0.2
+mark esc
+key Escape
+hold 0.35

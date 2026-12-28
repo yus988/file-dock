@@ -237,6 +237,7 @@ file-dock/
 ### 4.6.2 遅いシェル拡張の後読み・読み込まない（2026-10-23）
 
 右クリックからメニューが出るまで毎回 1〜3 秒かかった（ユーザー報告「毎回探索しているような挙動」）。メニューを出さずに組み立てだけを測る診断（`--capture-ui menutime` / `menuprofile`、パッケージの外で実行）で、遅いのは `QueryContextMenu`（シェル拡張の読み込み）と分かった。実機での内訳:
+- 紹介動画: `--capture-ui "movie:台本|出力の頭"`（`Capture/MovieCapture.cs`）は、台本どおりに操作して 1 コマずつ描き、ffmpeg で動画にする。作り方は `tools/promo-video/README.md`。環境変数 `FILEDOCK_PLAIN_ICONS=1` で、ファイルのアイコンを無地にする（撮る PC のほかのアプリのアイコンを写さない）。
 
 - TortoiseGit: Git の作業フォルダーの中で毎回 0.6〜1.5 秒（初期化で作業ツリーの状態を調べる。状態キャッシュ TGitCache は動いていなかった）。管理外のフォルダーでは 0.02〜0.06 秒。
 - Dropbox の旧式の拡張（DropboxExt64）: どのフォルダー・ファイルでも毎回 0.25〜0.3 秒（初期化）かかり、項目を 1 つも足さない（Dropbox の項目はパッケージの IExplorerCommand が出す）。

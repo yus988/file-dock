@@ -238,7 +238,7 @@ public static partial class CaptureRunner
     }
 
     /// <summary>target にフォーカスがあるときにそのキーを押したのと同じ（PreviewKeyDown → KeyDown を target から流す）。</summary>
-    private static void PressKey(UIElement target, Key key)
+    internal static void PressKey(UIElement target, Key key)
     {
         if (PresentationSource.FromVisual(target) is not { } source) return;
         var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };

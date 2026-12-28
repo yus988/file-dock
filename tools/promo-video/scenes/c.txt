@@ -1,0 +1,24 @@
+fps 60
+scale 3
+panels 0.66
+prepare 三面図.dxf
+cursor drawing:0.33,0.70
+rec
+move item:紹介スライド.pptx 0.5
+click
+mark ppt
+select 紹介スライド.pptx
+move next 0.5
+hold 0.35
+click
+page next
+hold 0.95
+click
+page next
+hold 0.95
+click
+page next
+hold 0.95
+click
+page next
+hold 0.9

@@ -33,7 +33,7 @@ public sealed record ModelLoadResult(bool Success, bool Canceled, string? Messag
 public sealed class ModelViewport : UserControl
 {
     private const double TargetFrameMs = 33;
-    private const int MaxSupersamplePixels = 5_000_000;
+    internal const int DefaultMaxSupersamplePixels = 5_000_000;
 
     private readonly Image _image;
     private readonly Border _toolbarBorder;
@@ -178,6 +178,9 @@ public sealed class ModelViewport : UserControl
     // ---- 公開の状態 ----
 
     /// <summary>表示中のモデル（無ければ null）。</summary>
+    /// <summary>止まっているときに 2 倍で描く、画素の数の上限（キャプチャで上げる）。</summary>
+    public static int MaxSupersamplePixels { get; set; } = DefaultMaxSupersamplePixels;
+
     public LoadedModel? Model => _model;
 
     public CameraState Camera => _camera;
@@ -352,6 +355,21 @@ public sealed class ModelViewport : UserControl
     {
         _camera = _camera with { Azimuth = azimuth, Elevation = Math.Clamp(elevation, -90f, 90f) };
         if (_model is not null) _camera = _camera.Fit(_model.Mesh, Aspect);
+        RequestRender(interactive: false);
+    }
+
+    /// <summary>左ドラッグで動かしたのと同じだけ回す（きれいに描く）。キャプチャ用。</summary>
+    public void OrbitForCapture(double dx, double dy)
+    {
+        _camera = _camera.Orbit(dx, dy);
+        RequestRender(interactive: false);
+    }
+
+    /// <summary>(x, y) を中心に、距離を factor 倍にする（ホイールと同じ）。キャプチャ用。</summary>
+    public void ZoomForCapture(double factor, double x, double y)
+    {
+        if (_model is null) return;
+        _camera = _camera.ZoomAt(factor, x, y, ActualWidth, ActualHeight, _model.Mesh.Bounds.Radius * 0.005f);
         RequestRender(interactive: false);
     }
 
