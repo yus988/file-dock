@@ -538,7 +538,7 @@ internal sealed class FbxDocument
                 if (got < want) break;
             }
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
             Damaged = true;
         }

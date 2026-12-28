@@ -82,7 +82,7 @@ internal sealed class FbxScene
             if (Mesh(geometry) is not { } mesh) continue;
             triangles += mesh.TriangleCount;
             ModelLimits.Check(triangles);
-            if (BuildPart(item, geometry, mesh, toModel * placement.Global) is { } part) parts.Add(part);
+            if (BuildPart(item, mesh, toModel * SkinPlacement(geometry, mesh, placement.Global)) is { } part) parts.Add(part);
             else _document.Damaged = true;
         }
         if (parts.Count == 0) throw Nothing(hidden);
@@ -338,9 +338,61 @@ internal sealed class FbxScene
         return false;
     }
 
+    /// <summary>
+    /// 骨の付いたメッシュの配置。骨の付いたメッシュは、Model の配置でなく、骨に結び付けた時の配置（Cluster）と今の骨の位置で決まる（FBX SDK も Blender も同じ）。
+    /// 曲げることはしないので、結び付けた時の配置が Model の配置と違う時だけ、そちらに置く。骨がそろって動いているなら、その動きも加える。
+    /// </summary>
+    private FbxMatrix SkinPlacement(Item geometry, FbxMesh mesh, FbxMatrix node)
+    {
+        FbxMatrix? bound = null;
+        FbxMatrix? moved = null;
+        var together = true;
+        foreach (var (skin, _) in geometry.Children)
+        {
+            if (skin.Node.Name != "Deformer" || skin.Type != "Skin") continue;
+            foreach (var (cluster, _) in skin.Children)
+            {
+                if (cluster.Node.Name != "Deformer" || cluster.Node.Child("Indexes") is null) continue;
+                // Transform は骨から見たメッシュの配置、TransformLink は骨の全体の配置（どちらも結び付けた時）
+                if (Matrix(cluster.Node.Child("Transform")) is not { } inBone || Matrix(cluster.Node.Child("TransformLink")) is not { } bone) continue;
+                bound ??= bone * inBone;
+                if (IsNear(bound.Value, node, mesh.Radius)) return node;
+                var limb = cluster.Children.Find(c => c.Item.Node.Name == "Model").Item;
+                if (limb is null) continue;
+                var now = Place(limb).Global * inBone;
+                moved ??= now;
+                together &= IsNear(moved.Value, now, mesh.Radius);
+            }
+        }
+        return together ? moved ?? bound ?? node : bound ?? node;
+
+        FbxMatrix? Matrix(FbxNode? n)
+        {
+            if (n is null) return null;
+            var m = n.ReadArray<double>(_ct);
+            if (m.Length != 16) return null;
+            var matrix = new FbxMatrix(m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]);
+            return matrix.IsFinite && matrix.Determinant != 0 ? matrix : null;
+        }
+    }
+
+    /// <summary>半径 radius の形を置いた時に、同じ所に見えるか。</summary>
+    private static bool IsNear(in FbxMatrix a, in FbxMatrix b, double radius)
+    {
+        var size = radius * Math.Max(Largest(a), Largest(b));
+        var turn = radius * Largest(new FbxMatrix(a.M00 - b.M00, a.M01 - b.M01, a.M02 - b.M02, 0, a.M10 - b.M10, a.M11 - b.M11, a.M12 - b.M12, 0,
+            a.M20 - b.M20, a.M21 - b.M21, a.M22 - b.M22, 0));
+        var shift = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Z - b.Z);
+        return turn + shift <= size * 1e-3;
+
+        static double Largest(in FbxMatrix m) => Math.Max(Math.Max(Row(m.M00, m.M01, m.M02), Row(m.M10, m.M11, m.M12)), Row(m.M20, m.M21, m.M22));
+
+        static double Row(double x, double y, double z) => Math.Abs(x) + Math.Abs(y) + Math.Abs(z);
+    }
+
     // ───────── 部品 ─────────
 
-    private ModelPart? BuildPart(Item model, Item geometry, FbxMesh mesh, FbxMatrix global)
+    private ModelPart? BuildPart(Item model, FbxMesh mesh, FbxMatrix global)
     {
         var p = Properties(model);
         var matrix = global * FbxMatrix.Translation(p.Vector("GeometricTranslation")) * FbxMatrix.Rotation(p.Vector("GeometricRotation"))

@@ -22,6 +22,9 @@ internal sealed class FbxMesh
     /// <summary>三角形ごとの、Model に直につながる画像の順の番号（6.1 まで。-1 は無し）。</summary>
     public int[]? Textures { get; init; }
 
+    /// <summary>原点から一番遠い座標の値（配置の違いが目に見えるかの目安）。</summary>
+    public required double Radius { get; init; }
+
     public int TriangleCount => Indices.Length / 3;
 
     /// <param name="damaged">範囲の外の頂点を指す面などを捨てた。</param>
@@ -112,7 +115,7 @@ internal sealed class FbxMesh
             if (remap[v] == 0) continue;
             vertices.AsSpan(v * 3, 3).CopyTo(compact.AsSpan((remap[v] - 1) * 3));
         }
-        return new FbxMesh { Vertices = compact, Indices = indices, Normals = normals, TexCoords = uvs, Materials = materials, Textures = textures };
+        return new FbxMesh { Vertices = compact, Radius = compact.Max(Math.Abs), Indices = indices, Normals = normals, TexCoords = uvs, Materials = materials, Textures = textures };
     }
 
     /// <summary>三角形ごとの番号（材質・画像）。番号そのものがデータなので、IndexToDirect でも Direct でも読み方は同じ。</summary>
