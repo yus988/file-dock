@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using FileDock.Model3D.Fusion;
 using FileDock.Model3D.Geometry;
 
 namespace FileDock.Model3D.IO;
@@ -49,7 +50,7 @@ public static class ModelLoader
     private static readonly string[] StepExtensions = [".step", ".stp", ".iges", ".igs"];
 
     /// <summary>扱える拡張子（小文字、点付き）。</summary>
-    public static IReadOnlyList<string> Extensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".fbx", ".blend", ".fdmesh"];
+    public static IReadOnlyList<string> Extensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".fbx", ".blend", ".f3d", ".fdmesh"];
 
     public static bool IsSupported(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -72,6 +73,23 @@ public static class ModelLoader
                 {
                     progress?.Report(new ModelLoadProgress("読み込み中…"));
                     raw = await Task.Run(() => FdMeshReader.Read(meshPath, ModelFormat.Step, cancellationToken), cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (owns) StepConverter.TryDelete(meshPath);
+                }
+            }
+            else if (FusionReader.IsSupported(path))
+            {
+                progress?.Report(new ModelLoadProgress("Fusion のファイルを読み込み中…"));
+                converter ??= new StepConverter(cache: new ModelCache());
+                var fusion = await Task.Run(() => FusionReader.Open(path, cancellationToken), cancellationToken).ConfigureAwait(false);
+                var (meshPath, owns) = await converter.ConvertAsync(path, progress, cancellationToken, s => fusion.WriteStep(s, cancellationToken)).ConfigureAwait(false);
+                try
+                {
+                    progress?.Report(new ModelLoadProgress("読み込み中…"));
+                    raw = await Task.Run(() => fusion.Assemble(FdMeshReader.Read(meshPath, ModelFormat.Fusion, cancellationToken), cancellationToken), cancellationToken)
+                        .ConfigureAwait(false);
                 }
                 finally
                 {

@@ -44,7 +44,9 @@ public sealed class StepConverter
     /// <summary>
     /// 変換した .fdmesh のパスを返す（キャッシュがあればそれ）。キャッシュが無いときは呼び出し側が読んだ後に消す（OwnsFile = true）。
     /// </summary>
-    public async Task<(string Path, bool OwnsFile)> ConvertAsync(string input, IProgress<ModelLoadProgress>? progress, CancellationToken cancellationToken)
+    /// <param name="writeStep">input が STEP・IGES でないとき、STEP に直して書く処理（Fusion など）。キャッシュは input で引く。</param>
+    public async Task<(string Path, bool OwnsFile)> ConvertAsync(string input, IProgress<ModelLoadProgress>? progress, CancellationToken cancellationToken,
+        Action<Stream>? writeStep = null)
     {
         var info = new FileInfo(input);
         if (!info.Exists) throw new ModelLoadException("ファイルがありません");
@@ -58,7 +60,23 @@ public sealed class StepConverter
         var temp = Path.Combine(outputFolder, $"{key}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
         try
         {
-            await RunAsync(input, temp, progress, cancellationToken).ConfigureAwait(false);
+            if (writeStep is null)
+            {
+                await RunAsync(input, temp, progress, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var step = temp + ".step";
+                try
+                {
+                    using (var stream = new FileStream(step, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16)) writeStep(stream);
+                    await RunAsync(step, temp, progress, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    TryDelete(step);
+                }
+            }
             if (Cache is null) return (temp, true);
             var path = Cache.Put(key, temp);
             return (path, false);
