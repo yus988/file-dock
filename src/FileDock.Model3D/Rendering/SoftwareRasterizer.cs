@@ -263,8 +263,111 @@ public sealed class SoftwareRasterizer
             var y0 = band * BandHeight;
             var y1 = Math.Min(H, y0 + BandHeight);
             for (var i = bandStart[band]; i < bandStart[band + 1]; i++)
-                RasterizeTriangle(bandTris[i], idx, color, depth, W, y0, y1);
+            {
+                var t = bandTris[i];
+                if (mesh.TriangleTextures is { } tt && tt[t] >= 0) RasterizeTextured(mesh, t, mesh.Textures[tt[t]], color, depth, W, y0, y1);
+                else RasterizeTriangle(t, idx, color, depth, W, y0, y1);
+            }
         });
+    }
+
+    /// <summary>
+    /// 画像を貼った三角形。画像の位置は奥行きで割って補間する（透視で歪まないように）。画像の細かさは、三角形ごとに画面での大きさに合う版を選ぶ。
+    /// 透けた画素（不透明さが半分より下）は描かない。
+    /// </summary>
+    private void RasterizeTextured(RenderMesh mesh, int t, TextureImage image, uint[] color, float[] depth, int W, int bandY0, int bandY1)
+    {
+        var idx = mesh.Indices;
+        int a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
+        float x0 = _sx[a], y0 = _sy[a], z0 = _sz[a];
+        float x1 = _sx[b], y1 = _sy[b], z1 = _sz[b];
+        float x2 = _sx[c], y2 = _sy[c], z2 = _sz[c];
+        var area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        var front = area < 0;
+        float[] cr = front ? _fr : _br, cg = front ? _fg : _bg, cb = front ? _fb : _bb;
+        float r0 = cr[a], g0 = cg[a], b0 = cb[a];
+        float r1 = cr[b], g1 = cg[b], b1 = cb[b];
+        float r2 = cr[c], g2 = cg[c], b2 = cb[c];
+        var inv = 1f / area;
+        var minX = Math.Max(0, (int)MathF.Ceiling(MathF.Min(x0, MathF.Min(x1, x2)) - 0.5f));
+        var maxX = Math.Min(W - 1, (int)MathF.Floor(MathF.Max(x0, MathF.Max(x1, x2)) - 0.5f));
+        var minY = Math.Max(bandY0, (int)MathF.Ceiling(MathF.Min(y0, MathF.Min(y1, y2)) - 0.5f));
+        var maxY = Math.Min(bandY1 - 1, (int)MathF.Floor(MathF.Max(y0, MathF.Max(y1, y2)) - 0.5f));
+        if (minX > maxX || minY > maxY) return;
+
+        float u0 = mesh.U![a], v0 = mesh.V![a], u1 = mesh.U[b], v1 = mesh.V[b], u2 = mesh.U[c], v2 = mesh.V[c];
+        var texels = MathF.Abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0)) * image.Width * image.Height;
+        var level = texels > 0 ? (int)(0.5f * MathF.Log2(texels / MathF.Max(MathF.Abs(area), 1e-6f)) + 0.3f) : 0;
+        level = Math.Clamp(level, 0, image.LevelCount - 1);
+        var pixels = image.Level(level);
+        int tw = image.WidthOf(level), th = image.HeightOf(level);
+        // 平行投影の深度（-距離）は割る数に使えないので、そのまま補間する
+        var perspective = z0 > 0 && z1 > 0 && z2 > 0;
+        if (perspective)
+        {
+            u0 *= z0; v0 *= z0;
+            u1 *= z1; v1 *= z1;
+            u2 *= z2; v2 *= z2;
+        }
+        var alphaTest = image.HasAlpha;
+
+        var a0 = (y1 - y2) * inv;
+        var a1 = (y2 - y0) * inv;
+        var px = minX + 0.5f;
+        for (var y = minY; y <= maxY; y++)
+        {
+            var py = y + 0.5f;
+            var w0 = ((x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)) * inv;
+            var w1 = ((x0 - x2) * (py - y2) - (y0 - y2) * (px - x2)) * inv;
+            var row = y * W;
+            var started = false;
+            for (var x = minX; x <= maxX; x++, w0 += a0, w1 += a1)
+            {
+                var w2 = 1f - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0)
+                {
+                    if (started) break;
+                    continue;
+                }
+                started = true;
+                var z = w0 * z0 + w1 * z1 + w2 * z2;
+                var i = row + x;
+                if (z <= depth[i]) continue;
+                var u = w0 * u0 + w1 * u1 + w2 * u2;
+                var v = w0 * v0 + w1 * v1 + w2 * v2;
+                if (perspective)
+                {
+                    var d = 1f / z;
+                    u *= d;
+                    v *= d;
+                }
+                Sample(pixels, tw, th, u, v, out var tr, out var tg, out var tb, out var ta);
+                if (alphaTest && ta < 0.5f) continue;
+                depth[i] = z;
+                color[i] = Pack(tr * (w0 * r0 + w1 * r1 + w2 * r2), tg * (w0 * g0 + w1 * g1 + w2 * g2), tb * (w0 * b0 + w1 * b1 + w2 * b2));
+            }
+        }
+    }
+
+    /// <summary>画像の色を、まわりの 4 画素をなめらかにつないで取る（範囲の外は繰り返す）。値は 0〜1。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Sample(uint[] pixels, int w, int h, float u, float v, out float r, out float g, out float b, out float a)
+    {
+        u -= MathF.Floor(u);
+        v -= MathF.Floor(v);
+        var x = u * w - 0.5f;
+        var y = (1f - v) * h - 0.5f;
+        int xi = (int)MathF.Floor(x), yi = (int)MathF.Floor(y);
+        float fx = x - xi, fy = y - yi;
+        int xa = xi < 0 ? w - 1 : Math.Min(xi, w - 1), xb = xi + 1 >= w ? 0 : xi + 1;
+        int ya = yi < 0 ? h - 1 : Math.Min(yi, h - 1), yb = yi + 1 >= h ? 0 : yi + 1;
+        uint p0 = pixels[ya * w + xa], p1 = pixels[ya * w + xb], p2 = pixels[yb * w + xa], p3 = pixels[yb * w + xb];
+        float w3 = fx * fy, w2 = fy - w3, w1 = fx - w3, w0 = 1 - fx - w2;
+        const float k = 1f / 255f;
+        r = (((p0 >> 16) & 0xFF) * w0 + ((p1 >> 16) & 0xFF) * w1 + ((p2 >> 16) & 0xFF) * w2 + ((p3 >> 16) & 0xFF) * w3) * k;
+        g = (((p0 >> 8) & 0xFF) * w0 + ((p1 >> 8) & 0xFF) * w1 + ((p2 >> 8) & 0xFF) * w2 + ((p3 >> 8) & 0xFF) * w3) * k;
+        b = ((p0 & 0xFF) * w0 + (p1 & 0xFF) * w1 + (p2 & 0xFF) * w2 + (p3 & 0xFF) * w3) * k;
+        a = ((p0 >> 24) * w0 + (p1 >> 24) * w1 + (p2 >> 24) * w2 + (p3 >> 24) * w3) * k;
     }
 
     private void RasterizeTriangle(int t, int[] idx, uint[] color, float[] depth, int W, int bandY0, int bandY1)

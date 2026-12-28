@@ -8,6 +8,8 @@ namespace FileDock.Model3D.Geometry;
 /// 2. 頂点ごとに、周りの三角形のうち面の向きの差が折れ角（既定 30°）以内のものの法線を足して、角ごとの法線にする
 ///    （平面は平らに、曲面は滑らかに）。同じ法線の角は 1 つの描画の頂点にまとめる。
 /// 3. 面の向きの差が折れ角を超える辺・三角形が 1 つしか無い辺（境界）・3 つ以上ある辺を輪郭の線にする。
+/// 部品が角ごとの法線を持つとき（FBX・Blender）は、それを使う。輪郭の線は、折れていて法線も切れている辺だけにする
+/// （粗いメッシュを滑らかに見せているところに、線を引かないため）。
 /// </summary>
 public static class RenderMeshBuilder
 {
@@ -18,7 +20,9 @@ public static class RenderMeshBuilder
     public static RenderMesh Build(RawModel model, double creaseAngleDegrees = DefaultCreaseAngleDegrees, CancellationToken cancellationToken = default)
         => Build(model.Parts, creaseAngleDegrees, cancellationToken);
 
-    public static RenderMesh Build(IReadOnlyList<ModelPart> parts, double creaseAngleDegrees = DefaultCreaseAngleDegrees, CancellationToken cancellationToken = default)
+    /// <param name="textures">画素にした画像（ModelTexture → TextureImage）。無い画像は材質の色だけで描く。</param>
+    public static RenderMesh Build(IReadOnlyList<ModelPart> parts, double creaseAngleDegrees = DefaultCreaseAngleDegrees, CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<ModelTexture, TextureImage>? textures = null)
     {
         var cosCrease = (float)Math.Cos(creaseAngleDegrees * Math.PI / 180);
         var built = new List<PartMesh>(parts.Count);
@@ -44,6 +48,17 @@ public static class RenderMeshBuilder
         var indices = new int[indexCount];
         var edges = new int[edgeCount];
         var bounds = BoundingBox.Empty;
+        var images = new List<TextureImage>();
+        var imageIndex = new Dictionary<TextureImage, int>(ReferenceEqualityComparer.Instance);
+        float[]? u = null, v = null;
+        int[]? triangleTextures = null;
+        if (textures is { Count: > 0 } && built.Any(p => p.U is not null))
+        {
+            u = new float[vertexCount];
+            v = new float[vertexCount];
+            triangleTextures = new int[indexCount / 3];
+            Array.Fill(triangleTextures, -1);
+        }
         int vOff = 0, iOff = 0, eOff = 0;
         foreach (var p in built)
         {
@@ -54,9 +69,44 @@ public static class RenderMeshBuilder
             p.NX.CopyTo(nx, vOff);
             p.NY.CopyTo(ny, vOff);
             p.NZ.CopyTo(nz, vOff);
-            Array.Fill(r, p.Color.R, vOff, n);
-            Array.Fill(g, p.Color.G, vOff, n);
-            Array.Fill(b, p.Color.B, vOff, n);
+            if (p.VertexMaterials is { } vm)
+            {
+                for (var i = 0; i < n; i++)
+                {
+                    var c = p.ColorOf(vm[i]);
+                    r[vOff + i] = c.R;
+                    g[vOff + i] = c.G;
+                    b[vOff + i] = c.B;
+                }
+            }
+            else
+            {
+                Array.Fill(r, p.Color.R, vOff, n);
+                Array.Fill(g, p.Color.G, vOff, n);
+                Array.Fill(b, p.Color.B, vOff, n);
+            }
+            if (u is not null && v is not null && triangleTextures is not null && p is { U: not null, V: not null, VertexMaterials: not null, Materials: not null })
+            {
+                p.U.CopyTo(u, vOff);
+                p.V.CopyTo(v, vOff);
+                var ofMaterial = new int[p.Materials.Count];
+                for (var m = 0; m < ofMaterial.Length; m++)
+                {
+                    ofMaterial[m] = -1;
+                    if (p.Materials[m].Texture is not { } texture || !textures!.TryGetValue(texture, out var image)) continue;
+                    if (!imageIndex.TryGetValue(image, out var id))
+                    {
+                        imageIndex[image] = id = images.Count;
+                        images.Add(image);
+                    }
+                    ofMaterial[m] = id;
+                }
+                for (var t = 0; t < p.Indices.Length / 3; t++)
+                {
+                    var material = p.VertexMaterials[p.Indices[t * 3]];
+                    if (material >= 0) triangleTextures[iOff / 3 + t] = ofMaterial[material];
+                }
+            }
             for (var i = 0; i < p.Indices.Length; i++) indices[iOff + i] = p.Indices[i] + vOff;
             for (var i = 0; i < p.Edges.Length; i++) edges[eOff + i] = p.Edges[i] + vOff;
             bounds = bounds.Union(p.Bounds);
@@ -64,11 +114,26 @@ public static class RenderMeshBuilder
             iOff += p.Indices.Length;
             eOff += p.Edges.Length;
         }
-        return new RenderMesh(x, y, z, nx, ny, nz, r, g, b, indices, edges, bounds, built.Count);
+        return new RenderMesh(x, y, z, nx, ny, nz, r, g, b, indices, edges, bounds, built.Count)
+        {
+            U = u,
+            V = v,
+            TriangleTextures = triangleTextures,
+            Textures = images,
+        };
     }
 
     private sealed record PartMesh(float[] X, float[] Y, float[] Z, float[] NX, float[] NY, float[] NZ, int[] Indices, int[] Edges,
-        BoundingBox Bounds, ModelColor Color);
+        BoundingBox Bounds, ModelColor Color)
+    {
+        /// <summary>描画の頂点ごとの材質の番号（-1 は材質なし）。材質を持たない部品は null。</summary>
+        public int[]? VertexMaterials { get; init; }
+        public IReadOnlyList<ModelMaterial>? Materials { get; init; }
+        public float[]? U { get; init; }
+        public float[]? V { get; init; }
+
+        public ModelColor ColorOf(int material) => Materials is not null && (uint)material < (uint)Materials.Count ? Materials[material].Color : Color;
+    }
 
     private static PartMesh BuildPart(ModelPart part, float cosCrease, CancellationToken ct)
     {
@@ -77,6 +142,10 @@ public static class RenderMeshBuilder
         var nv = wx.Length;
         var src = part.Indices;
         var buffer = new int[src.Length];
+        // 残した三角形の、元の番号（角ごとの法線・画像の位置・材質を引くため）
+        var attributes = part.CornerNormals is not null || part.CornerTexCoords is not null || part.TriangleMaterials is not null
+            ? new CornerAttributes(part, new int[src.Length / 3])
+            : null;
         var nt = 0;
         for (var t = 0; t < src.Length; t += 3)
         {
@@ -87,6 +156,7 @@ public static class RenderMeshBuilder
             buffer[nt * 3] = a;
             buffer[nt * 3 + 1] = b;
             buffer[nt * 3 + 2] = c;
+            if (attributes is not null) attributes.Source[nt] = t / 3;
             nt++;
         }
         var T = buffer.AsSpan(0, nt * 3).ToArray();
@@ -133,7 +203,7 @@ public static class RenderMeshBuilder
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, nv, 4096), () => new CornerScratch(), (range, _, s) =>
         {
             for (var v = range.Item1; v < range.Item2; v++)
-                uniqueCount[v] = s.Compute(v, start, corners, T, fx, fy, fz, ux, uy, uz, cosCrease, null);
+                uniqueCount[v] = s.Compute(v, start, corners, T, fx, fy, fz, ux, uy, uz, cosCrease, attributes, null);
             return s;
         }, _ => { });
         ct.ThrowIfCancellationRequested();
@@ -148,11 +218,16 @@ public static class RenderMeshBuilder
         var rny = new float[renderCount];
         var rnz = new float[renderCount];
         var outIndices = new int[T.Length];
-        var output = new CornerOutput(rx, ry, rz, rnx, rny, rnz, outIndices, baseIndex, wx, wy, wz);
+        var output = new CornerOutput(rx, ry, rz, rnx, rny, rnz, outIndices, baseIndex, wx, wy, wz)
+        {
+            U = attributes?.HasTexCoords == true ? new float[renderCount] : null,
+            V = attributes?.HasTexCoords == true ? new float[renderCount] : null,
+            Materials = attributes?.HasMaterials == true ? new int[renderCount] : null,
+        };
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, nv, 4096), () => new CornerScratch(), (range, _, s) =>
         {
             for (var v = range.Item1; v < range.Item2; v++)
-                s.Compute(v, start, corners, T, fx, fy, fz, ux, uy, uz, cosCrease, output);
+                s.Compute(v, start, corners, T, fx, fy, fz, ux, uy, uz, cosCrease, attributes, output);
             return s;
         }, _ => { });
         ct.ThrowIfCancellationRequested();
@@ -161,7 +236,7 @@ public static class RenderMeshBuilder
         var edgeLists = new ConcurrentBag<List<int>>();
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, nv, 4096), () => new EdgeScratch(), (range, _, s) =>
         {
-            for (var a = range.Item1; a < range.Item2; a++) s.Collect(a, start, corners, T, ux, uy, uz, cosCrease, baseIndex);
+            for (var a = range.Item1; a < range.Item2; a++) s.Collect(a, start, corners, T, ux, uy, uz, cosCrease, baseIndex, attributes);
             return s;
         }, s => edgeLists.Add(s.Edges));
         var edgeTotal = edgeLists.Sum(l => l.Count);
@@ -179,11 +254,80 @@ public static class RenderMeshBuilder
             if (uniqueCount[v] == 0) continue;
             bounds = bounds.Include(new System.Numerics.Vector3(wx[v], wy[v], wz[v]));
         }
-        return new PartMesh(rx, ry, rz, rnx, rny, rnz, outIndices, edges, bounds, part.Color ?? ModelColor.Default);
+        return new PartMesh(rx, ry, rz, rnx, rny, rnz, outIndices, edges, bounds, part.Color ?? ModelColor.Default)
+        {
+            VertexMaterials = output.Materials,
+            Materials = part.Materials,
+            U = output.U,
+            V = output.V,
+        };
+    }
+
+    /// <summary>部品の角ごとの法線・画像の位置と、三角形ごとの材質を、残した三角形の角の番号で引く。</summary>
+    private sealed class CornerAttributes
+    {
+        private readonly float[]? _normals;
+        private readonly float[]? _texCoords;
+        private readonly int[]? _materials;
+        private readonly int _materialCount;
+
+        public CornerAttributes(ModelPart part, int[] source)
+        {
+            Source = source;
+            if (part.CornerNormals is { } n && n.Length == part.Indices.Length * 3) _normals = n;
+            if (part.CornerTexCoords is { } t && t.Length == part.Indices.Length * 2) _texCoords = t;
+            if (part.TriangleMaterials is { } m && m.Length == part.TriangleCount && part.Materials is { Count: > 0 }) _materials = m;
+            _materialCount = part.Materials?.Count ?? 0;
+        }
+
+        public int[] Source { get; }
+
+        public bool HasNormals => _normals is not null;
+
+        public bool HasTexCoords => _texCoords is not null;
+
+        public bool HasMaterials => _materials is not null;
+
+        /// <summary>角の法線（単位の長さ）。無い・長さ 0 なら false。</summary>
+        public bool Normal(int corner, out float x, out float y, out float z)
+        {
+            x = y = z = 0;
+            if (_normals is null) return false;
+            var i = (Source[corner / 3] * 3 + corner % 3) * 3;
+            x = _normals[i];
+            y = _normals[i + 1];
+            z = _normals[i + 2];
+            var length = MathF.Sqrt(x * x + y * y + z * z);
+            if (!(length > 1e-6f) || !float.IsFinite(length)) return false;
+            x /= length;
+            y /= length;
+            z /= length;
+            return true;
+        }
+
+        public (float U, float V) TexCoord(int corner)
+        {
+            if (_texCoords is null) return default;
+            var i = (Source[corner / 3] * 3 + corner % 3) * 2;
+            float u = _texCoords[i], v = _texCoords[i + 1];
+            return (float.IsFinite(u) ? u : 0, float.IsFinite(v) ? v : 0);
+        }
+
+        public int Material(int corner)
+        {
+            if (_materials is null) return -1;
+            var m = _materials[Source[corner / 3]];
+            return (uint)m < (uint)_materialCount ? m : -1;
+        }
     }
 
     private sealed record CornerOutput(float[] X, float[] Y, float[] Z, float[] NX, float[] NY, float[] NZ, int[] Indices, int[] Base,
-        float[] WX, float[] WY, float[] WZ);
+        float[] WX, float[] WY, float[] WZ)
+    {
+        public float[]? U { get; init; }
+        public float[]? V { get; init; }
+        public int[]? Materials { get; init; }
+    }
 
     /// <summary>頂点 1 つ分の角の法線を求める作業領域（スレッドごと）。</summary>
     private sealed class CornerScratch
@@ -192,9 +336,10 @@ public static class RenderMeshBuilder
         private float[] _ny = new float[32];
         private float[] _nz = new float[32];
         private int[] _local = new int[32];
+        private (float U, float V, int Material)[] _extra = new (float, float, int)[32];
 
         public int Compute(int v, int[] start, int[] corners, int[] T, float[] fx, float[] fy, float[] fz, float[] ux, float[] uy, float[] uz,
-            float cosCrease, CornerOutput? output)
+            float cosCrease, CornerAttributes? attributes, CornerOutput? output)
         {
             int s = start[v], e = start[v + 1], d = e - s;
             if (d == 0) return 0;
@@ -205,6 +350,7 @@ public static class RenderMeshBuilder
                 _ny = new float[size];
                 _nz = new float[size];
                 _local = new int[size];
+                _extra = new (float, float, int)[size];
             }
             var unique = 0;
             for (var i = 0; i < d; i++)
@@ -212,7 +358,14 @@ public static class RenderMeshBuilder
                 var ti = corners[s + i] / 3;
                 float sx = 0, sy = 0, sz = 0;
                 var degenerate = ux[ti] == 0 && uy[ti] == 0 && uz[ti] == 0;
-                for (var j = 0; j < d; j++)
+                (float U, float V, int Material) extra = default;
+                if (attributes is not null)
+                {
+                    var (eu, ev) = attributes.TexCoord(corners[s + i]);
+                    extra = (eu, ev, attributes.Material(corners[s + i]));
+                }
+                var given = attributes is not null && attributes.Normal(corners[s + i], out sx, out sy, out sz);
+                for (var j = 0; j < d && !given; j++)
                 {
                     var tj = corners[s + j] / 3;
                     if (degenerate || i == j || ux[ti] * ux[tj] + uy[ti] * uy[tj] + uz[ti] * uz[tj] >= cosCrease)
@@ -240,7 +393,7 @@ public static class RenderMeshBuilder
                 for (var k = 0; k < i; k++)
                 {
                     if (_local[k] < 0) continue;
-                    if (_nx[k] * sx + _ny[k] * sy + _nz[k] * sz > SameNormalDot)
+                    if (_nx[k] * sx + _ny[k] * sy + _nz[k] * sz > SameNormalDot && (attributes is null || _extra[k] == extra))
                     {
                         found = _local[k];
                         break;
@@ -249,6 +402,7 @@ public static class RenderMeshBuilder
                 _nx[i] = sx;
                 _ny[i] = sy;
                 _nz[i] = sz;
+                _extra[i] = extra;
                 if (found >= 0)
                 {
                     _local[i] = -1;
@@ -266,6 +420,9 @@ public static class RenderMeshBuilder
                     output.NX[id] = sx;
                     output.NY[id] = sy;
                     output.NZ[id] = sz;
+                    if (output.U is not null) output.U[id] = extra.U;
+                    if (output.V is not null) output.V[id] = extra.V;
+                    if (output.Materials is not null) output.Materials[id] = extra.Material;
                 }
                 unique++;
             }
@@ -280,7 +437,8 @@ public static class RenderMeshBuilder
 
         public List<int> Edges { get; } = [];
 
-        public void Collect(int a, int[] start, int[] corners, int[] T, float[] ux, float[] uy, float[] uz, float cosCrease, int[] baseIndex)
+        public void Collect(int a, int[] start, int[] corners, int[] T, float[] ux, float[] uy, float[] uz, float cosCrease, int[] baseIndex,
+            CornerAttributes? attributes)
         {
             int s = start[a], e = start[a + 1];
             var n = 0;
@@ -309,6 +467,8 @@ public static class RenderMeshBuilder
                 {
                     int t1 = _pairs[i0].Tri, t2 = _pairs[i0 + 1].Tri;
                     feature = ux[t1] * ux[t2] + uy[t1] * uy[t2] + uz[t1] * uz[t2] < cosCrease;
+                    if (feature && attributes is { HasNormals: true })
+                        feature = NormalsDiffer(attributes, T, t1, t2, a) || NormalsDiffer(attributes, T, t1, t2, _pairs[i0].Other);
                 }
                 else
                 {
@@ -323,6 +483,14 @@ public static class RenderMeshBuilder
                 i0 = i1;
             }
         }
+
+        /// <summary>辺の両側の三角形の、頂点 v での法線が切れているか（10° 以上）。</summary>
+        private static bool NormalsDiffer(CornerAttributes attributes, int[] T, int t1, int t2, int v)
+            => !attributes.Normal(CornerOf(T, t1, v), out var x1, out var y1, out var z1)
+                || !attributes.Normal(CornerOf(T, t2, v), out var x2, out var y2, out var z2)
+                || x1 * x2 + y1 * y2 + z1 * z2 < 0.985f;
+
+        private static int CornerOf(int[] T, int t, int v) => t * 3 + (T[t * 3] == v ? 0 : T[t * 3 + 1] == v ? 1 : 2);
 
         private sealed class PairComparer : IComparer<(int Other, int Tri)>
         {

@@ -8,13 +8,13 @@ namespace FileDock.Model3D.IO;
 /// <summary>読み込んで描画用に整えたモデル。</summary>
 public sealed class LoadedModel
 {
-    internal LoadedModel(string path, RawModel raw, RenderMesh mesh, TimeSpan readTime, TimeSpan prepareTime)
+    internal LoadedModel(string path, RawModel raw, RenderMesh mesh, IReadOnlyList<string> notes, TimeSpan readTime, TimeSpan prepareTime)
     {
         Path = path;
         Format = raw.Format;
         DefaultUp = raw.DefaultUp;
         UnitsAssumed = raw.UnitsAssumed;
-        Notes = raw.Notes;
+        Notes = notes;
         PartCount = raw.Parts.Count;
         SourceTriangleCount = raw.TriangleCount;
         Mesh = mesh;
@@ -126,15 +126,21 @@ public static class ModelLoader
         progress?.Report(new ModelLoadProgress("形を整えています…"));
         sw.Restart();
         RenderMesh mesh;
+        var notes = raw.Notes;
         try
         {
-            mesh = await Task.Run(() => RenderMeshBuilder.Build(raw, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+            (mesh, var failed) = await Task.Run(() =>
+            {
+                var textures = TextureDecoder.DecodeAll(raw.Parts, cancellationToken, out var missing);
+                return (RenderMeshBuilder.Build(raw.Parts, cancellationToken: cancellationToken, textures: textures), missing);
+            }, cancellationToken).ConfigureAwait(false);
+            if (failed > 0) notes = [.. notes, $"読めない画像が {failed} 枚あります（材質の色で表示）"];
         }
         catch (OutOfMemoryException ex)
         {
             throw new ModelLoadException("メモリが足りないため表示できません", ex);
         }
         if (mesh.TriangleCount == 0) throw new ModelLoadException("表示できる三角形がありません（すべて潰れています）");
-        return new LoadedModel(path, raw, mesh, readTime, sw.Elapsed);
+        return new LoadedModel(path, raw, mesh, notes, readTime, sw.Elapsed);
     }
 }

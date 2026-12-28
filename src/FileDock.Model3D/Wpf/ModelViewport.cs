@@ -411,7 +411,9 @@ public sealed class ModelViewport : UserControl
         var (w, d, h) = _camera.Up == UpAxis.Z ? (size.X, size.Y, size.Z) : (size.X, size.Z, size.Y);
         _infoText.Text = string.Format(CultureInfo.InvariantCulture, "{0:N0} 三角形 · {1} × {2} × {3} mm",
             model.Mesh.TriangleCount, FormatLength(w), FormatLength(d), FormatLength(h));
-        _infoBorder.ToolTip = model.UnitsAssumed ? "幅 × 奥行き × 高さ（単位をファイルが持たないため mm とみなしています）" : "幅 × 奥行き × 高さ";
+        if (model.Notes.Count > 0) _infoText.Text += " · 一部未反映";
+        var tip = model.UnitsAssumed ? "幅 × 奥行き × 高さ（単位をファイルが持たないため mm とみなしています）" : "幅 × 奥行き × 高さ";
+        _infoBorder.ToolTip = string.Join('\n', [tip, .. model.Notes]);
         _infoBorder.Visibility = Visibility.Visible;
     }
 

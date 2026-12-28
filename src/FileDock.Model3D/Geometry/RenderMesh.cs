@@ -39,6 +39,15 @@ public sealed class RenderMesh
     /// <summary>三角形ごとに 3 つの頂点番号。</summary>
     public int[] Indices { get; }
 
+    /// <summary>頂点ごとの画像の位置（左下が 0,0）。画像を貼る三角形が無ければ null。</summary>
+    public float[]? U { get; init; }
+    public float[]? V { get; init; }
+
+    /// <summary>三角形ごとの Textures の番号（-1 は画像なし）。</summary>
+    public int[]? TriangleTextures { get; init; }
+
+    public IReadOnlyList<TextureImage> Textures { get; init; } = [];
+
     /// <summary>輪郭の線（折れ角の大きい辺と境界の辺）。2 つずつの頂点番号。</summary>
     public int[] Edges { get; }
 
