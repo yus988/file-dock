@@ -11,7 +11,7 @@ public enum PreviewKind
     Text,
     /// <summary>PDF（ページを描画する）。</summary>
     Pdf,
-    /// <summary>3D モデル（STL・OBJ・3MF・STEP・IGES。回して見る）。</summary>
+    /// <summary>3D モデル（STL・OBJ・3MF・STEP・IGES・FBX・Blender・Fusion。回して見る）。</summary>
     Model3D,
     /// <summary>2 次元の図面（DXF。動かして・拡大して見る）。</summary>
     Drawing,
@@ -53,7 +53,7 @@ public static class PreviewClassifier
 
     // 中身を見るまでもなくテキストではないもの（サムネイルを出す）
     private static readonly HashSet<string> BinaryExtensions = Set(
-        "psd", "psb", "fbx", "exe", "dll", "msi", "lnk", "url", "db", "sqlite", "bin", "dat", "woff", "woff2", "blend");
+        "psd", "psb", "exe", "dll", "msi", "lnk", "url", "db", "sqlite", "bin", "dat", "woff", "woff2");
 
     // PDF に変換してページで見る文書。.emf・.wmf は WIC では読めないので同じ道で出す
     private static readonly HashSet<string> DocumentExtensions = Set(
@@ -73,7 +73,7 @@ public static class PreviewClassifier
     private static readonly HashSet<string> FontExtensions = Set("ttf", "otf", "ttc", "otc");
 
     // 3D モデル（回して見る）。".obj" は C / C++ のオブジェクト ファイル（バイナリ）とも重なるので中身で分ける（Classify）
-    private static readonly HashSet<string> Model3DExtensions = Set("stl", "3mf", "step", "stp", "iges", "igs");
+    private static readonly HashSet<string> Model3DExtensions = Set("stl", "3mf", "step", "stp", "iges", "igs", "fbx", "blend", "f3d");
 
     /// <summary>拡張子で決まれば種類を返す。決まらなければ null（中身の先頭を LooksLikeText で調べる）。</summary>
     public static PreviewKind? FromExtension(string path)

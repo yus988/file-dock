@@ -121,7 +121,7 @@ public sealed class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "3D モデル・図面を開く",
-            Filter = "3D モデル・図面|*.stl;*.obj;*.3mf;*.step;*.stp;*.iges;*.igs;*.dxf|すべてのファイル|*.*",
+            Filter = "3D モデル・図面|*.stl;*.obj;*.3mf;*.step;*.stp;*.iges;*.igs;*.fbx;*.blend;*.f3d;*.dxf|すべてのファイル|*.*",
         };
         if (_pathText.Text is { Length: > 0 } current && Path.GetDirectoryName(current) is { } dir && Directory.Exists(dir))
             dialog.InitialDirectory = dir;

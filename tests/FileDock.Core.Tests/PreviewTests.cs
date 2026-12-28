@@ -20,6 +20,9 @@ public class PreviewClassifierTests
     [InlineData(@"C:\a\body.stp", PreviewKind.Model3D)]
     [InlineData(@"C:\a\body.iges", PreviewKind.Model3D)]
     [InlineData(@"C:\a\body.igs", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\character.FBX", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\scene.blend", PreviewKind.Model3D)]
+    [InlineData(@"C:\a\case.f3d", PreviewKind.Model3D)]
     [InlineData(@"C:\a\plan.DXF", PreviewKind.Drawing)]
     public void FromExtension_KnownTypes(string path, PreviewKind expected)
     {

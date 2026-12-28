@@ -7,7 +7,7 @@ using FileDock.Model3D.Wpf;
 namespace FileDock.App.Views;
 
 /// <summary>
-/// プレビューの 3D モデル（DESIGN 4.14）: STL・OBJ・3MF・STEP・IGES を回して見る（ModelViewport。CPU のソフトウェア描画）。
+/// プレビューの 3D モデル（DESIGN 4.14）: STL・OBJ・3MF・STEP・IGES・FBX・Blender・Fusion を回して見る（ModelViewport。CPU のソフトウェア描画）。
 /// 読み込みは UI スレッドの外で、選択が変わったら取り消す（STEP の変換プログラムも止める）。
 /// 読めなければ一行の注記と、シェルのサムネイルがあればそれを出す。ツールバーの「ビューアーで開く」で FileDock3D.exe を開く。
 /// </summary>
