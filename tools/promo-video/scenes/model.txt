@@ -1,0 +1,22 @@
+fps 60
+scale 1.8
+panels 0.76
+prepare 起動音.wav
+cursor play
+play 1.0 0.3
+pause
+rec
+mark start
+move item:歯車.stl 0.28
+click
+mark stl
+select 歯車.stl
+move model:0.36,0.62 0.25
+orbit 0.9 model:0.58,0.50 model:0.72,0.66
+move item:ロボット.step 0.3
+click
+mark step
+select ロボット.step
+move model:0.30,0.60 0.25
+orbit 1.4 model:0.60,0.52 model:0.80,0.60
+orbit 1.0 model:0.60,0.46 model:0.42,0.60

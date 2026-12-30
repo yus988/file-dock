@@ -1,9 +1,7 @@
 fps 60
 scale 1.8
 panels 0.76
-prepare 歯車.stl
-cursor model:0.36,0.62
-orbit 0.2 model:0.58,0.50 model:0.72,0.66
+cursor 330,330
 rec
 mark start
 move item:完成イメージ.jpg 0.28

@@ -20,4 +20,4 @@ mark audio
 select 起動音.wav
 move play 0.25
 click
-play 1.5 0.15
+play 1.0 0.15

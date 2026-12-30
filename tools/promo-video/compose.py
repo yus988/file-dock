@@ -1,5 +1,5 @@
 """撮ったコマ（ウィンドウ全体。拡大はしない）に、カーソル・字幕を重ねて 1 本の動画にする。
-使い方: python compose.py <作業フォルダ> [--only a,b] [--fps 60] [--still 秒,秒…] [--out 名前] [--reuse]
+使い方: python compose.py <作業フォルダ> [--only files,model] [--fps 60] [--still 秒,秒…] [--out 名前] [--reuse]
 """
 import sys, json, math, subprocess, os
 from concurrent.futures import ProcessPoolExecutor
@@ -15,21 +15,22 @@ TEAL, DARK, ORG = (31, 181, 168), (24, 29, 38), (255, 138, 60)
 clamp = lambda t: max(0.0, min(1.0, t))
 
 # 場面ごとの字幕（目印, 目印からの秒, (日本語, 英語), 右の札）。札は、どちらの言葉でも通じる形式の名前にする
+FILES = ('いろいろなファイルが、クリックだけで見える', 'Click a file to see what is inside. No need to open it')
+SLIDES = ('PowerPoint は、その場でめくれる', 'Flip through PowerPoint slides in place')
+MEDIA = ('動画も音声も、その場で再生', 'Play video and audio in place')
 MODEL = ('3D モデルを、ぐりぐり回せる', 'Spin 3D models with your mouse')
-CLICK = ('開かずに、クリックだけで見える', 'Just click to preview. No need to open the file')
-SLIDE = ('PowerPoint は、その場でめくれる', 'Flip through PowerPoint slides in place')
-PLAY = ('動画も音声も、その場で再生', 'Play video and audio in place')
 SPACE = ('スペースキーで、大きく表示', 'Press Space for a larger view')
-SPLIT = ('タブをドラッグして、画面を分割', 'Drag tabs to split the window')
+SPLIT = ('もちろん、タブで画面分割も', 'Split the window with tabs, too')
 SCENES = {
- 'a': [('step', 0, MODEL, 'STEP'), ('stl', 0, MODEL, 'STL')],
- 'b': [('start', 0, CLICK, 'JPG'), ('excel', 0, CLICK, 'Excel'), ('pdf', 0, CLICK, 'PDF'), ('dxf', 0, CLICK, 'DXF')],
- 'c': [('start', 0, SLIDE, None)],
- 'd': [('start', 0, PLAY, 'MP4'), ('audio', 0, PLAY, 'WAV')],
- 'e': [('start', 0, SPACE, None)],
- 'f': [('tabs', 0, SPLIT, None)],
+ 'files': [('start', 0, FILES, 'JPG'), ('excel', 0, FILES, 'Excel'), ('pdf', 0, FILES, 'PDF'), ('dxf', 0, FILES, 'DXF')],
+ 'slides': [('start', 0, SLIDES, None)],
+ 'media': [('start', 0, MEDIA, 'MP4'), ('audio', 0, MEDIA, 'WAV')],
+ 'model': [('start', 0, MODEL, 'STL'), ('step', 0, MODEL, 'STEP')],
+ 'space': [('start', 0, SPACE, None)],
+ 'split': [('start', 0, SPLIT, None)],
 }
-ORDER = ['a', 'b', 'c', 'd', 'e', 'f']; TITLE, SLIDE_IN, END = 2.3, 0.4, 2.6      # 最初のタイトル、そこから窓が出てくる間、最後のカード
+# 順番（2026-12-30 ユーザー指示）: 最初は「強力なプレビュー機能」と、いろいろなファイルが見えること。3D は後の見せ場、タブの分割は最後の補足
+ORDER = ['files', 'slides', 'media', 'model', 'space', 'split']; TITLE, SLIDE_IN, END = 2.3, 0.4, 2.6      # 最初のタイトル、そこから窓が出てくる間、最後のカード
 
 def font(size, black=True): return ImageFont.truetype(FONT if black else FONTB, size)
 
@@ -62,7 +63,7 @@ def endcard():
     r = Image.open(f'{P}/render/cut/front-c.png'); r = r.resize((int(r.width*900/r.height), 900), Image.LANCZOS)
     return im, r, app_icon(190)
 
-SQUEEZE = {'d': 0.12}                          # 何も動かない間を、この秒数までに詰める（読み込みを待った所）
+SQUEEZE = {'media': 0.12, 'model': 0.12}                          # 何も動かない間を、この秒数までに詰める（読み込みを待った所）
 def load(name):
     j = json.load(open(f'{P}/out/{name}.json')); limit = SQUEEZE.get(name)
     if limit:
@@ -107,7 +108,7 @@ def render_scene(a):
         for m, (t0, im, tx) in enumerate(caps):               # 字幕（同じ文が続く間は動かさず、右の札だけ替える）
             t1 = caps[m + 1][0] if m + 1 < len(caps) else 1e9
             if not (t0 <= t < t1): continue
-            same = m > 0 and caps[m - 1][2] == tx; first = name == 'a' and m == 0
+            same = m > 0 and caps[m - 1][2] == tx; first = name == ORDER[0] and m == 0
             e = 1 if first else 1 - (1 - clamp((t - t0)/0.2))**3
             if same:
                 f.paste(im.crop((0, 0, 1300, SY)), (0, 0), im.crop((0, 0, 1300, SY))); r = im.crop((1300, 0, W, SY)); r.putalpha(r.getchannel('A').point(lambda v: int(v*e))); f.paste(r, (1300, int(16*(1 - e))), r)
@@ -139,8 +140,8 @@ def render_title(a):
     raw = subprocess.run([FF, '-loglevel', 'error', '-i', f'{P}/comp/{ORDER[0]}.mkv', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, check=True).stdout
     first = Image.frombytes('RGB', (W, H), raw); stage = first.crop((SX, SY, SX + SW, SY + SH)); head = first.crop((0, 0, W, SY))
     txt = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt); ico = app_icon(200); txt.paste(ico, (108, 262), ico)
-    d.text((344, 362), 'FileDock', font=font(156), fill='white', anchor='lm'); d.text((116, 566), '開かずに、中身が見える', font=font(70), fill='white', anchor='lm'); d.text((116, 664), 'Windows 用ファイラー', font=font(70), fill='white', anchor='lm')
-    d.text((118, 756), 'A file manager for Windows with instant previews', font=font(38, False), fill=(176, 206, 214, 255), anchor='lm')
+    d.text((344, 362), 'FileDock', font=font(156), fill='white', anchor='lm'); d.text((116, 566), '強力なプレビュー機能を搭載', font=font(70), fill='white', anchor='lm'); d.text((116, 664), 'Windows 用ファイラー', font=font(70), fill='white', anchor='lm')
+    d.text((118, 756), 'A Windows file manager with powerful previews', font=font(38, False), fill=(176, 206, 214, 255), anchor='lm')
     icons = [file_icon(*x) for x in ICONS]
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
     for i in range(round((TITLE + SLIDE_IN)*fps)):
