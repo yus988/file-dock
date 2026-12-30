@@ -1,5 +1,5 @@
 """音ありの版を作る: compose.py が書いた無音の動画に、BGM・操作の音・再生している動画と音声の音を付ける（映像はそのまま写す）。
-使い方: python sound.py <作業フォルダ> [--in 名前] [--out 名前] [--click mouse|soft|crisp]（--compare で、クリックの音だけの聴き比べを書く）
+使い方: python sound.py <作業フォルダ> [--in 名前] [--out 名前]（--compare で、クリックの音だけの聴き比べを書く）
 音はすべてここで合成する（素材集は使わない）。BGM は 1 小節の長さを動画に合わせ、最後のカードがちょうど 12 小節目の頭に来る。調は、見本の「起動音」と同じハ長調。
 """
 import sys, subprocess, wave, re
@@ -24,6 +24,8 @@ MODES = {   # (Hz, 響きの長さ ms, 強さ)
  'key':   [(120, 16., 1.00), (240, 11., 0.85), (520, 7.0, 0.60), (1100, 4.5, 0.42), (2100, 3.0, 0.32), (3600, 2.0, 0.22), (6200, 1.2, 0.12)],
  'wheel': [(620, 2.6, 0.55), (1500, 2.2, 0.90), (2900, 1.6, 0.80), (4800, 1.1, 0.45), (8000, 0.7, 0.20)],
 }
+# 役割で分ける（2026-12-30 ユーザー指示。soft は使わない）: ファイルを選ぶ・タブをつかむ = mouse、プレビューの中の操作（シート・ページ送り・再生・3D を回す）= crisp
+ROLE = {'list': 'mouse', 'view': 'crisp'}
 def knock(modes, rng, scale=1.0, gaps=((0, 1.0), (1.7, 0.45))):
     n = int(SR*0.09); out = np.zeros(n); t = np.arange(n)/SR
     for ms, g in gaps:                                         # 衝撃ごとに、響きの位相を変える（同じ波を重ねると音程が出る）
@@ -116,12 +118,15 @@ def music(total, end_at):
 def sound_of(path):
     return np.frombuffer(subprocess.run([FF, '-loglevel', 'error', '-i', path, '-vn', '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout, '<f4').astype(float)
 def timeline():
-    """操作と再生の時刻（秒）。(種類, 時刻, 画面の左右 -1〜1 か、長さ)"""
+    """操作と再生の時刻（秒）。(種類, 時刻, 画面の左右 -1〜1 か、長さ, クリックの役割)"""
     ev, at = [], c.TITLE + c.SLIDE_IN
     for name in c.ORDER:
         j = c.load(name); fr, fps = j['frames'], j['fps']; press = [i for i in range(1, len(fr)) if fr[i][3] and not fr[i - 1][3]]
         for i in range(1, len(fr)):
-            if fr[i][3] != fr[i - 1][3]: ev.append(('down' if fr[i][3] else 'up', at + i/fps, 2*fr[i][1]*j['scale']/j['width'] - 1))
+            if fr[i][3] == fr[i - 1][3]: continue
+            x = 2*fr[i][1]*j['scale']/j['width'] - 1
+            if fr[i][3]: role = 'list' if name == 'split' or x < -0.6 else 'view'      # 左の一覧か、プレビューか（split は、タブと一覧しか触らない）。離す音は、押した時と同じ役割
+            ev.append(('down' if fr[i][3] else 'up', at + i/fps, x, role))
         change = [i for i in range(1, len(fr)) if fr[i][0] != fr[i - 1][0]]; still = lambda k: next((i for i in range(k + 2, len(fr)) if all(fr[min(i + q, len(fr) - 1)][0] == fr[i][0] for q in range(8))), len(fr))
         if name == 'files':                                    # ホイール: PDF のページ送りと、図面の拡大。動いている間に、同じ量ごとに 1 目盛り
             for m, count in (('pdf', 11), ('dxf', 8)):
@@ -146,9 +151,9 @@ if __name__ == '__main__':
             im = c.background(); d = c.ImageDraw.Draw(im); d.text((960, 470), 'ABC'[s], font=c.font(420), fill='white', anchor='mm'); d.text((960, 800), ('本物のマウスに近い', '丸くて柔らかい', '軽くて歯切れがよい')[s], font=c.font(70), fill='white', anchor='mm'); im.save(f'{P}/comp/click{s}.png'); lst += f"file 'click{s}.png'\nduration 2.5\n"
         write(f'{P}/comp/click.wav', x); open(f'{P}/comp/click.txt', 'w').write(lst + "file 'click2.png'\n"); out = f'{P}/クリック音の聴き比べ.mp4'
         subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-i', f'{P}/comp/click.txt', '-i', f'{P}/comp/click.wav', '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', '7.5', '-movflags', '+faststart', out], check=True); print(out); sys.exit()
-    kind = opt('--click', 'mouse'); ev, end_at = timeline(); total = end_at + c.END; n = int(SR*total); fx, media, duck = np.zeros((n, 2)), np.zeros((n, 2)), np.zeros(n); rng = np.random.default_rng(12); t = np.arange(n)/SR
-    for what, at, v in ev:
-        if what in ('down', 'up'): add(fx, at, db(-7)*click(kind, what == 'up', rng)*(1 + np.array([-0.18, 0.18])*v))
+    ev, end_at = timeline(); total = end_at + c.END; n = int(SR*total); fx, media, duck = np.zeros((n, 2)), np.zeros((n, 2)), np.zeros(n); rng = np.random.default_rng(12); t = np.arange(n)/SR
+    for what, at, v, *role in ev:
+        if what in ('down', 'up'): add(fx, at, db(-7)*click(ROLE[role[0]], what == 'up', rng)*(1 + np.array([-0.18, 0.18])*v))
         elif what == 'wheel': add(fx, at, db(-23)*(1 + 0.15*rng.standard_normal())*room(knock(MODES['wheel'], rng, 1, ((0, 1.0),)), rng))
         elif what in ('key', 'keyup'): add(fx, at, db(-11 if what == 'key' else -19)*room(knock(MODES['key'], rng, 1.25 if what == 'keyup' else 1.0, ((0, 0.7), (3.5, 1.0))), rng))
         else:
