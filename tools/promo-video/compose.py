@@ -1,7 +1,7 @@
 """撮ったコマ（ウィンドウ全体。拡大はしない）に、カーソル・字幕を重ねて 1 本の動画にする。
-使い方: python compose.py <作業フォルダ> [--only a,b] [--fps 60] [--still 秒,秒…] [--out 名前] [--reuse] [--samples 見本のフォルダ]
+使い方: python compose.py <作業フォルダ> [--only a,b] [--fps 60] [--still 秒,秒…] [--out 名前] [--reuse]
 """
-import sys, json, math, subprocess, os, wave
+import sys, json, math, subprocess, os
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -30,7 +30,6 @@ SCENES = {
  'f': [('tabs', 0, SPLIT, None)],
 }
 ORDER = ['a', 'b', 'c', 'd', 'e', 'f']; TITLE, SLIDE_IN, END = 2.3, 0.4, 2.6      # 最初のタイトル、そこから窓が出てくる間、最後のカード
-SAMPLES = opt('--samples', 'C:/Sample/卓上ロボット')                              # 再生の音は、見本のファイルそのものから取る
 
 def font(size, black=True): return ImageFont.truetype(FONT if black else FONTB, size)
 
@@ -157,37 +156,6 @@ def render_title(a):
         enc.stdin.write(f.tobytes())
     enc.stdin.close(); enc.wait(); return 'title', TITLE + SLIDE_IN
 
-# ---- 音: 押す・離すの「カチッ」と、動画・音声を再生している間の本物の音だけ ----
-SR = 48000
-def tick(kind, seed):
-    rng = np.random.default_rng(seed); n = int(SR*(0.09 if kind == 'key' else 0.045)); t = np.arange(n)/SR; k = 1 + 0.05*rng.standard_normal()
-    noise = rng.standard_normal(n); noise -= np.convolve(noise, np.ones(9)/9, 'same')          # 低い成分を抜いた、ごく短い雑音
-    if kind == 'key': return 0.10*noise*np.exp(-t*420) + 0.30*np.sin(2*np.pi*190*k*t)*np.exp(-t*70) + 0.10*np.sin(2*np.pi*610*k*t)*np.exp(-t*160)
-    f, g = (2350, 1.0) if kind == 'down' else (3050, 0.62)
-    return g*(0.16*noise*np.exp(-t*900) + 0.13*np.sin(2*np.pi*f*k*t)*np.exp(-t*330) + 0.05*np.sin(2*np.pi*f*0.43*k*t)*np.exp(-t*240))
-def sound_of(path):
-    return np.frombuffer(subprocess.run([FF, '-loglevel', 'error', '-i', path, '-vn', '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout, '<f4').astype(float)
-def build_sound(names, out):
-    clips = [load(n) for n in names]; total = TITLE + SLIDE_IN + sum(len(j['frames'])/j['fps'] for j in clips) + END; mix = np.zeros(int(total*SR) + SR); at = TITLE + SLIDE_IN; seed = 0
-    def add(t, x): i = int(t*SR); mix[i:i + len(x)] += x[:max(0, len(mix) - i)]
-    for name, j in zip(names, clips):
-        fr = j['frames']; before = 0
-        for i, f in enumerate(fr):
-            if f[3] != before: seed += 1; add(at + i/j['fps'], 1.1*tick('down' if f[3] else 'up', seed)); before = f[3]
-        for m in j['marks']:
-            t = m['frame']/j['fps']
-            if m['name'] == 'key': seed += 1; add(at + t, 0.35*tick('key', seed))
-            for mark_, file, gain in (('playvideo', '印刷タイムラプス.mp4', 0.60), ('playaudio', '起動音.wav', 0.65)):
-                if m['name'] != mark_: continue
-                x = gain*sound_of(f'{SAMPLES}/{file}')
-                stop = next((k for k in range(m['frame'] + 1, len(fr)) if all(fr[min(k + q, len(fr) - 1)][0] == fr[k][0] for q in range(10))), len(fr))/j['fps'] - t   # 絵が止まる所 = 再生を止めた所
-                n = int(stop*SR); fade = int(0.18*SR); x = x[:n + fade].copy()
-                if len(x) > n: x[n:] *= np.linspace(1, 0, len(x) - n)**2
-                add(at + t, x); print('音', mark_, round(at + t, 2), '〜', round(at + t + stop, 2), '秒')
-        at += len(fr)/j['fps']
-    mix = mix[:int(total*SR)]; peak = np.abs(mix).max(); assert peak < 0.95, f'音が割れる: {peak}'; print('音の最大', round(20*math.log10(peak), 1), 'dBFS')
-    with wave.open(out, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(np.repeat((np.clip(mix, -1, 1)*32767).astype('<i2'), 2).tobytes())
-
 def render_end(a):
     out, fps = a; im, robot, ico = endcard(); n = int(END*fps)
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
@@ -215,8 +183,8 @@ if __name__ == '__main__':
         jobs = [ex.submit(render_scene, (n, f'{P}/comp/{n}.mkv', fps, None)) for n in names if not fresh(n)] + ([ex.submit(render_end, (f'{P}/comp/end.mkv', fps))] if '--only' not in A else [])
         for q in jobs: print(q.result())
     if '--only' in A: sys.exit()
-    print(render_title((f'{P}/comp/title.mkv', fps))); build_sound(names, f'{P}/comp/sound.wav')
+    print(render_title((f'{P}/comp/title.mkv', fps)))
     lst = f'{P}/comp/list.txt'; open(lst, 'w').write(''.join(f"file '{n}.mkv'\n" for n in ['title'] + names + ['end']))
     out = f"{P}/{opt('--out', 'FileDock紹介')}.mp4"
-    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-i', f'{P}/comp/sound.wav', '-shortest', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], check=True)
+    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out], check=True)
     print(out, os.path.getsize(out)/1e6, 'MB')
