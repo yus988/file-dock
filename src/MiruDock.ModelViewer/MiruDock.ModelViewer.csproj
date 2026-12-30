@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MiruDock3D</AssemblyName>
+    <RootNamespace>MiruDock.ModelViewer</RootNamespace>
+    <ApplicationIcon>..\MiruDock.App\Assets\MiruDock.ico</ApplicationIcon>
+    <Product>MiruDock 3D Viewer</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\MiruDock.App\Assets\MiruDock.ico" Link="Assets\MiruDock.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MiruDock.Model3D\MiruDock.Model3D.csproj" />
+  </ItemGroup>
+
+</Project>

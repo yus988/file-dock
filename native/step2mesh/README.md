@@ -1,6 +1,6 @@
 # fd-step2mesh
 
-FileDock の 3D プレビュー用に、STEP・IGES を三角形のメッシュ（FDMESH 形式）へ変換する小さなコマンドです。[Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT)（OCCT）で読み、三角形に分けます。表示（回転・拡大）は FileDock（C#）の側で行い、このプログラムは変換だけを受け持ちます。
+MiruDock の 3D プレビュー用に、STEP・IGES を三角形のメッシュ（FDMESH 形式）へ変換する小さなコマンドです。[Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT)（OCCT）で読み、三角形に分けます。表示（回転・拡大）は MiruDock（C#）の側で行い、このプログラムは変換だけを受け持ちます。
 
 ## 使い方
 
@@ -57,6 +57,6 @@ pwsh native/step2mesh/build.ps1
 
 ## ライセンス
 
-1. このフォルダーのソースは FileDock と同じ MIT ライセンスです。
+1. このフォルダーのソースは MiruDock と同じ MIT ライセンスです。
 2. OCCT は LGPL-2.1 と [Open CASCADE の例外](https://github.com/Open-Cascade-SAS/OCCT/blob/master/OCCT_LGPL_EXCEPTION.txt) のもとで配布されています。fd-step2mesh は OCCT を静的にリンクせず、DLL のまま同梱します。利用者は同じ版の OCCT の DLL を差し替えられます。
 3. 同梱する DLL のライセンス文は、ビルドの際に vcpkg の `share/<port>/copyright` から `out/THIRD-PARTY-NOTICES.txt` にまとめます。

@@ -1,17 +1,17 @@
-# FileDock 設計書
+# MiruDock 設計書
 
 Tablacus Explorer の代わりに使う、タブ型の Windows 用ファイラー。
 Unity のようにパネルを上下左右へ自由にドッキングでき、macOS Finder のようなタグを持つ。
 
 ## 1. 解決したい不満と対応する機能
 
-| 不満（Tablacus Explorer） | FileDock での対応 |
+| 不満（Tablacus Explorer） | MiruDock での対応 |
 |---|---|
 | アドレス（パス）が素直にコピーできない。Ctrl+V を何度か押さないと貼れない | パスのコピーは Win32 API で即時に設定し、読み戻して確認する（遅延レンダリングをしない）。アドレスバー横のボタン・行ホバーのボタン・Ctrl+Shift+C の 1 操作でコピー。逆に、クリップボードのパスへ 1 操作で移動（Ctrl+Shift+G）。貼り付けたパスの `"…"`・`file:///`・`/` 区切り・`%ENV%` を解釈する |
 | タブ名を省略できず、長いフォルダ名でタブが横長になる | タブ名を中央省略（`とても長いフォル…名前_v2`）。最大幅は設定で変更可。フルパスはツールチップ。同名タブは親フォルダ名を付けて区別 |
 | ファイルが変わっても F5 を押さないと更新されない | フォルダごとに FileSystemWatcher で監視し、差分だけ即時反映（選択・スクロール位置を保つ）。ネットワークドライブ・監視失敗時はポーリングで補う |
 | （要望）Unity のように上下左右へ自由に分割したい | 自前のドッキング（Unity / Unreal / dockview 型）。タブをドラッグすると、カーソル位置に応じて「左右上下に分割」「タブとして追加」の行き先がハイライトされ、離すとそこに入る。サイドパネルも同じ扱い。レイアウトは終了時に保存し、次回復元 |
-| （要望）エージェントにタグ付けを任せたい | タグ操作の CLI（`filedock-tag.exe`）。Claude Code / Codex がシェルから呼ぶ。起動中のアプリは DB の外部変更を検知して即時に表示を更新 |
+| （要望）エージェントにタグ付けを任せたい | タグ操作の CLI（`mirudock-tag.exe`）。Claude Code / Codex がシェルから呼ぶ。起動中のアプリは DB の外部変更を検知して即時に表示を更新 |
 | （要望）Finder のタグ | 7 色 + 任意名のタグ。右クリック・Ctrl+1〜7 で付与。名前の横に色の点。タグパネルからタグを選ぶと、場所に関係なくそのタグの付いたファイルだけを一覧するタブを開く |
 
 ## 2. 技術選定
@@ -30,10 +30,10 @@ Unity のようにパネルを上下左右へ自由にドッキングでき、ma
 ## 3. 構成とモジュールの担当
 
 ```
-file-dock/
-  FileDock.sln
+mirudock/
+  MiruDock.sln
   docs/DESIGN.md                 ← 本書
-  src/FileDock.Core/             ← UI・COM に依存しないロジック（xUnit でテストする）
+  src/MiruDock.Core/             ← UI・COM に依存しないロジック（xUnit でテストする）
     Models/FileEntry.cs
     Tags/ITagStore.cs, TagModels.cs, SqliteTagStore.cs, FileIdentity.cs
     FileSystem/FileSystemContracts.cs, DirectoryLister.cs, FolderWatcher(.Factory).cs, ListingDiff.cs
@@ -42,22 +42,22 @@ file-dock/
     Text/TitleAbbreviator.cs, TabTitleBuilder.cs, NaturalStringComparer.cs, SizeFormatter.cs
     Navigation/NavigationHistory.cs
     Updates/BuildInfo.cs, ReleaseInfo.cs, SetupDownloadVerifier.cs ← 更新の確認の判定（8.1）
-  src/FileDock.Shell/            ← Win32 / COM 連携（Core に依存しない）
+  src/MiruDock.Shell/            ← Win32 / COM 連携（Core に依存しない）
     ShellContracts.cs            ← インターフェース一式
     Interop/…                    ← P/Invoke・COM インターフェース定義
     IconProvider.cs, ThumbnailProvider.cs, ShellContextMenu.cs, FileOperations.cs,
     ClipboardService.cs, ShellLauncher.cs, KnownLocations.cs
-  src/FileDock.App/              ← WPF アプリ本体（AssemblyName=FileDock）
+  src/MiruDock.App/              ← WPF アプリ本体（AssemblyName=MiruDock）
     Docking/                     ← 自前のドッキング（4.1）
-  src/FileDock.Cli/              ← タグ CLI（AssemblyName=filedock-tag、4.13）
-  src/FileDock.Model3D/          ← 3D モデルの読み込み・描画（4.14.1）と、DXF の図面（Drawing/、4.14.2）。Geometry・IO・Rendering は WPF の型を使わない、Wpf/ModelViewport が表示部品
-  src/FileDock.Documents/        ← 文書のプレビューの読み取り・変換（4.14.4〜4.14.6）。WPF の型を使わない
-  src/FileDock.Office/           ← Word・PowerPoint の文書を自前で組んで描く（4.14.7）。WPF の描画を使うが、画面の部品は持たない
-  src/FileDock.ModelViewer/      ← 単体の 3D モデル・図面のビューアー（AssemblyName=FileDock3D、4.14.1）
-  tests/FileDock.Core.Tests/
-  tests/FileDock.Model3D.Tests/
-  tests/FileDock.Documents.Tests/
-  tests/FileDock.Office.Tests/
+  src/MiruDock.Cli/              ← タグ CLI（AssemblyName=mirudock-tag、4.13）
+  src/MiruDock.Model3D/          ← 3D モデルの読み込み・描画（4.14.1）と、DXF の図面（Drawing/、4.14.2）。Geometry・IO・Rendering は WPF の型を使わない、Wpf/ModelViewport が表示部品
+  src/MiruDock.Documents/        ← 文書のプレビューの読み取り・変換（4.14.4〜4.14.6）。WPF の型を使わない
+  src/MiruDock.Office/           ← Word・PowerPoint の文書を自前で組んで描く（4.14.7）。WPF の描画を使うが、画面の部品は持たない
+  src/MiruDock.ModelViewer/      ← 単体の 3D モデル・図面のビューアー（AssemblyName=MiruDock3D、4.14.1）
+  tests/MiruDock.Core.Tests/
+  tests/MiruDock.Model3D.Tests/
+  tests/MiruDock.Documents.Tests/
+  tests/MiruDock.Office.Tests/
 ```
 
 - 契約（インターフェース・モデル・静的ヘルパーのシグネチャ）は作成済み。**契約のシグネチャは変えない**。どうしても必要なら追加（オーバーロード・新メンバー）で対応し、報告に書く。
@@ -205,7 +205,7 @@ file-dock/
 
 ### 4.6 ファイル操作（P0）
 
-- 右クリック: FileDock の項目だけのメニューを出し、シェルのメニュー（エクスプローラーと同じ項目 + シェル拡張）は「ほかのアプリで開く ▸」「その他のオプション ▸」を開いたときに組み立てる（4.6.3。2026-10-23）。Shift+右クリックはエクスプローラーと同じ全部の拡張メニュー（`ShowForItems` / `ShowForFolderBackground`）。
+- 右クリック: MiruDock の項目だけのメニューを出し、シェルのメニュー（エクスプローラーと同じ項目 + シェル拡張）は「ほかのアプリで開く ▸」「その他のオプション ▸」を開いたときに組み立てる（4.6.3。2026-10-23）。Shift+右クリックはエクスプローラーと同じ全部の拡張メニュー（`ShowForItems` / `ShowForFolderBackground`）。
 - Ctrl+C / Ctrl+X / Ctrl+V はエクスプローラー互換のクリップボード（他のエクスプローラー窓とやり取りできる）。貼り付けは `IFileOperations.CopyAsync/MoveAsync`（別 STA スレッドで実行し、UI を止めない）。切り取りの貼り付けが成功したらクリップボードを空にする。
 - Delete → ごみ箱、Shift+Delete → 完全削除（シェルの確認ダイアログを出す）。
 - F2: 名前セル上でのインライン名前変更（拡張子を除いた部分を選択）。Enter で確定、Esc で取消。確定は `IFileOperations.RenameAsync`。
@@ -220,8 +220,8 @@ file-dock/
 
 エクスプローラーと同じ全項目を出すとメニューが長すぎる（「〇〇で開く」・Git・Dropbox・7-Zip などのシェル拡張）ため、よく使う項目だけを上に残し、残りをサブメニューへまとめる（2026-10-10 ユーザー指示）。
 
-- 対象はシェルが作った項目（QueryContextMenu 後の HMENU の最上位）。FileDock 自身の項目（パスをコピーなど）は従来どおり先頭。
-- 置き場所は「上に表示」「非表示」か、サブメニュー名（既定は「開く」「Git」「Dropbox」「その他」）。並びは: FileDock の項目 → 区切り → 上に表示の項目（シェルの順）→ 区切り → 開く ▸ / Git ▸ / Dropbox ▸ / その他 ▸（既定のサブメニューはこの順、規則にだけ出てくる名前はその後ろに規則に出てくる順、「その他」は末尾。規則の並び替え・追加ではサブメニューの並びは変わらない。空のサブメニューは出さない）。区切り線の連続・先頭・末尾は詰める。
+- 対象はシェルが作った項目（QueryContextMenu 後の HMENU の最上位）。MiruDock 自身の項目（パスをコピーなど）は従来どおり先頭。
+- 置き場所は「上に表示」「非表示」か、サブメニュー名（既定は「開く」「Git」「Dropbox」「その他」）。並びは: MiruDock の項目 → 区切り → 上に表示の項目（シェルの順）→ 区切り → 開く ▸ / Git ▸ / Dropbox ▸ / その他 ▸（既定のサブメニューはこの順、規則にだけ出てくる名前はその後ろに規則に出てくる順、「その他」は末尾。規則の並び替え・追加ではサブメニューの並びは変わらない。空のサブメニューは出さない）。区切り線の連続・先頭・末尾は詰める。
 - 規則 `ContextMenuRule(Match, Target)` を上から評価し、最初に一致したものを使う。Match は表示名（& を除く）の部分一致（大文字小文字無視）、`verb:<動詞>` は正規動詞（GCS_VERBW）の完全一致、`re:<正規表現>` は表示名の正規表現。どれにも当たらない項目は「その他」。
 - 既定の規則（実機のメニューで確かめて調整する）:
   - 上に表示: 開く（既定の動詞）・編集・印刷・切り取り・コピー・貼り付け・ショートカットの作成・削除・名前の変更・プロパティ・新規作成（背景）・送る は「その他」。
@@ -229,7 +229,7 @@ file-dock/
   - Git: 表示名に「Git」「TortoiseGit」を含むもの（Git Bash / GUI は先に「開く」に入る）。
   - Dropbox: 表示名に「Dropbox」を含むものと、Dropbox の IExplorerCommand の動詞（AppxManifest の desktop3:Verb の CLSID。「共有…」「ファイル情報...」「コピーを転送...」「オンラインのみにする」「フォルダへのアクセスを管理」など、表示名に「Dropbox」を含まないもの）。
   - 非表示: 「CRC SHA」「アクセスを許可する」「Give access to」「以前のバージョンの復元」「ライブラリに追加」。
-- 項目のメニューの既定の項目（太字。QTTabBar の「タブを開く」のように拡張が既定にしたものも含む）は規則によらず常に上に表示する。背景のメニューにはダブルクリックの動作が無いので既定扱いしない（VS の「Visual Studio で開く」がプロセスの最初の 1、2 回だけ既定になり、並びが変わるため）。中身がサブメニュー 1 つだけのグループ（例: Git ▸ TortoiseGit ▸）は包まずにそのサブメニューを置く。規則・既定の一覧は `Core/Settings/ContextMenuCurator`、並べ替えは `Shell/ShellContextMenu.Curation.cs`（`ShellMenuCuration` を `ShowForItems/ShowForFolderBackground` の省略可能な引数で渡す）。実機メニューの整理結果は `FileDock.Shell.Smoke.exe --dump-menus <フォルダ>` で表示せずに確かめられる。
+- 項目のメニューの既定の項目（太字。QTTabBar の「タブを開く」のように拡張が既定にしたものも含む）は規則によらず常に上に表示する。背景のメニューにはダブルクリックの動作が無いので既定扱いしない（VS の「Visual Studio で開く」がプロセスの最初の 1、2 回だけ既定になり、並びが変わるため）。中身がサブメニュー 1 つだけのグループ（例: Git ▸ TortoiseGit ▸）は包まずにそのサブメニューを置く。規則・既定の一覧は `Core/Settings/ContextMenuCurator`、並べ替えは `Shell/ShellContextMenu.Curation.cs`（`ShellMenuCuration` を `ShowForItems/ShowForFolderBackground` の省略可能な引数で渡す）。実機メニューの整理結果は `MiruDock.Shell.Smoke.exe --dump-menus <フォルダ>` で表示せずに確かめられる。
 - Shift+右クリックは整理しない（全項目の拡張メニュー）。アプリケーションキー・Shift+F10 は整理した通常のメニュー。`AppSettings.CurateContextMenu` で整理自体をオフにできる（オフでも「最近のメニューに出た項目」は記録する）。自前のサブメニューには元のメニューのスタイル（MNS_CHECKORBMP）を写し、WM_MENUCHAR・WM_MENUSELECT はシェル拡張に渡さない（拡張が自分のサブメニューの位置で答え、別の項目が実行されるため）。
 - 設定画面「右クリックメニュー」: 規則の一覧の編集（追加・削除・上下・置き場所の選択）、「最近のメニューに出た項目」（表示名・動詞・今の置き場所。既定の項目は「上に表示（既定）」）から選んで規則を作る（選んだ 1 項目だけに当たるように、動詞があれば `verb:動詞`、無ければ表示名の完全一致 `re:^…$`）、「既定に戻す」。`AppSettings.ContextMenuRules`（null なら既定）。
 - 実装: シェルの HMENU から項目を RemoveMenu（DeleteMenu ではない。サブメニューのハンドルを壊さない）で外し、自前のサブメニューへ InsertMenuItem で入れ直す（ID・データ・ビットマップ・owner-draw・hSubMenu を保つ）。コマンド ID は変えないので InvokeCommand・HandleMenuMsg はそのまま動く。
@@ -237,7 +237,7 @@ file-dock/
 ### 4.6.2 遅いシェル拡張の後読み・読み込まない（2026-10-23）
 
 右クリックからメニューが出るまで毎回 1〜3 秒かかった（ユーザー報告「毎回探索しているような挙動」）。メニューを出さずに組み立てだけを測る診断（`--capture-ui menutime` / `menuprofile`、パッケージの外で実行）で、遅いのは `QueryContextMenu`（シェル拡張の読み込み）と分かった。実機での内訳:
-- 紹介動画: `--capture-ui "movie:台本|出力の頭"`（`Capture/MovieCapture.cs`）は、台本どおりに操作して 1 コマずつ描き、ffmpeg で動画にする。作り方は `tools/promo-video/README.md`。環境変数 `FILEDOCK_PLAIN_ICONS=1` で、ファイルのアイコンを無地にする（撮る PC のほかのアプリのアイコンを写さない）。
+- 紹介動画: `--capture-ui "movie:台本|出力の頭"`（`Capture/MovieCapture.cs`）は、台本どおりに操作して 1 コマずつ描き、ffmpeg で動画にする。作り方は `tools/promo-video/README.md`。環境変数 `MIRUDOCK_PLAIN_ICONS=1` で、ファイルのアイコンを無地にする（撮る PC のほかのアプリのアイコンを写さない）。
 
 - TortoiseGit: Git の作業フォルダーの中で毎回 0.6〜1.5 秒（初期化で作業ツリーの状態を調べる。状態キャッシュ TGitCache は動いていなかった）。管理外のフォルダーでは 0.02〜0.06 秒。
 - Dropbox の旧式の拡張（DropboxExt64）: どのフォルダー・ファイルでも毎回 0.25〜0.3 秒（初期化）かかり、項目を 1 つも足さない（Dropbox の項目はパッケージの IExplorerCommand が出す）。
@@ -256,11 +256,11 @@ file-dock/
 
 ### 4.6.3 速い右クリック（シェルのメニューは開いたときに組み立てる。2026-10-23）
 
-4.6.2 の後も右クリックに 0.7〜1 秒かかった（ユーザー報告「まだ遅い」）。残りはパッケージのアプリ・クラウド同期の項目の、別プロセスの COM の応答待ちで、止められない。ユーザーが右クリックで使うのは基本の操作・パスのコピー・Dropbox（リンクのコピー）・ZIP・クイック アクセスのピン留め・タグで、Git は使わない（2026-10-23 ユーザー指示「メニューを絞って、とにかくレスポンスを速く」）。そこで Windows 11 のメニューと同じく、最初に出すメニューは FileDock の項目だけにし、シェルのメニューはサブメニューを開いたときに組み立てる（`IShellContextMenu.ShowLazy`）。
+4.6.2 の後も右クリックに 0.7〜1 秒かかった（ユーザー報告「まだ遅い」）。残りはパッケージのアプリ・クラウド同期の項目の、別プロセスの COM の応答待ちで、止められない。ユーザーが右クリックで使うのは基本の操作・パスのコピー・Dropbox（リンクのコピー）・ZIP・クイック アクセスのピン留め・タグで、Git は使わない（2026-10-23 ユーザー指示「メニューを絞って、とにかくレスポンスを速く」）。そこで Windows 11 のメニューと同じく、最初に出すメニューは MiruDock の項目だけにし、シェルのメニューはサブメニューを開いたときに組み立てる（`IShellContextMenu.ShowLazy`）。
 
 - 項目のメニュー（上から）: 開く（太字。ダブルクリックと同じ）/ ほかのアプリで開く ▸ / ── / 切り取り / コピー / 貼り付け（フォルダー 1 つで、貼り付けられる物があるとき）/ ショートカットの作成 / 削除 / 名前の変更（1 つのとき）/ ── / パスをコピー / ほかの形式でパスをコピー ▸ / Dropbox リンクをコピー・Dropbox ▸（Dropbox のフォルダーの中）/ タグ ▸ / 新しいタブで開く・お気に入りに追加・クイック アクセスにピン留め（フォルダー）/ ZIP に圧縮 / 場所を開く（タグのタブ）/ ── / プロパティ / その他のオプション ▸。「エクスプローラーで表示」は外した（ユーザー指示）。
 - 背景のメニュー: 新しいフォルダー / 新しいテキスト ドキュメント / 貼り付け / ── / パスをコピー / ほかの形式でパスをコピー ▸ / Dropbox の項目 / ターミナルで開く / ほかのアプリで開く ▸ / このフォルダーをお気に入りに追加 / クイック アクセスにピン留め / ── / プロパティ / その他のオプション ▸。
-- 「ほかのアプリで開く ▸」は整理（4.6.1）の「開く」の中身。「その他のオプション ▸」は整理の後の残り全部。ただし FileDock の項目で出している動詞（open・explore・cut・copy・paste・link・delete・rename・properties・pintohome・copyaspath）と既定の項目、Dropbox のサブメニューは重ねて出さず、「その他」は包まずに並べる（`ShellMenuCuration.RestExcludedVerbs / RestExcludedGroups / RestFlattenedGroup`）。
+- 「ほかのアプリで開く ▸」は整理（4.6.1）の「開く」の中身。「その他のオプション ▸」は整理の後の残り全部。ただし MiruDock の項目で出している動詞（open・explore・cut・copy・paste・link・delete・rename・properties・pintohome・copyaspath）と既定の項目、Dropbox のサブメニューは重ねて出さず、「その他」は包まずに並べる（`ShellMenuCuration.RestExcludedVerbs / RestExcludedGroups / RestFlattenedGroup`）。
 - 仕組み: サブメニューは「読み込み中…」だけで作っておき、開く直前（WM_INITMENUPOPUP）にシェルのメニューを 1 回だけ別の HMENU へ組み立てて整理し（読み込まない・後読みの拡張は 4.6.2 のとおり）、該当する項目を移す。ID は変えないので InvokeCommand・HandleMenuMsg はそのまま動く。
 - Dropbox ▸: シェルのメニューを組み立てずに、Dropbox のパッケージの IExplorerCommand（CLSID は `Core/Settings/DropboxCommands`。AppxManifest の desktop3:Verb）を `CoCreateInstance` で作り、GetState（隠す・無効）と GetTitle で並べ、選ばれたら選んだ項目の IShellItemArray で `Invoke`。「Dropbox リンクをコピー」は最上位にも出す（よく使うため。ユーザー指示）。最上位の項目も、サブメニューと同じく GetState・GetTitle を聞いてから `Invoke` する（聞かずに `Invoke` すると「コピーできませんでした」になり、サブメニューからは動いた。2026-12-11 ユーザー報告）。できなかったときは HRESULT をログに残す。出すのは Dropbox のフォルダー（info.json のパス）の中だけ（ルート自体は除く）。
 - ZIP に圧縮: エクスプローラーの「ZIP ファイルに圧縮する」と同じ名前（先頭の項目の名前。ファイルは拡張子を除く + .zip。重なれば「名前 (2).zip」）で同じフォルダーに作る。別のスレッドで作り、終わったら名前の変更の状態にする（元に戻すの対象）。既にあるファイルは上書きしない。ジャンクション・シンボリックリンクのフォルダーはたどらない。失敗したら作りかけを消す（`Core/FileSystem/ZipArchiver`）。
@@ -289,13 +289,13 @@ file-dock/
 
 - 「クイックアクセス」（エクスプローラーでピン留めしたフォルダをそのまま映す。取得できなければ既知フォルダ）、お気に入り（`AppSettings.Favorites`）、`GetDrives()` の 3 区分。各区分の見出しをクリックで折りたたみ（状態は `AppSettings.CollapsedQuickAccessSections`）。
 - ドライブの行（2026-10-15 ユーザー指示）: ドライブ文字を先に、続けてラベル（「C: ローカル ディスク」「B: HDD_16TB」。シェルの表示名から末尾の「(C:)」とネットワークドライブのサーバー部分「(\\…)」を外す。`DriveLabel.Build`）。右端に空き/合計を 1 つの単位で短く（「14.5/14.6 TB」「0.97/7.3 TB」「143/931 GB」。単位は合計から決め、1 TB 以上は TB。`SizeFormatter.FormatFreeOfTotal`）。この列は全ドライブで同じ幅の右寄せにして、ラベルに幅を回す。ツールチップに表示名・空きと合計（単位付き）・ファイル システム・パス。
-  - エクスプローラーのピン留め: シェルのクイックアクセス（ホーム）を列挙し、ピン留めされた項目だけを並び順どおりに出す（よく使うフォルダ・最近のファイルは出さない）。アプリがアクティブになった時と、FileDock の右クリックメニューで「クイック アクセスにピン留めする / ピン留めを外す」を選んだ後に読み直す。ピン留めが 0 件なら説明を出す。初版は「デスクトップ・ダウンロード… の固定リスト」だったため、エクスプローラーのピン留めと食い違っていた（2026-10-10 のユーザー指摘）。
+  - エクスプローラーのピン留め: シェルのクイックアクセス（ホーム）を列挙し、ピン留めされた項目だけを並び順どおりに出す（よく使うフォルダ・最近のファイルは出さない）。アプリがアクティブになった時と、MiruDock の右クリックメニューで「クイック アクセスにピン留めする / ピン留めを外す」を選んだ後に読み直す。ピン留めが 0 件なら説明を出す。初版は「デスクトップ・ダウンロード… の固定リスト」だったため、エクスプローラーのピン留めと食い違っていた（2026-10-10 のユーザー指摘）。
 - お気に入りの取り込み: 「ファイル > お気に入りを取り込む > Tablacus Explorer から…」。起動中の TE64/TE32 のフォルダや既定の場所から config\menus.xml を探し（見つからなければファイル選択）、`<Favorites>` の項目を追加する（重複は飛ばす。"ダウンロード" "Dropbox" のような名前だけの項目は shell: 解決・既知の場所で実パスにし、"17"（PC）など実体の無い特殊項目は飛ばす）。
-- コマンドラインからの取り込み: `FileDock.exe --import-tablacus-favorites [menus.xml またはフォルダ] [--data-dir <フォルダ>]`。UI を出さずに settings.json へ追加して終了する。終了コード: 0 成功 / 1 引数・読み込み・保存の失敗（settings.json を読めないときは書かない）/ 2 menus.xml が見つからない / 3 FileDock が起動中。
-  - 起動中の FileDock は設定をメモリに持ち、次の設定変更で settings.json を上書きする（外から書いた取り込みが消える）。そのため `--data-dir` を指定しない実行は、FileDock が起動中なら何も書かずに 3 で終わる。起動中はメニューから取り込む。
-  - `FileDock.exe` は GUI アプリなので、PowerShell・cmd から直接呼ぶと終了を待たず、終了コードも取れない。`Start-Process -Wait -PassThru`（`.ExitCode`）か、出力をパイプでつなぐ（`| Out-String`）。
+- コマンドラインからの取り込み: `MiruDock.exe --import-tablacus-favorites [menus.xml またはフォルダ] [--data-dir <フォルダ>]`。UI を出さずに settings.json へ追加して終了する。終了コード: 0 成功 / 1 引数・読み込み・保存の失敗（settings.json を読めないときは書かない）/ 2 menus.xml が見つからない / 3 MiruDock が起動中。
+  - 起動中の MiruDock は設定をメモリに持ち、次の設定変更で settings.json を上書きする（外から書いた取り込みが消える）。そのため `--data-dir` を指定しない実行は、MiruDock が起動中なら何も書かずに 3 で終わる。起動中はメニューから取り込む。
+  - `MiruDock.exe` は GUI アプリなので、PowerShell・cmd から直接呼ぶと終了を待たず、終了コードも取れない。`Start-Process -Wait -PassThru`（`.ExitCode`）か、出力をパイプでつなぐ（`| Out-String`）。
 - クリックで現在のタブを移動、中クリック / Ctrl+クリックで新しいタブ。
-- お気に入りへの追加: フォルダの右クリック「お気に入りに追加」、タブの右クリック、フォルダーのドロップ（2026-10-23 ユーザー指示。FileDock の一覧・エクスプローラーから、お気に入りの見出し・一覧のどこへでも。フォルダーだけで、ファイルが混ざる・全部お気に入りにあるときは受け付けない（カーソルで分かる）。末尾に足す。ドロップの効果はリンク（無ければコピー）で、移動は返さない＝元のフォルダーは動かない）。お気に入りの右クリックで削除・名前変更・上へ・下へ（P1）。
+- お気に入りへの追加: フォルダの右クリック「お気に入りに追加」、タブの右クリック、フォルダーのドロップ（2026-10-23 ユーザー指示。MiruDock の一覧・エクスプローラーから、お気に入りの見出し・一覧のどこへでも。フォルダーだけで、ファイルが混ざる・全部お気に入りにあるときは受け付けない（カーソルで分かる）。末尾に足す。ドロップの効果はリンク（無ければコピー）で、移動は返さない＝元のフォルダーは動かない）。お気に入りの右クリックで削除・名前変更・上へ・下へ（P1）。
 - フォルダツリー パネル（遅延読み込みの TreeView）（P2）。
 
 ### 4.9 キーボード操作（P0）
@@ -340,22 +340,22 @@ file-dock/
 
 ### 4.10 起動・単一インスタンス（P1）
 
-- `FileDock.exe [パス…]`。既に起動していれば名前付きパイプで既存インスタンスへパスを渡し、そのウィンドウで新しいタブとして開いて前面に出し、自分は終了する。
+- `MiruDock.exe [パス…]`。既に起動していれば名前付きパイプで既存インスタンスへパスを渡し、そのウィンドウで新しいタブとして開いて前面に出し、自分は終了する。
 - **同じフォルダのタブを使う**（2026-10-15 ユーザー指示。`AppSettings.ReuseOpenFolderTab`、既定オン）: 外から渡されたパス（2 つ目の起動・既定のアプリにしたときのダブルクリック・ShellWindows で見つからずにフォルダを開き直した「エクスプローラーで表示」・起動時の引数）と、クイックアクセス・お気に入り・ドライブのクリックで新しいタブになるとき（アクティブなタブがタグのタブ・タブが無い）は、そのフォルダを表示しているフォルダのタブ（メイン・フローティング、どのグループでも。パスは正規化して大文字小文字無視で比べる。アクティブなタブを優先、無ければ木の順で最初）があれば、新しく作らずにそれをアクティブにしてウィンドウを前面に出し、指定された項目を選ぶ（`ITabManager.OpenOrReuseFolderTab`）。パネル項目のドラッグでは、離した場所に関係なくそのタブをアクティブにするだけ（タブは動かさない。4.1）。ほかに、ロック中のタブから別のフォルダへ移るとき（4.1）・タグのタブの「場所を開く」とフォルダを開く操作・タグのタブのアドレスバー・Markdown のプレビューのローカルのフォルダ・ファイルへのリンク・複数選択したフォルダをまとめて開く（Enter。各フォルダごと）も同じ（2026-10-15 ユーザー指示）。Ctrl+T・中クリック・Ctrl+クリック・Ctrl+Enter・「タブを複製」・「新しいタブで開く」など新しいタブを明示した操作は常に新しいタブ。
 - 引数のパスは `PathInput.TryParse` で解釈。
 - 起動時: `RestoreSessionOnStartup` ならセッション復元、無ければ `StartupFolder`（空ならユーザーフォルダ）。
-- 「フォルダを開くときに FileDock を使う」がオンのとき、他のアプリの「エクスプローラーで表示」で開かれたフォルダのタブは、開いた時点（一覧の読み込み前）で ShellWindows に載る（4.11）。選択は読み込み後に当たる。
+- 「フォルダを開くときに MiruDock を使う」がオンのとき、他のアプリの「エクスプローラーで表示」で開かれたフォルダのタブは、開いた時点（一覧の読み込み前）で ShellWindows に載る（4.11）。選択は読み込み後に当たる。
 
 ### 4.11 設定画面（P1）
 
 - 起動時に前回のタブを復元 / 隠しファイル / 拡張子 / 空き部分のダブルクリックで上の階層へ / 既定の表示モード / タブの幅・並べ方（1 行（スクロール）/ 複数行に折り返す）・最大行数（1〜5）・同じフォルダーが開いていれば、そのタブを使う（4.1・4.10）/ プレビューで動画・音声を自動再生する / Space で大きなプレビュー（クイックルック、4.15）/ タブ名の最大幅 / 一覧のフォントサイズ / パスコピーの既定形式 / タグ DB の場所（表示と「フォルダを開く」）/ ポーリング間隔 / GPU で描画する（既定オフ。「表示が乱れる場合はオフ」。再起動で反映）/ 起動時に新しい版を確認する（8.1。既定オン）と、この版の表示。
 - 保存は `ISettingsStore.Save`。変更は即時に全タブへ反映。画面の高さは作業領域まで（中身はスクロール、「閉じる」は常に表示）。
-- **既定のアプリ**（2026-10-10）: 「フォルダを開くときに FileDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `filedock` にし、`filedock`（(既定) = 「FileDock で開く」）と `filedock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\FileDock\FileDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\FileDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。FileDock の「エクスプローラーで開く」「エクスプローラーで表示」は `explorer.exe "<フォルダ>"` / `explorer.exe /select,"<ファイル>"` で本物のエクスプローラーを開く（explorer.exe はコマンドラインを ExplorerLauncher に直接渡すので既定の動詞を使わず、既存のウィンドウも探さない。`explore` 動詞と `SHOpenFolderAndSelectItems` は同じフォルダを表示中の FileDock のタブを前に出すだけになるため使わない。2026-10-12 確認）。
-- **ShellWindows への登録**（2026-10-12）: オンの間、フォルダのタブを ShellWindows（`CLSID_ShellWindows`）に `SWC_BROWSER` で 1 タブ 1 件載せる（`ShellWindowsBridge` → `Shell/ShellWindowsRegistrar`）。他のアプリの「エクスプローラーで表示」（`SHOpenFolderAndSelectItems`。Claude Code・ブラウザーの「フォルダーに表示」・Electron の `showItemInFolder`）は FindWindowSW でフォルダの PIDL が一致するウィンドウを探し、`get_HWND` で前面に出し、`get_Document` → `QueryService(SID_SFolderView, IShellView)` → `SelectItem(子の PIDL, SVSI_*)` で選ぶ。見つからなければフォルダを既定の動詞で開き（= FileDock に新しいタブ）、WindowRegistered を 20 秒待つ（2026-10 の shell32 / windows.storage / explorerframe で確認）。登録しないと FileDock でフォルダは開くが選択されず、呼び出し元は E_ABORT で失敗を表示していた。
+- **既定のアプリ**（2026-10-10）: 「フォルダを開くときに MiruDock を使う（エクスプローラーの代わり）」。状態の正はレジストリ（settings.json に持たない。画面を開くたびに読む）。オンで HKCU の `Software\Classes\Directory\shell` と `Software\Classes\Drive\shell` の (既定) を `mirudock` にし、`mirudock`（(既定) = 「MiruDock で開く」）と `mirudock\command`（`"<exe>" "%1"`）を作る。exe は `%LOCALAPPDATA%\Programs\MiruDock\MiruDock.exe` があればそれ、無ければ実行中の exe。元の (既定) は `HKCU\Software\MiruDock\ShellBackup` に控え、オフで正確に戻す（元が無ければ (既定) を消す）。`Folder\shell` は触らない（PC・ごみ箱などの特殊フォルダーが開けなくなる）。どちらも `SHChangeNotify(SHCNE_ASSOCCHANGED)`。失敗は MessageBox で知らせてチェックを戻す。Win+E や「PC」「ごみ箱」はエクスプローラーのまま。MiruDock の「エクスプローラーで開く」「エクスプローラーで表示」は `explorer.exe "<フォルダ>"` / `explorer.exe /select,"<ファイル>"` で本物のエクスプローラーを開く（explorer.exe はコマンドラインを ExplorerLauncher に直接渡すので既定の動詞を使わず、既存のウィンドウも探さない。`explore` 動詞と `SHOpenFolderAndSelectItems` は同じフォルダを表示中の MiruDock のタブを前に出すだけになるため使わない。2026-10-12 確認）。
+- **ShellWindows への登録**（2026-10-12）: オンの間、フォルダのタブを ShellWindows（`CLSID_ShellWindows`）に `SWC_BROWSER` で 1 タブ 1 件載せる（`ShellWindowsBridge` → `Shell/ShellWindowsRegistrar`）。他のアプリの「エクスプローラーで表示」（`SHOpenFolderAndSelectItems`。Claude Code・ブラウザーの「フォルダーに表示」・Electron の `showItemInFolder`）は FindWindowSW でフォルダの PIDL が一致するウィンドウを探し、`get_HWND` で前面に出し、`get_Document` → `QueryService(SID_SFolderView, IShellView)` → `SelectItem(子の PIDL, SVSI_*)` で選ぶ。見つからなければフォルダを既定の動詞で開き（= MiruDock に新しいタブ）、WindowRegistered を 20 秒待つ（2026-10 の shell32 / windows.storage / explorerframe で確認）。登録しないと MiruDock でフォルダは開くが選択されず、呼び出し元は E_ABORT で失敗を表示していた。
   - 登録は `RegisterPending`（フォルダの PIDL 付き。スレッド ID は UI スレッド）→ `Register`（メインウィンドウの hwnd）の順。Register は hwnd のスレッドの保留を引き継ぐので、WindowRegistered の時点で PIDL が一致する。移動は `OnNavigate`、タブを閉じる・タグのタブになる・オフにする・終了で `Revoke`。explorer.exe の再起動（TaskbarCreated）や接続切れでは作り直して登録し直す。
   - ShellWindows への呼び出しは専用の MTA スレッドで行い、登録したオブジェクトへの呼び出しも MTA に来る（エクスプローラーが応答しなくても UI を止めない）。選択・移動・閉じるは UI スレッドへ積んですぐ返す。選択はタブを手前に出し、項目が一覧に現れたら（読み込み中なら読み込み後に）選ぶ。続けて届いた複数の項目はまとめて選ぶ。`SVSI_EDIT` は名前の変更を始める。
-  - 登録するオブジェクトは IWebBrowser2（IDispatch は ieframe の型ライブラリと DispInvoke）。`Shell.Application().Windows()` の列挙では Name = "FileDock"、LocationURL = フォルダの file: URL、LocationName = フォルダ名、HWND = タブを表示しているウィンドウ、Document = IShellFolderViewDual（Folder・SelectItem・ViewOptions だけ実装）。Navigate はそのタブで移動、Quit はタブを閉じる（ロック中は閉じない）。ほかは E_NOTIMPL。
-  - オンの間は、エクスプローラーの「開く」（ExplorerLauncher）も同じフォルダを表示中の FileDock のタブを前に出す（エクスプローラーと同じ振る舞い）。
+  - 登録するオブジェクトは IWebBrowser2（IDispatch は ieframe の型ライブラリと DispInvoke）。`Shell.Application().Windows()` の列挙では Name = "MiruDock"、LocationURL = フォルダの file: URL、LocationName = フォルダ名、HWND = タブを表示しているウィンドウ、Document = IShellFolderViewDual（Folder・SelectItem・ViewOptions だけ実装）。Navigate はそのタブで移動、Quit はタブを閉じる（ロック中は閉じない）。ほかは E_NOTIMPL。
+  - オンの間は、エクスプローラーの「開く」（ExplorerLauncher）も同じフォルダを表示中の MiruDock のタブを前に出す（エクスプローラーと同じ振る舞い）。
   - 検証: `--capture-ui shellwindows[:x:y:w:h]`（6）。
 
 ### 4.12 見た目
@@ -381,7 +381,7 @@ file-dock/
 |---|---|
 | settings.json | `AppSettings` |
 | workspace.json | ドッキングの木・比率・各グループのタブ・フローティングウィンドウ・各タブの状態（4.1） |
-| tags.db | タグ（SQLite、WAL）。アプリと `filedock-tag.exe` が同時に開く |
+| tags.db | タグ（SQLite、WAL）。アプリと `mirudock-tag.exe` が同時に開く |
 | folderviews.json | フォルダごとの表示モード（4.3.1。最近使った 1000 件まで） |
 
 レイアウトの復元に失敗したら既定レイアウトに戻す（起動不能にしない）。
@@ -390,7 +390,7 @@ file-dock/
 
 詳細表示のまま、選んだファイルの**中身だけ**をすぐ把握するためのパネル。名前・種類・サイズ・日時・タグは一覧の詳細で見られるので出さない（2026-10-10 ユーザー指示）。
 
-- ドッキングできるパネル（`FileDock.Panel.Preview`、クイックアクセス・タグと同じ扱い）。既定レイアウトではフォルダタブのグループの右（幅 28%）。「表示 > プレビュー」と Alt+P で表示切替。
+- ドッキングできるパネル（`MiruDock.Panel.Preview`、クイックアクセス・タグと同じ扱い）。既定レイアウトではフォルダタブのグループの右（幅 28%）。「表示 > プレビュー」と Alt+P で表示切替。
 - アクティブなフォルダ・タグのタブで選んだ項目（フォーカスのある 1 件）を表示する。選択の変化は 120ms 程度まとめてから反映。
 - 種類ごとの表示:
   - **画像**（WIC で読めるもの）: 画像だけ。パネルに収まるよう縮小（拡大はしない）。縮小デコードは UI スレッド外、最大 2048px、DPI 情報は無視、EXIF の向きを補正、ファイルをロックしない。
@@ -402,9 +402,9 @@ file-dock/
   - **HTML・SVG**: 上端に「プレビュー | ソース」（Markdown と同じ帯）。プレビューは 4.14.4 の変換。最後に選んだ方を覚える（`AppSettings.HtmlPreviewRendered`）。
   - **圧縮ファイル・メール・フォント・動く GIF・PSD・複数ページの TIFF**: 4.14.6。
   - **テキスト**（2026-10-12 ユーザー指示）: 読み取り専用のエディター風の表示。等幅（Consolas、日本語は MS ゴシック）・左に行番号・折り返しなし（縦横にスクロール）。マウスで選択（ダブルクリックで単語、トリプルクリックで行）、Ctrl+C・右クリックでコピー、Ctrl+A ですべて選択。テキストかどうかは拡張子と中身の先頭（NUL・制御文字が多ければバイナリ）で決める。文字コードは BOM → UTF-8 → Shift_JIS（CP932）。共有して開く（ロックしない）。先頭 1 MB・20,000 行まで（超えたら下に「先頭の N 行を表示」）、1 行は 10,000 文字まで。見えている行だけ描く（`TextLinesView`）。
-    - **色付け**（2026-10-12 ユーザー指示）: 拡張子で言語を決める（JSON、JavaScript / TypeScript、C#、C / C++、Python、PowerShell、シェル、バッチ、HTML / XML / XAML / SVG / csproj / props、CSS、YAML、INI / TOML / .editorconfig、Markdown のソース、SQL）。知らない拡張子は色を付けない。種類はコメント・文字列・数値・キーワード・型（タグ名）・キー（JSON・YAML・INI のキー、XML の属性名、変数）。字句解析は Core の言語ごとの小さな手書きの解析（`FileDock.Core.Preview.Syntax`）で、ブロックコメント・複数行の文字列・XML のコメント / CDATA などは行頭の状態で引き継ぐ。全行の行頭の状態は読み込みと一緒に UI スレッド外で求め、描く行だけをその状態から字句に分けて範囲ごとに文字色を変える（選択の塗りはそのまま）。色はテーマのブラシ（`Syntax*Brush`。VS Code の Light+ / Dark+ に寄せ、地とコードの地に対して 4.5:1 以上）。
-    - **Markdown**（.md .markdown）: 上端に「プレビュー | ソース」の切り替え（固定の位置・幅）。既定はプレビューで、最後に選んだ方を覚える（`AppSettings.MarkdownPreviewRendered`）。ソースは色付けしたテキスト。プレビューは Markdig の構文木から FlowDocument を自前で組み立て（Markdig.Wpf は 2021 年から更新がなく色が固定のため使わない）、読み取り専用の `FlowDocumentScrollViewer` で出す（選択・コピー可）。見出し・段落・強調・取り消し線・インラインコード・コードブロック（等幅、言語名が分かれば色付け）・リスト（タスクリストはチェックボックスのアイコン）・引用・表（パイプテーブル。列の寄せ）・リンク・区切り線。色はすべてテーマのリソースの参照で、テーマの切り替えに追従する。リンクは http・https・mailto だけ既定のアプリで開き、相対パスのファイル・フォルダは FileDock のタブで開く（ファイルは選んだ状態）。ページ内の #見出しとその他の方式は何もしない。画像はローカルの相対パスのものだけ UI スレッド外で読み（長辺 1,600 px まで、ロックしない、100 枚まで）、リモートの画像は取りに行かず「[画像: 代替テキスト]」を出す。HTML のブロックは書いたままを薄く出す（コメントは出さない）。YAML の前付けは出さない。
-  - **3D モデル**（.stl .obj .3mf .step .stp .iges .igs。2026-12-13 ユーザー指示）: 回して見る表示（4.14.1 の ModelViewport）。パネルの端まで使う。読み込み中は「読み込み中…」「STEP を変換中…」。読めなければ一行の注記と、シェルのサムネイルがあればそれ。ツールバーの右端のボタンで単体のビューアー（FileDock3D.exe）で開く。.obj は C / C++ のオブジェクト ファイルと重なるので、中身がテキストのときだけ 3D モデル（バイナリならその他）。
+    - **色付け**（2026-10-12 ユーザー指示）: 拡張子で言語を決める（JSON、JavaScript / TypeScript、C#、C / C++、Python、PowerShell、シェル、バッチ、HTML / XML / XAML / SVG / csproj / props、CSS、YAML、INI / TOML / .editorconfig、Markdown のソース、SQL）。知らない拡張子は色を付けない。種類はコメント・文字列・数値・キーワード・型（タグ名）・キー（JSON・YAML・INI のキー、XML の属性名、変数）。字句解析は Core の言語ごとの小さな手書きの解析（`MiruDock.Core.Preview.Syntax`）で、ブロックコメント・複数行の文字列・XML のコメント / CDATA などは行頭の状態で引き継ぐ。全行の行頭の状態は読み込みと一緒に UI スレッド外で求め、描く行だけをその状態から字句に分けて範囲ごとに文字色を変える（選択の塗りはそのまま）。色はテーマのブラシ（`Syntax*Brush`。VS Code の Light+ / Dark+ に寄せ、地とコードの地に対して 4.5:1 以上）。
+    - **Markdown**（.md .markdown）: 上端に「プレビュー | ソース」の切り替え（固定の位置・幅）。既定はプレビューで、最後に選んだ方を覚える（`AppSettings.MarkdownPreviewRendered`）。ソースは色付けしたテキスト。プレビューは Markdig の構文木から FlowDocument を自前で組み立て（Markdig.Wpf は 2021 年から更新がなく色が固定のため使わない）、読み取り専用の `FlowDocumentScrollViewer` で出す（選択・コピー可）。見出し・段落・強調・取り消し線・インラインコード・コードブロック（等幅、言語名が分かれば色付け）・リスト（タスクリストはチェックボックスのアイコン）・引用・表（パイプテーブル。列の寄せ）・リンク・区切り線。色はすべてテーマのリソースの参照で、テーマの切り替えに追従する。リンクは http・https・mailto だけ既定のアプリで開き、相対パスのファイル・フォルダは MiruDock のタブで開く（ファイルは選んだ状態）。ページ内の #見出しとその他の方式は何もしない。画像はローカルの相対パスのものだけ UI スレッド外で読み（長辺 1,600 px まで、ロックしない、100 枚まで）、リモートの画像は取りに行かず「[画像: 代替テキスト]」を出す。HTML のブロックは書いたままを薄く出す（コメントは出さない）。YAML の前付けは出さない。
+  - **3D モデル**（.stl .obj .3mf .step .stp .iges .igs。2026-12-13 ユーザー指示）: 回して見る表示（4.14.1 の ModelViewport）。パネルの端まで使う。読み込み中は「読み込み中…」「STEP を変換中…」。読めなければ一行の注記と、シェルのサムネイルがあればそれ。ツールバーの右端のボタンで単体のビューアー（MiruDock3D.exe）で開く。.obj は C / C++ のオブジェクト ファイルと重なるので、中身がテキストのときだけ 3D モデル（バイナリならその他）。
   - **図面**（.dxf。2026-12-26 ユーザー指示）: 拡大・移動して見る表示（4.14.2 の DrawingViewport）。パネルの端まで使う。読めなければ一行の注記とシェルのサムネイル。
   - **その他のファイル**（Affinity など。文書・PSD で中身を出せないときも）: シェルのサムネイル（`IShellItemImageFactory`、実物のサムネイルだけ＝`SIIGBF_THUMBNAILONLY`）を表示域の大きさ（物理ピクセル、256 刻みに切り上げ、256〜2048）で取り、画像と同じく収まるよう縮小して出す（取れた大きさより拡大しない）。アイコンしか無い種類は何も出さない。UI スレッド外で取り、選択が変わったら取り消す。キャッシュはアイコン表示とは別枠（64 MB）。ネットワーク上のパスは低優先度のワーカー。Office は文書に埋め込まれたサムネイル（保存時の「縮小版を保存」）があるときだけ出る。WIC で読めない画像も同じ扱い。
   - **フォルダ・複数選択**: 何も出さない（フォルダの合計サイズはステータスバー。2026-10-12 ユーザー指示）。
@@ -418,7 +418,7 @@ file-dock/
 
 ### 4.14.1 3D モデルの表示と単体のビューアー（2026-12-13 ユーザー指示）
 
-STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）・クイックルック（4.15）と、単体のビューアー FileDock3D.exe で同じ表示部品（`ModelViewport`）を使う。DXF の図面は 4.14.2。
+STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）・クイックルック（4.15）と、単体のビューアー MiruDock3D.exe で同じ表示部品（`ModelViewport`）を使う。DXF の図面は 4.14.2。
 
 - 形式: STL（バイナリ・ASCII。大きさが 84 + 50n ならヘッダーが "solid" でもバイナリ）、OBJ（v・f、多角形は扇形に分割、負の番号、.mtl の Kd の色。テクスチャの材質は既定の色）、3MF（`3D/3dmodel.model`、部品・組み合わせ・配置の変換、basematerials・colorgroup の色、単位を mm へ）、STEP・IGES（外部の変換プログラム、下記）。2,000 万三角形を超えるものは読まずに一行の注記。STL・OBJ は単位を持たないので mm とみなす。
 - FBX・Blender（.blend）・Fusion（.f3d）（2026-12-28 ユーザー指示。FBX・.blend は C# だけの自前の読み取り。Fusion は形を STEP に書き直して下の変換プログラムに渡す。元のソフトは要らない）:
@@ -429,22 +429,22 @@ STEP・STL などの形をすぐ確かめるため。プレビュー（4.14）�
 - 描画: CPU のソフトウェアのラスタライザで BGRA に描いて WriteableBitmap に写す（Viewport3D・D3DImage・HwndHost は使わない。ソフトウェア描画・クイックルックの幕・キャプチャと両立させるため）。z バッファ、帯に分けて並列、裏表とも照らす。STL・OBJ・3MF・STEP・IGES・Fusion は、ファイルの法線を使わず、頂点を溶接して折れ角 30° で法線を作る（平面は平らに、曲面は滑らかに）。FBX・.blend はファイルの法線を使い、折れていて法線も切れている辺だけに線を引く（粗いメッシュを滑らかに見せた所が、線だらけにならないように）。画像は透視を直して補間し、三角形ごとに画面での大きさに合う縮小版から取る（不透明さが半分より下の画素は抜く）。折れ角の辺と境界の辺を輪郭の線として描く（既定でオン）。止まっている時は 2 倍で描いて縮め、操作中は 1 倍（前の描画が 33 ms を超えたら半分の解像度）。描画は UI スレッドの外で、頼みはまとめて最新だけ。背景はテーマの明暗に合わせた薄いグラデーション。
 - 操作: 左ドラッグで回転（ターンテーブル、上の軸を保つ）、右・中ドラッグで平行移動、ホイールでカーソルの位置へ拡大縮小、ダブルクリックで全体。キー F 全体・1 前・3 右・7 上・0 等角・E 輪郭・P 透視 ⇔ 平行。矢印キーと Space は扱わない（プレビューの前後の項目・クイックルックの開閉に使う）。上の軸は STL・3MF・STEP・IGES・.blend・.f3d が Z、OBJ が Y、FBX はファイルに書かれた軸（ツールバーで切り替え）。左上に固定のツールバー（収める・前・上・右・等角・輪郭・透視・上の軸）、左下に一行の情報（三角形の数と「幅 × 奥行き × 高さ mm」）。
 - 読み込みは UI スレッドの外で、選択が変わったら取り消す（STEP の変換プログラムも止める）。
-- STEP・IGES: `step2mesh\fd-step2mesh.exe <入力> <出力> [--deflection <相対>] [--angle <ラジアン>]`（FileDock.exe と同じフォルダの下）で FDMESH（部品ごとの名前・色・位置・法線・三角形）に変換して読む。標準エラーの `progress: <段階>` を表示に出す。終了コード 0 成功・1 引数・2 読めない・3 形が空・4 書けない。無ければ「STEP の表示には変換プログラムが要ります」。変換結果は `%LOCALAPPDATA%\FileDock\model-cache\`（名前はパス・大きさ・更新日時のハッシュ。合計 1 GB を超えたら古いものから消す）。
+- STEP・IGES: `step2mesh\fd-step2mesh.exe <入力> <出力> [--deflection <相対>] [--angle <ラジアン>]`（MiruDock.exe と同じフォルダの下）で FDMESH（部品ごとの名前・色・位置・法線・三角形）に変換して読む。標準エラーの `progress: <段階>` を表示に出す。終了コード 0 成功・1 引数・2 読めない・3 形が空・4 書けない。無ければ「STEP の表示には変換プログラムが要ります」。変換結果は `%LOCALAPPDATA%\MiruDock\model-cache\`（名前はパス・大きさ・更新日時のハッシュ。合計 1 GB を超えたら古いものから消す）。
 - 変換プログラム（`native/step2mesh`）: C++ と Open CASCADE（OCCT 8.0.1、vcpkg の manifest で版を固定）。STEP は XCAF で組立・部品の名前・色を読み、`BRepMesh_IncrementalMesh` で三角形に分ける。色は sRGB で書く。部品の名前はインスタンスの名前を先に使い、OCCT が自動で付ける `=>[0:1:1:5]` の形なら部品の名前を使う。OCCT は LGPL-2.1（＋OCCT の例外）なので静的リンクせず DLL のまま同梱し（約 41 MB）、`THIRD-PARTY-NOTICES.txt` を添える。ビルドは `pwsh native/step2mesh/build.ps1`（初回は OCCT のビルドで 30 分ほど）。`install.ps1`・`build-setup.ps1` が出力（`native/step2mesh/out`）を `step2mesh\` に写す（無ければ install.ps1 は警告だけ、build-setup.ps1 は止まる）。KiCad の基板の STEP（約 10 MB・536 部品）の変換は約 8 秒、2 回目からはキャッシュ。
-- 単体のビューアー（`FileDock3D.exe`、FileDock.exe と同じフォルダ）: 引数のファイル・窓へのドロップ・「開く」（Ctrl+O）で開く。タイトルはファイル名と版。一覧の右クリック「3D ビューアーで開く」とプレビューのボタンから開く。拡張子の関連付けはしない。確認用に `--capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--theme light|dark]`（画面の外で描いて保存して終わる）。
+- 単体のビューアー（`MiruDock3D.exe`、MiruDock.exe と同じフォルダ）: 引数のファイル・窓へのドロップ・「開く」（Ctrl+O）で開く。タイトルはファイル名と版。一覧の右クリック「3D ビューアーで開く」とプレビューのボタンから開く。拡張子の関連付けはしない。確認用に `--capture 出力.png [--capture-size 幅x高さ] [--view 方位角:仰角] [--theme light|dark]`（画面の外で描いて保存して終わる）。
 
 ### 4.14.2 図面（DXF）の表示（2026-12-26 ユーザー指示）
 
-DXF はシェルのプレビューもサムネイルも出ないことが多い。3D モデルと同じく、プレビュー・クイックルック・単体のビューアー（FileDock3D.exe。右クリック「図面ビューアーで開く」）で同じ表示部品（`DrawingViewport`）を使う。
+DXF はシェルのプレビューもサムネイルも出ないことが多い。3D モデルと同じく、プレビュー・クイックルック・単体のビューアー（MiruDock3D.exe。右クリック「図面ビューアーで開く」）で同じ表示部品（`DrawingViewport`）を使う。
 
-- 読み取りは自前（`FileDock.Model3D/Drawing/DxfReader`。外部のライブラリを使わない）。文字の DXF とバイナリの DXF、R12 から今の版まで。文字コードは `$ACADVER`・`$DWGCODEPAGE`（R2007 以降は UTF-8、日本語の古いファイルは Shift_JIS）で、合わなければもう一方で読み直す。600 MB まで。点 600 万・文字 5 万（か、ブロックの展開で見る図形の延べ 300 万）を超えたとき、途中で壊れている・切れているファイルは、そこまでを表示し、情報の行に出す。
+- 読み取りは自前（`MiruDock.Model3D/Drawing/DxfReader`。外部のライブラリを使わない）。文字の DXF とバイナリの DXF、R12 から今の版まで。文字コードは `$ACADVER`・`$DWGCODEPAGE`（R2007 以降は UTF-8、日本語の古いファイルは Shift_JIS）で、合わなければもう一方で読み直す。600 MB まで。点 600 万・文字 5 万（か、ブロックの展開で見る図形の延べ 300 万）を超えたとき、途中で壊れている・切れているファイルは、そこまでを表示し、情報の行に出す。
 - 描く図形: LINE・LWPOLYLINE・POLYLINE（膨らみ・幅・3D・面）・CIRCLE・ARC・ELLIPSE・SPLINE・POINT・TEXT・MTEXT・ATTRIB・INSERT（入れ子・並べ置き）・DIMENSION・LEADER・MULTILEADER・HATCH・SOLID・TRACE・3DFACE・表。真上から見た平面にする（押し出し方向が下向きの図形は左右を反転）。円弧・楕円・スプラインは 3 次のベジエに直して持つので、拡大しても角張らない。
 - 描かない図形（3DSOLID・MESH・XLINE・RAY・画像など）は種類と数を数え、情報の行に「表示していない種類あり」と出して、ツールチップに内訳を書く。何も描けなければ一行の注記。DWG は対象外（形式が公開されていない）。
 - 色・線種・表示の有無は画層・ブロックの指定に従う（非表示・フリーズの画層と、寸法の基準点の画層 DEFPOINTS は描かない）。CAD の色は黒い地が前提なので、白い地で薄すぎる色（黄・水色など）は読める濃さまで暗くする。線は常に細い線で、幅の指定がある線だけ実際の幅。破線は、模様が見て分かる大きさになってから破線で描く。模様のハッチングは薄い塗りにする。文字の書体は Yu Gothic UI に置き換え、MTEXT の中の色・大きさ・書体の切り替えと段組は無視する。
 - モデル空間だけを描く。モデル空間が空なら、ペーパー空間（図面枠）を描く。
 - 描画: 図形を凍結した `StreamGeometry` にし、専用の STA のスレッドで `RenderTargetBitmap` に描いて WriteableBitmap に写す。頼みは最新だけ。描き終わるまでは前の絵を動かして・伸ばして追従させる（線 20 万本で 1 回 0.7 秒ほどかかるが、画面は固まらない）。座標は図面の中心からの差で持つ（測量図のような大きな座標でも形が崩れないように）。
 - 操作: 左・右・中ドラッグで移動、ホイールでカーソルの位置へ拡大縮小、ダブルクリック・F で全体、B で地の明暗。矢印キーと Space は扱わない。左上のツールバーは「収める」「明暗」（とビューアーで開くボタン）、左下に「幅 × 高さ 単位 · 図形の数」（大きさは文字を除く。単位の指定が無ければそう書く）。
-- 確認用: `FileDock3D.exe 図面.dxf --capture 出力.png [--zoom 倍率:横:縦]`、`--capture-ui "drawing:パス[|倍率:横:縦]"`。形の確認は、KiCad の書き出し・ezdxf の見本を ezdxf の描画と並べて行った。
+- 確認用: `MiruDock3D.exe 図面.dxf --capture 出力.png [--zoom 倍率:横:縦]`、`--capture-ui "drawing:パス[|倍率:横:縦]"`。形の確認は、KiCad の書き出し・ezdxf の見本を ezdxf の描画と並べて行った。
 
 ### 4.14.3 ページの表示（PDF・文書・複数ページの TIFF。2026-12-26 ユーザー指示）
 
@@ -459,29 +459,29 @@ DXF はシェルのプレビューもサムネイルも出ないことが多い�
 
 ### 4.14.4 文書の変換（Word・PowerPoint・HTML など。2026-12-26 ユーザー指示）
 
-`FileDock.Documents/Conversion/DocumentConverter`。文書を PDF に変換し、4.14.3 で出す。.docx・.pptx の系統は、先に自前の「簡易表示」を出し、ここでの変換は「原本どおり」の表示に使う（4.14.7）。シェルのプレビュー ハンドラーは 4.14 の理由で使わない。
+`MiruDock.Documents/Conversion/DocumentConverter`。文書を PDF に変換し、4.14.3 で出す。.docx・.pptx の系統は、先に自前の「簡易表示」を出し、ここでの変換は「原本どおり」の表示に使う（4.14.7）。シェルのプレビュー ハンドラーは 4.14 の理由で使わない。
 
 - 変換に使うプログラム（あるもの・使えるものを順に）:
   - Word の文書: Word → LibreOffice。PowerPoint の文書: PowerPoint → LibreOffice。文字の並びが原本どおりなのは Office なので先に使う。4.14.7 の「原本どおり」では LibreOffice を使わない（`officeOnly`。並びが原本と変わり、簡易表示から替える意味が無い）。OpenDocument は LibreOffice を先に。Visio・Publisher・EMF・WMF は LibreOffice だけ。
   - HTML・SVG: 画面なしの Edge（無ければ Chrome）。
   - どれも無ければ、本文の文字だけを取り出して出す（`OfficeText`。.docx・.pptx・.odt・.odp）。
 - Office（`OfficeEngine`）: 自動操作（COM）で、画面を出さずに PDF に書き出す。マクロは強制的に止める。パスワードを尋ねる窓が見えないまま出て止まらないよう、合うはずのないパスワードを渡して失敗させる。PowerPoint には渡せない（窓が画面に出る）ので、暗号化した .ppt・.doc は開く前に見分けて、パスワード付きと出す。
-  - 起動に 3 秒ほどかかるので、変換の後 30 秒は起動したままにして使い回す（2 つ目からは 0.5〜1 秒）。その間にユーザーが開いた文書がこのプロセスに入っていたら、閉じずに見えるようにして手を離す。FileDock を閉じたら終わらせる。
+  - 起動に 3 秒ほどかかるので、変換の後 30 秒は起動したままにして使い回す（2 つ目からは 0.5〜1 秒）。その間にユーザーが開いた文書がこのプロセスに入っていたら、閉じずに見えるようにして手を離す。MiruDock を閉じたら終わらせる。
   - PowerPoint は 1 つのプロセスを使い回すので、ユーザーが使っている間は触らず、LibreOffice に回る。
   - 60 秒（Excel は 40 秒）応答しなければ、この変換のために起動したもの（始める前には無く、引数に `-Embedding` があるもの）だけを止め、10 分間は使わない。開発機では Excel の自動操作が起動に失敗した（2026-12-26、CO_E_SERVER_EXEC_FAILURE）ので、この備えは実際に要る。
 - LibreOffice: 専用のプロファイルで動かし、ユーザーの設定・開いている文書に影響しない。このプロファイルでは、マクロ・外部のリンクの更新・埋め込みの部品・通信を止める。初回はプロファイルを作るので 10 秒ほど、次からは 3〜4 秒。
 - Edge: 専用のプロファイルで、通信を全部止めて動かす（名前を引かせない・存在しない代理サーバーへ向ける）。同じフォルダの画像・スタイルは読める。紙は幅 1,100 px・余白なし（ページに `@page` があればそちら）。SVG は画像として埋める（中のスクリプトは動かない）。
 - 元のファイルは変換プログラムに触らせない: 作業用の写し（`SafeCopy`）を渡し、終わったら消す。写しでは、Office の新しい形式の外部への参照（リンクした画像・テンプレートなど。ハイパーリンクは除く）を無効な行き先に置き換える。選んだだけで外のサーバーへ読みに行かせないため。
 - **インターネットから入手した印（Zone.Identifier、ZoneId 3 以上）のある文書は、「ページを表示」を押すまで変換しない。** Office はこの印の文書を保護ビュー（隔離）で開くが、自動操作での変換にはその隔離が無く、一覧で選んだだけで開くことになるため。押すまでは本文の文字だけ（取り出せない種類はサムネイル）を出す。設定 `ConvertInternetDocuments`（既定オフ）で、確かめずに変換する。HTML・SVG は、隔離された Edge で通信なしに描くので、押さなくても出す。
-- 変換結果のキャッシュ: `%LOCALAPPDATA%\FileDock\doc-cache\`。名前は元のパス・大きさ・更新日時のハッシュ + 使ったプログラム。文書の写しなので長く残さない（合計 500 MB まで、30 日使わなければ消す）。LibreOffice で代わりに変換したものは、Office が使えるようになったら変換し直す。
+- 変換結果のキャッシュ: `%LOCALAPPDATA%\MiruDock\doc-cache\`。名前は元のパス・大きさ・更新日時のハッシュ + 使ったプログラム。文書の写しなので長く残さない（合計 500 MB まで、30 日使わなければ消す）。LibreOffice で代わりに変換したものは、Office が使えるようになったら変換し直す。
 - 変換は 1 つずつ。選択が移ったら、待っているもの・LibreOffice・Edge は止める。Office は途中で止めにくく短いので、最後まで変換してキャッシュに残す。選んでから 0.2 秒待ってから始める（矢印キーで送っている途中の文書で起動しない）。
-- 確認用: `--capture-ui "doc:パス"`・`page:番号|next|prev`・`pagezoom:倍率|width|page|auto`・`pagelist:on|off`・`pagebutton`・`mode:first|second`（頭に ql を付けるとクイックルックの側）。実際の変換は、`FILEDOCK_CONVERT_INPUTS`・`FILEDOCK_CONVERT_CACHE` を入れて `RealConversionTests` を走らせる。
+- 確認用: `--capture-ui "doc:パス"`・`page:番号|next|prev`・`pagezoom:倍率|width|page|auto`・`pagelist:on|off`・`pagebutton`・`mode:first|second`（頭に ql を付けるとクイックルックの側）。実際の変換は、`MIRUDOCK_CONVERT_INPUTS`・`MIRUDOCK_CONVERT_CACHE` を入れて `RealConversionTests` を走らせる。
 
 ### 4.14.5 表（Excel・CSV。2026-12-26 ユーザー指示）
 
 表計算ソフトは画面で見る形と紙の形が違い、PDF にすると途中で切れて読みにくい。そこで、変換せずに自前で読んで格子に描く（すぐ出る。Excel が無くても見られる）。紙の形は「印刷イメージ」で見る（4.14.4 の変換。LibreOffice、無ければ Excel）。
 
-- 読み取り（`FileDock.Documents/Sheets`）: .xlsx・.xlsm・.xltx・.xltm と CSV・TSV を自前で読む。値（数式は保存されている計算結果）、表示形式（日付・和暦・通貨・分数など）、文字・塗り・罫線・揃え、結合、固定枠、列の幅・行の高さ、非表示の行・列・シート、「テーブルとして書式設定」の色、画像。1 シート 200 万セル・20 万行まで（超えたら途中までを出し、情報の行に書く）。DTD は禁止、外部への参照は読みに行かない、展開後の大きさに上限。シートは選んだときに読む（10 万行 × 10 列で 2 秒ほど）。
+- 読み取り（`MiruDock.Documents/Sheets`）: .xlsx・.xlsm・.xltx・.xltm と CSV・TSV を自前で読む。値（数式は保存されている計算結果）、表示形式（日付・和暦・通貨・分数など）、文字・塗り・罫線・揃え、結合、固定枠、列の幅・行の高さ、非表示の行・列・シート、「テーブルとして書式設定」の色、画像。1 シート 200 万セル・20 万行まで（超えたら途中までを出し、情報の行に書く）。DTD は禁止、外部への参照は読みに行かない、展開後の大きさに上限。シートは選んだときに読む（10 万行 × 10 列で 2 秒ほど）。
 - .xls・.xlsb・.ods などの古い形式・別の形式は、4.14.4 と同じ仕組みで .xlsx に変換してから出す（LibreOffice、無ければ Excel）。インターネットから入手した印の扱いも同じ。
 - 表示（`Views/Sheets/SheetView`）: 行番号・列の見出し・固定枠・下端のシートのタブ。上の帯に、選んだセルの番地と中身の全文（範囲なら合計・平均・個数）。セルの範囲の選択と、タブ区切りのコピー。見えているセルだけを描く。紙は PDF と同じく、暗いテーマでも白のまま（書式の色が白い地を前提にしているため）。
 - 操作: ホイールで縦、Shift+ホイールで横、Ctrl+ホイールで拡大縮小、PageUp / PageDown、Ctrl+PageUp / PageDown でシートの切り替え、Ctrl+Home / End、Ctrl+A・Ctrl+C。矢印キーと Space は扱わない。
@@ -490,7 +490,7 @@ DXF はシェルのプレビューもサムネイルも出ないことが多い�
 
 ### 4.14.6 圧縮ファイル・メール・フォント・画像の追加分（2026-12-26 ユーザー指示）
 
-読み取りは `FileDock.Documents`、表示部品は `Views/Extras`。どれも自前で読み、ライブラリを足していない。壊れたファイルは一行の理由とシェルのサムネイル。
+読み取りは `MiruDock.Documents`、表示部品は `Views/Extras`。どれも自前で読み、ライブラリを足していない。壊れたファイルは一行の理由とシェルのサムネイル。
 
 - **圧縮ファイル**（zip・7z・rar・tar 系・lzh・cab・iso と、中が zip の jar・apk・nupkg など）: 中の一覧（フォルダは折りたためる）と合計。展開はしない。zip は .NET、tar・tar.gz は System.Formats.Tar、それ以外は Windows に付いている `tar.exe -tvf`。zip の名前は、UTF-8 の印が無ければ UTF-8 として正しいかを見てから Shift_JIS。5 万項目・30 秒まで。
 - **メール**（.eml・.msg）: 件名・差出人・宛先・CC・日時・添付の名前と、本文の文字。HTML だけのメールは文字にする。画像などを外へ読みに行かない。
@@ -500,7 +500,7 @@ DXF はシェルのプレビューもサムネイルも出ないことが多い�
 
 ### 4.14.7 Word・PowerPoint の簡易表示（自前の描画。2026-12-27 ユーザー指示）
 
-「あんまり他のソフトに依存したくない」「ファイルドックで完結するように」。Office・LibreOffice の無い PC でも、.docx .docm .dotx .dotm・.pptx .pptm .potx .potm .ppsx .ppsm を、FileDock だけで見られるようにする（`FileDock.Office`。ライブラリは足さない）。古い形式（.doc・.ppt）・RTF・OpenDocument は、今までどおり 4.14.4 の変換が要る。
+「あんまり他のソフトに依存したくない」「ファイルドックで完結するように」。Office・LibreOffice の無い PC でも、.docx .docm .dotx .dotm・.pptx .pptm .potx .potm .ppsx .ppsm を、MiruDock だけで見られるようにする（`MiruDock.Office`。ライブラリは足さない）。古い形式（.doc・.ppt）・RTF・OpenDocument は、今までどおり 4.14.4 の変換が要る。
 
 - **見せ方**（`PreviewPanel.Office.cs`）: 切り替えの行は出さない（最初は「簡易表示 | 原本どおり」の帯を付けたが、2026-12-27 ユーザー指示「ここに無くていい」「この1列1行いらない」で外した）。自動で変換するかは設定の画面で選ぶ（`AppSettings.AutoConvertDocuments`、既定はオン）。
   - 選ぶと、まず簡易表示をすぐ出す。自動で変換がオンなら、0.6 秒とどまったところで裏で Office に渡し、できたら差し替える。ページ・位置・倍率は変えず、描き終えるまで前の絵を出しておく（`PagedView.Replace`）。変換済みなら、最初から原本どおりを出す。
@@ -518,7 +518,7 @@ DXF はシェルのプレビューもサムネイルも出ないことが多い�
 
 ### 4.15 クイックルック（P1、2026-10-11 ユーザー指示）
 
-- 既定は一覧のあるウィンドウいっぱい（タイトル バーの下の全体。枠・角丸・周りの暗い所なし。2026-10-23 ユーザー指示: ビューアとして大きく見たい。画面全体ではなく FileDock のウィンドウの中で最大）。設定 `QuickLookFillWindow` をオフにすると、周りを暗くしてウィンドウの約 90% の枠に出す（下記）。タイトル バーは覆わない（移動・最小化・閉じるを使えるように）。
+- 既定は一覧のあるウィンドウいっぱい（タイトル バーの下の全体。枠・角丸・周りの暗い所なし。2026-10-23 ユーザー指示: ビューアとして大きく見たい。画面全体ではなく MiruDock のウィンドウの中で最大）。設定 `QuickLookFillWindow` をオフにすると、周りを暗くしてウィンドウの約 90% の枠に出す（下記）。タイトル バーは覆わない（移動・最小化・閉じるを使えるように）。
 - 日本語入力がオンでも Space で開閉できるように、キーは ImeProcessedKey も見る。一覧に空白の文字（全角を含む）として届いたときも、頭文字の入力中でなければ開く。
 
 macOS の Finder のクイックルックのように、一覧で選んだ項目を大きく見る。
@@ -542,7 +542,7 @@ macOS の Finder のクイックルックのように、一覧で選んだ項目
 
 ### 4.13 エージェント向けタグ CLI（P0）
 
-`filedock-tag.exe`（コンソールアプリ、`src/FileDock.Cli`、Core のみ参照）。インストール先は `FileDock.exe` と同じフォルダ。
+`mirudock-tag.exe`（コンソールアプリ、`src/MiruDock.Cli`、Core のみ参照）。インストール先は `MiruDock.exe` と同じフォルダ。
 Claude Code / Codex がシェルから呼び、「この案件の資料に◯◯タグを付けて」のような依頼を実行できるようにする。
 
 | コマンド | 動作 |
@@ -556,7 +556,7 @@ Claude Code / Codex がシェルから呼び、「この案件の資料に◯◯
 
 - `<タグ>` は名前（大文字小文字無視）または `#ID`。色は `red orange yellow green blue purple gray none` と日本語名（レッド…）。
 - パスは相対パス可（カレントフォルダ基準で正規化）。`--stdin` で改行区切りのパスを標準入力から読む（大量指定用）。
-- 共通: `--json`（機械可読な出力）、`--data-dir <dir>`（`FILEDOCK_DATA_DIR` と同じ。テスト用）。DB の場所はアプリと同じ解決（settings.json の TagDatabasePath、無ければ DataDirectory\tags.db）。
+- 共通: `--json`（機械可読な出力）、`--data-dir <dir>`（`MIRUDOCK_DATA_DIR` と同じ。テスト用）。DB の場所はアプリと同じ解決（settings.json の TagDatabasePath、無ければ DataDirectory\tags.db）。
 - 終了コード: 0 成功 / 1 使い方の誤り / 2 タグ・パスが見つからない / 3 DB エラー。メッセージは日本語、`--help` あり。
 - 同時アクセス: 接続ごとに `busy_timeout = 5000`。起動中のアプリは `PRAGMA data_version` を約 1 秒ごとに確認し、他プロセスの書き込みを検知したら `TagsChangedEventArgs.ReloadAll = true`（DefinitionsChanged も true）を発火 → 全タブがタグを読み直し、タグパネルの件数・タグタブも更新する。
 
@@ -565,11 +565,11 @@ Claude Code / Codex がシェルから呼び、「この案件の資料に◯◯
 人手を介さず見た目を確認するため、App に次のコマンドライン モードを持たせる。
 
 ```
-FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-tag <タグ名>] [--split]
+MiruDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-tag <タグ名>] [--split]
              [--select <名前>] [--capture-size 1400x900] [--capture-delay-ms 1500] [--theme light|dark]
 ```
 
-- 単一インスタンス処理とセッション保存をしない。プレビューの動画・音声は再生するが音は出さない（出力音量 0。設定の音量・ミュートは変えない。検証中にユーザーの PC で音が鳴らないように）。`--data-dir` は `FILEDOCK_DATA_DIR` と同じ扱い（本番の設定・タグを汚さない）。
+- 単一インスタンス処理とセッション保存をしない。プレビューの動画・音声は再生するが音は出さない（出力音量 0。設定の音量・ミュートは変えない。検証中にユーザーの PC で音が鳴らないように）。`--data-dir` は `MIRUDOCK_DATA_DIR` と同じ扱い（本番の設定・タグを汚さない）。
 - ウィンドウは画面外（仮想スクリーンの外）に `ShowActivated=false` で出し、ユーザーの作業を邪魔しない。
 - `--open` ごとにタブを開く。`--split` は 2 つ目のタブを 1 つ目のグループの右に分割して左右に並べる。ドッキングの確認用に、ドラッグ中のプレビュー表示と、ドロップ後の配置を撮るフラグも持つ（例: `--capture-drag <タブ番号>:<グループ番号>:<left|right|top|bottom|center|tab:N|root-left…>` と `--capture-drop`）。パネル項目のドラッグは `--capture-panel-drag <qa:N|fav:N|drive:N|tag:名前>:<グループ番号 | fK.N（フローティング K の N 番目）| ->:<行き先 | float>`（`--capture-drop` で開いた後の配置）。`--open-tag` はタグのタブを開く。`--select` は最初のタブでその名前の項目を選択。`--theme light|dark` はその実行だけテーマを固定する（設定・システムより優先。保存しない。DESIGN 4.12）。
 - 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。枠のドラッグの計測は `resizesteps[:N[:x:y:w:h]]`（`ResizeCapture`。WM_ENTERSIZEMOVE → 左の辺を 10 px ずつ N 段動かす SetWindowPos → WM_EXITSIZEMOVE を送り、1 段ごとの WM_SIZE→LayoutUpdated と SetWindowPos 全体の時間を出す。マウスは使わない。x:y:w:h は物理ピクセルで、画面に出すときの置き場所）。間引き（4.1）の確認は `resizerate[:N[:x:y:w:h]]`（実際のループと同じ WM_SIZING → SetWindowPos を約 60 Hz で N 段送り、実際に大きさが変わった回数/秒、止まった後にタイマーで最後の矩形へ追いつくか、間隔内に WM_EXITSIZEMOVE を送ったときに最後の矩形がすぐ当たるかを出す。`resizesteps` は WM_SIZING を送らないので間引かれず、1 段の重さを測る）。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。タブ帯（4.1、`TabStripCapture`）は `tabstrip`（各グループの行数・タブの幅を出力）、`tabsearch[:文字]`（Ctrl+E の一覧を開いて絞り込む）、`overflow[:文字]`（「▾」の一覧を絞り込んで `<出力名>-overflow.png` に保存。Popup なので画面の (-1000,-1300) 物理ピクセルに出す）。
@@ -589,7 +589,7 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
   - 右クリックメニューを整理して出す: メニューが長すぎるため（Shift+右クリックで全部）。
 
 - 担当外のプロジェクトのファイルを編集しない。契約のシグネチャを変えない（追加は可、報告に書く）。
-- ビルドは担当プロジェクト単位（`dotnet build src/FileDock.Core` 等）。警告は増やさない。
+- ビルドは担当プロジェクト単位（`dotnet build src/MiruDock.Core` 等）。警告は増やさない。
 - テストでクリップボード・ユーザーのファイルに触らない。ファイル操作のテストは一時フォルダ内だけ。テストで UI（メニュー・ダイアログ）を出さない。
 - git の commit / push はしない（統合側で行う）。
 - コメントは日本語で、意図が自明でない所にだけ書く。
@@ -598,26 +598,26 @@ FileDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 
 別の PC でも、コマンドなしにダブルクリックだけで入れられるようにする（ユーザー指示）。`tools/install.ps1`（ソースからビルドして入れる。.NET 9 SDK が要る）は開発用に残す。
 
-- `tools/build-setup.ps1` が `artifacts/FileDock-Setup.exe`（約 120 MB）を作る。中身は自己完結（.NET のランタイム込み）で publish した FileDock と filedock-tag の zip と、版（`version.txt`: 日付と commit、未 commit の変更があれば +）。インストーラー自身も自己完結の単一ファイル（`src/FileDock.Setup`。zip は埋め込みリソース）なので、入れる PC に .NET も開発ツールも要らない。
-- 入れる先は `install.ps1` と同じ `%LOCALAPPDATA%\Programs\FileDock`（このユーザーだけ。管理者の権限は要らない。マニフェストで asInvoker を指定し、名前の Setup でインストーラーと見なされて UAC が出るのを防ぐ）。スタートメニューにショートカット、選べばデスクトップにも。
-- 更新も同じ exe（「更新」）。起動中の FileDock・filedock-tag を WM_CLOSE で閉じ（タブとレイアウトは保存される）、展開した `.new` と入れ替える（前の版は `.old` へ移してから消す。使用中で移せなければ前の版のまま）。設定・タグ・タブ（`%APPDATA%\FileDock`）は触らない。
-- 「設定 > アプリ」から消せるように `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDock` に登録する（UninstallString は `FileDock.exe --uninstall`）。`--uninstall` は確認の後、「フォルダを開くときに FileDock を使う」を戻し、FileDock を指すショートカットと登録を消し、終了を待ってからインストール先を消す（中にジャンクション・シンボリックリンクがあれば消さない）。設定・タグ・タブは残す。
+- `tools/build-setup.ps1` が `artifacts/MiruDock-Setup.exe`（約 120 MB）を作る。中身は自己完結（.NET のランタイム込み）で publish した MiruDock と mirudock-tag の zip と、版（`version.txt`: 日付と commit、未 commit の変更があれば +）。インストーラー自身も自己完結の単一ファイル（`src/MiruDock.Setup`。zip は埋め込みリソース）なので、入れる PC に .NET も開発ツールも要らない。
+- 入れる先は `install.ps1` と同じ `%LOCALAPPDATA%\Programs\MiruDock`（このユーザーだけ。管理者の権限は要らない。マニフェストで asInvoker を指定し、名前の Setup でインストーラーと見なされて UAC が出るのを防ぐ）。スタートメニューにショートカット、選べばデスクトップにも。
+- 更新も同じ exe（「更新」）。起動中の MiruDock・mirudock-tag を WM_CLOSE で閉じ（タブとレイアウトは保存される）、展開した `.new` と入れ替える（前の版は `.old` へ移してから消す。使用中で移せなければ前の版のまま）。設定・タグ・タブ（`%APPDATA%\MiruDock`）は触らない。
+- 「設定 > アプリ」から消せるように `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MiruDock` に登録する（UninstallString は `MiruDock.exe --uninstall`）。`--uninstall` は確認の後、「フォルダを開くときに MiruDock を使う」を戻し、MiruDock を指すショートカットと登録を消し、終了を待ってからインストール先を消す（中にジャンクション・シンボリックリンクがあれば消さない）。設定・タグ・タブは残す。
 - 署名はしていない。ブラウザでダウンロードした exe は SmartScreen の確認（「詳細情報」→「実行」）が出る。Dropbox などの同期フォルダーで渡せば出ない（ダウンロードの印が付かないため）。
 - インストーラーの画面も本体の既定と同じソフトウェア描画（GPU 描画で表示が乱れたため。2026-10-29）。
 
 ### 8.1 更新の確認と、ボタンだけで済む更新（2026-12-13）
 
-起動したときに新しい版があるかを確かめ、画面の操作だけで更新できるようにする（ユーザー指示「一般的なアプリみたいに」「GUI だけで完結」）。新しい版の置き場は GitHub Releases（repo `yus988/file-dock`。ほかの人も使える自作ツールとして公開する予定のため。Dropbox などの同期フォルダーには頼らない）。
+起動したときに新しい版があるかを確かめ、画面の操作だけで更新できるようにする（ユーザー指示「一般的なアプリみたいに」「GUI だけで完結」）。新しい版の置き場は GitHub Releases（repo `yus988/mirudock`。ほかの人も使える自作ツールとして公開する予定のため。Dropbox などの同期フォルダーには頼らない）。
 
-- **版**: 出力先に `version.txt`（表示用）と `source.json`（`version` = 比べるための版の数字、`dev` = 開発版か、`commit`・`branch`・`dirty`・`built`）を書く（`tools/buildinfo.ps1` を `install.ps1` と `build-setup.ps1` が使う）。FileDock は自分の exe と同じフォルダーから読む（`Core.Updates.BuildInfo`）。
+- **版**: 出力先に `version.txt`（表示用）と `source.json`（`version` = 比べるための版の数字、`dev` = 開発版か、`commit`・`branch`・`dirty`・`built`）を書く（`tools/buildinfo.ps1` を `install.ps1` と `build-setup.ps1` が使う）。MiruDock は自分の exe と同じフォルダーから読む（`Core.Updates.BuildInfo`）。
   - リリースのビルド: タグ `vYYYY.M.D`（同じ日の 2 つ目以降は `vYYYY.M.D.N`）。`build-setup.ps1 -Version 2026.12.13` で、version.txt は `2026.12.13`、exe の AssemblyVersion・FileVersion・InformationalVersion にも同じ版を入れる。
   - ローカルのビルド（`install.ps1`、`-Version` なしの `build-setup.ps1`）: version.txt は今までどおり `2026.12.13 (abc1234+)`、source.json の `version` は日付、`dev` は true。
   - source.json の無い古い版は version.txt から読む（空白より前が版の数字。空白があれば開発版）。どちらも無ければ「版が分からない」。
-- **確かめ方**: 起動して 10 秒後に、UI スレッドの外で `https://api.github.com/repos/yus988/file-dock/releases/latest` を認証なしで読む（owner/repo は `UpdateService` の定数だけ。User-Agent は `FileDock-UpdateCheck`。15 秒で諦める）。404・ネットワークの失敗はログだけで、画面には出さない。設定 `CheckUpdatesOnStartup`（既定オン）で切れる。キャプチャモードでは確かめない。
-- **知らせる条件**（`UpdateDecision`）: タグが版の形で、`FileDock-Setup.exe` が付いていて、プレリリース・draft でなく、入っている版より新しいとき。開発版は日付だけで比べ、リリースの日付の方が新しいときだけ知らせる（同じ日のビルドは、リリースと同じかより新しいコードの見込み）。版が分からないときは起動時には知らせない（手動の確認では「更新」を選べる）。
+- **確かめ方**: 起動して 10 秒後に、UI スレッドの外で `https://api.github.com/repos/yus988/mirudock/releases/latest` を認証なしで読む（owner/repo は `UpdateService` の定数だけ。User-Agent は `MiruDock-UpdateCheck`。15 秒で諦める）。404・ネットワークの失敗はログだけで、画面には出さない。設定 `CheckUpdatesOnStartup`（既定オン）で切れる。キャプチャモードでは確かめない。
+- **知らせる条件**（`UpdateDecision`）: タグが版の形で、`MiruDock-Setup.exe` が付いていて、プレリリース・draft でなく、入っている版より新しいとき。開発版は日付だけで比べ、リリースの日付の方が新しいときだけ知らせる（同じ日のビルドは、リリースと同じかより新しいコードの見込み）。版が分からないときは起動時には知らせない（手動の確認では「更新」を選べる）。
 - **知らせ方**: タイトルバーの閉じるボタンなどの左に「更新があります」のボタン（アクセント色の枠と文字）。メインウィンドウでは知らせが無いときも場所を取っておき（Hidden）、出ても周りを動かさない（4.12）。押すと更新の窓。「ヘルプ > 更新を確認」はいつでも確かめ、「最新です」「確認できませんでした（理由）」も同じ窓に出す。
-- **更新の窓**（`Views/UpdateWindow`、テーマのブラシ）: 入っている版・最新の版・状態の文・リリースの本文（Markdown のプレビューと同じ `MarkdownFlowRenderer`。リンクは http(s) だけ既定のブラウザーで開く）と「更新」「閉じる」。「更新」で `FileDock-Setup.exe` を `%TEMP%\FileDock-Update\` に落とし（進捗の帯は常に場所を取る。「閉じる」が「取り消し」になる）、大きさと、asset に `digest`（`sha256:…`）があれば SHA-256 を照合する（`SetupDownloadVerifier`）。合わなければ消して止める。合えば `FileDock-Setup.exe --update` を起動し、FileDock は通常どおり閉じる（タブ・レイアウトを保存する）。
-- **インストーラーの `--update`**: 「更新」だけの画面（デスクトップのショートカットの選択は出さず、今の有無を引き継ぐ）。入れ替えは通常のインストールと同じ（起動中の FileDock を閉じ、`.new` と入れ替え、「設定 > アプリ」の版も書き換える）。入れ終えたら FileDock を起動して閉じる。
-- **リリースの作り方**: `.github/workflows/release.yml` が `v*` のタグの push で windows-latest で `build-setup.ps1 -Version <タグの版>` を動かし、`FileDock-Setup.exe` を付けた Release を作る。タグは、ユーザーが手元で動作を確かめてから付ける。
-- **通信はこれだけ**: FileDock が自分から通信するのは、この確認とインストーラーのダウンロードだけ（README「通信について」）。通信の部品（HttpClient・ソケット・WebView2 など。native は WinHTTP・WinINet・Winsock など）を使ってよいのは `Services/UpdateService.cs` だけで、`NetworkAccessTests` がほかのファイルでの使用を失敗にする。新しく通信が要るときは、テストの許可の一覧と README の表を一緒に直す。release.yml はインストーラーに出どころの証明（`actions/attest-build-provenance`）を付け、利用者が `gh attestation verify` で確かめられるようにする。
+- **更新の窓**（`Views/UpdateWindow`、テーマのブラシ）: 入っている版・最新の版・状態の文・リリースの本文（Markdown のプレビューと同じ `MarkdownFlowRenderer`。リンクは http(s) だけ既定のブラウザーで開く）と「更新」「閉じる」。「更新」で `MiruDock-Setup.exe` を `%TEMP%\MiruDock-Update\` に落とし（進捗の帯は常に場所を取る。「閉じる」が「取り消し」になる）、大きさと、asset に `digest`（`sha256:…`）があれば SHA-256 を照合する（`SetupDownloadVerifier`）。合わなければ消して止める。合えば `MiruDock-Setup.exe --update` を起動し、MiruDock は通常どおり閉じる（タブ・レイアウトを保存する）。
+- **インストーラーの `--update`**: 「更新」だけの画面（デスクトップのショートカットの選択は出さず、今の有無を引き継ぐ）。入れ替えは通常のインストールと同じ（起動中の MiruDock を閉じ、`.new` と入れ替え、「設定 > アプリ」の版も書き換える）。入れ終えたら MiruDock を起動して閉じる。
+- **リリースの作り方**: `.github/workflows/release.yml` が `v*` のタグの push で windows-latest で `build-setup.ps1 -Version <タグの版>` を動かし、`MiruDock-Setup.exe` を付けた Release を作る。タグは、ユーザーが手元で動作を確かめてから付ける。
+- **通信はこれだけ**: MiruDock が自分から通信するのは、この確認とインストーラーのダウンロードだけ（README「通信について」）。通信の部品（HttpClient・ソケット・WebView2 など。native は WinHTTP・WinINet・Winsock など）を使ってよいのは `Services/UpdateService.cs` だけで、`NetworkAccessTests` がほかのファイルでの使用を失敗にする。新しく通信が要るときは、テストの許可の一覧と README の表を一緒に直す。release.yml はインストーラーに出どころの証明（`actions/attest-build-provenance`）を付け、利用者が `gh attestation verify` で確かめられるようにする。
 - git の fetch・pull と手元でのビルドによる更新は採らなかった（ほかの人の PC には clone も .NET SDK も無い。インストーラーの更新なら Setup と同じ道を通る）。

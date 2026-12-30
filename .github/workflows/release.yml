@@ -1,5 +1,5 @@
-# タグ vYYYY.M.D（同じ日の 2 つ目以降は vYYYY.M.D.N）を push すると、インストーラー FileDock-Setup.exe を作って
-# GitHub Release に付ける（DESIGN 8.1）。FileDock の「ヘルプ > 更新を確認」と起動時の確認は、この Release の最新を見る。
+# タグ vYYYY.M.D（同じ日の 2 つ目以降は vYYYY.M.D.N）を push すると、インストーラー MiruDock-Setup.exe を作って
+# GitHub Release に付ける（DESIGN 8.1）。MiruDock の「ヘルプ > 更新を確認」と起動時の確認は、この Release の最新を見る。
 # タグは、手元で動作を確かめてから付ける。
 name: release
 
@@ -54,12 +54,12 @@ jobs:
       - name: 出どころの証明を付ける
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: artifacts/FileDock-Setup.exe
+          subject-path: artifacts/MiruDock-Setup.exe
 
       - name: Release を作る
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create '${{ github.ref_name }}' artifacts/FileDock-Setup.exe `
-            --title 'FileDock ${{ steps.version.outputs.version }}' --generate-notes --verify-tag
+          gh release create '${{ github.ref_name }}' artifacts/MiruDock-Setup.exe `
+            --title 'MiruDock ${{ steps.version.outputs.version }}' --generate-notes --verify-tag

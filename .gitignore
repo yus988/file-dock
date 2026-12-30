@@ -425,7 +425,7 @@ test-results/
 # Mac bundle stuff
 *.dmg
 *.app
-!src/FileDock.App/
+!src/MiruDock.App/
 
 # content below from: https://github.com/github/gitignore/blob/main/Global/macOS.gitignore
 # General

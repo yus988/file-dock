@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ダブルクリックで入れるインストーラー（DESIGN 8）。tools\build-setup.ps1 が、自己完結の MiruDock 一式の zip を
+    PayloadZip で渡して単一ファイルに publish する。PayloadZip なしのビルド（ソリューションのビルド）は、入れる物の無い版になる。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MiruDock-Setup</AssemblyName>
+    <RootNamespace>MiruDock.Setup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\MiruDock.App\Assets\MiruDock.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PayloadZip)' != '' And Exists('$(PayloadZip)')">
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+  </ItemGroup>
+
+</Project>

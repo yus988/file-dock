@@ -1,0 +1,29 @@
+<UserControl x:Class="MiruDock.App.Views.Extras.FontView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{DynamicResource UiFont}"
+             FontSize="12"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
+             UseLayoutRounding="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="12,10,12,8">
+            <StackPanel x:Name="Header">
+                <TextBlock x:Name="FamilyText" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="DetailText" Margin="0,3,0,0" Foreground="{DynamicResource HintTextBrush}" TextTrimming="CharacterEllipsis" />
+                <!-- ttc の中の書体の切り替え（書体が 1 つなら出さない） -->
+                <ComboBox x:Name="FaceBox" Margin="0,7,0,0" Width="300" HorizontalAlignment="Left" Focusable="False"
+                          DisplayMemberPath="Title" SelectionChanged="OnFaceChanged" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer x:Name="SampleScroll" Grid.Row="1" Focusable="False" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Samples" Margin="12,8,8,12" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

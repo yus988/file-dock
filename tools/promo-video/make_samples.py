@@ -2,7 +2,7 @@
 import sys, os, zipfile, io, math, struct, subprocess, shutil, wave
 from PIL import Image
 P, OUT = sys.argv[1], sys.argv[2]
-FF = os.environ['FILEDOCK_FFMPEG']
+FF = os.environ['MIRUDOCK_FFMPEG']
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 os.makedirs(OUT, exist_ok=True)
 TEAL, DARK, ORG, YEL, CREAM, WHITE, GRAY = '1FB5A8', '2B3340', 'FF8A3C', 'FFC93C', 'F7F4EC', 'FFFFFF', '8D99A6'

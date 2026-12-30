@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 P = sys.argv[1]; A = sys.argv[2:]
 opt = lambda k, d=None: A[A.index(k) + 1] if k in A else d
-FF = os.environ['FILEDOCK_FFMPEG']; REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+FF = os.environ['MIRUDOCK_FFMPEG']; REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 W, H = 1920, 1080
 SX, SY, SW, SH = 24, 150, 1872, 906          # ウィンドウを出す場所
 FONT = 'C:/Windows/Fonts/NotoSansJP-Black.otf'; FONTB = 'C:/Windows/Fonts/NotoSansJP-Bold.otf'
@@ -129,7 +129,7 @@ def file_icon(name, color, w=176, s=3):
     rgb = tuple(int(color[i:i + 2], 16) for i in (0, 2, 4)); d.rounded_rectangle((0, int(h*0.47*s), W_, int(h*0.86*s)), 14*s, fill=(*rgb, 255)); d.text((W_/2, h*0.665*s), name, font=font(54*s), fill='white', anchor='mm')
     return im
 def app_icon(size):
-    ico = Image.open(f'{REPO}/src/FileDock.App/Assets/FileDock.ico'); ico.size = max(ico.info['sizes']); return ico.convert('RGBA').resize((size, size), Image.LANCZOS)
+    ico = Image.open(f'{REPO}/src/MiruDock.App/Assets/MiruDock.ico'); ico.size = max(ico.info['sizes']); return ico.convert('RGBA').resize((size, size), Image.LANCZOS)
 def stage_shadow(dy=0):
     sh = Image.new('L', (W, H), 0); sh.paste(120, (SX, SY + 10 + dy, SX + SW, SY + SH + 8 + dy)); return sh.filter(ImageFilter.GaussianBlur(18))
 def stage_background():
@@ -141,7 +141,7 @@ def render_title(a):
     raw = subprocess.run([FF, '-loglevel', 'error', '-i', f'{P}/comp/{ORDER[0]}.mkv', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, check=True).stdout
     first = Image.frombytes('RGB', (W, H), raw); stage = first.crop((SX, SY, SX + SW, SY + SH)); head = first.crop((0, 0, W, SY))
     txt = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt); ico = app_icon(200); txt.paste(ico, (108, 262), ico)
-    d.text((344, 362), 'FileDock', font=font(156), fill='white', anchor='lm'); d.text((116, 566), '強力なプレビュー機能を搭載', font=font(70), fill='white', anchor='lm'); d.text((116, 664), 'Windows 用ファイラー', font=font(70), fill='white', anchor='lm')
+    d.text((344, 362), 'MiruDock', font=font(156), fill='white', anchor='lm'); d.text((116, 566), '強力なプレビュー機能を搭載', font=font(70), fill='white', anchor='lm'); d.text((116, 664), 'Windows 用ファイラー', font=font(70), fill='white', anchor='lm')
     d.text((118, 756), 'A Windows file manager with powerful previews', font=font(38, False), fill=(176, 206, 214, 255), anchor='lm')
     icons = [file_icon(*x) for x in ICONS]
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
@@ -162,11 +162,11 @@ def render_end(a):
     out, fps = a; im, robot, ico = endcard(); n = int(END*fps)
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
     txt = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt)
-    txt.paste(ico, (110, 190), ico); d.text((336, 285), 'FileDock', font=font(150), fill='white', anchor='lm')
+    txt.paste(ico, (110, 190), ico); d.text((336, 285), 'MiruDock', font=font(150), fill='white', anchor='lm')
     d.text((116, 455), '開かずに中身が見える', font=font(62), fill='white', anchor='lm'); d.text((116, 543), 'Windows 用ファイラー', font=font(62), fill='white', anchor='lm')
     d.text((118, 622), 'A file manager for Windows with instant previews', font=font(36, False), fill=(222, 247, 244, 255), anchor='lm')
     d.rounded_rectangle((112, 690, 112 + 330, 780), 45, fill=(255, 201, 60, 255)); d.text((277, 734), '無料 / Free', font=font(48), fill=(*DARK, 255), anchor='mm')
-    d.text((116, 880), 'github.com/yus988/file-dock', font=font(50, False), fill='white', anchor='lm')
+    d.text((116, 880), 'github.com/yus988/mirudock', font=font(50, False), fill='white', anchor='lm')
     for i in range(n):
         t = i/fps; e = 1 - (1 - clamp(t/0.5))**3; b = 1 - (1 - clamp((t - 0.1)/0.6))**3; f = im.copy()
         y = int(110 + 160*(1 - b) + 7*math.sin(t*3.2)*b); f.paste(robot, (1150, y), robot)
@@ -187,6 +187,6 @@ if __name__ == '__main__':
     if '--only' in A: sys.exit()
     print(render_title((f'{P}/comp/title.mkv', fps)))
     lst = f'{P}/comp/list.txt'; open(lst, 'w').write(''.join(f"file '{n}.mkv'\n" for n in ['title'] + names + ['end']))
-    out = f"{P}/{opt('--out', 'FileDock紹介')}.mp4"
+    out = f"{P}/{opt('--out', 'MiruDock紹介')}.mp4"
     subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out], check=True)
     print(out, os.path.getsize(out)/1e6, 'MB')

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MiruDock</AssemblyName>
+    <RootNamespace>MiruDock.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\MiruDock.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\MiruDock.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MiruDock.Core\MiruDock.Core.csproj" />
+    <ProjectReference Include="..\MiruDock.Shell\MiruDock.Shell.csproj" />
+    <ProjectReference Include="..\MiruDock.Model3D\MiruDock.Model3D.csproj" />
+    <ProjectReference Include="..\MiruDock.Documents\MiruDock.Documents.csproj" />
+    <ProjectReference Include="..\MiruDock.Office\MiruDock.Office.csproj" />
+    <!-- 単体の 3D ビューアー（MiruDock3D.exe）を同じフォルダに置く（「ビューアーで開く」で起動する） -->
+    <ProjectReference Include="..\MiruDock.ModelViewer\MiruDock.ModelViewer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Markdig" Version="1.4.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+</Project>

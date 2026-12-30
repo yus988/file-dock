@@ -1,0 +1,138 @@
+<UserControl x:Class="MiruDock.App.Views.PreviewPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:MiruDock.App.Views"
+             xmlns:paged="clr-namespace:MiruDock.App.Views.Paged"
+             FontFamily="{StaticResource UiFont}"
+             FontSize="12"
+             Background="{DynamicResource ContentBackgroundBrush}"
+             Foreground="{DynamicResource TextBrush}"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
+             UseLayoutRounding="True">
+    <!-- 中身だけを出す（名前・種類・サイズ・日時・タグは一覧で見られるので出さない。DESIGN 4.14） -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 見方が 2 つある種類（Markdown・HTML・SVG の「プレビュー | ソース」、Excel の「表 | 印刷イメージ」、CSV の「表 | テキスト」）の切り替え。
+             上端に固定（どちらでも同じ位置・同じ幅。PreviewPanel.Modes.cs） -->
+        <Border x:Name="ModeBar" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="8,5,8,5">
+            <Border HorizontalAlignment="Left" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CornerRadius="4">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="FirstModeButton" Style="{StaticResource SegmentButton}" />
+                    <RadioButton x:Name="SecondModeButton" Style="{StaticResource SegmentButton}" />
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- ページのある文書（PDF・PDF に変換した Office の文書・複数ページの TIFF）。余白なしで端まで使う -->
+        <paged:PagedView x:Name="Pages" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- 表・圧縮ファイルの一覧・メール・フォント: 種類ごとの表示部品（必要になったときに作って入れる。PreviewPanel.Viewers.cs）。余白なしで端まで使う -->
+        <Grid x:Name="ViewerHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- テキスト: 読み取り専用のエディター風（等幅・行番号・折り返しなし・見えている行だけ描く・拡張子で色付け）。余白なしで端まで使う -->
+        <Grid x:Name="TextHost" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- 文書の本文だけを出しているときの案内（ページで見るボタン） -->
+            <Border x:Name="TextBanner" Visibility="Collapsed" Background="{DynamicResource PreviewMessageBackgroundBrush}"
+                    BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="10,6,10,6">
+                <DockPanel>
+                    <Button x:Name="TextBannerButton" DockPanel.Dock="Right" Margin="10,0,0,0" Padding="10,3" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TextBannerText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                </DockPanel>
+            </Border>
+            <ScrollViewer x:Name="TextScroll" Grid.Row="1" CanContentScroll="True" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <local:TextLinesView x:Name="TextView" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                     Background="{DynamicResource ContentBackgroundBrush}" Foreground="{DynamicResource TextBrush}"
+                                     LineNumberBrush="{DynamicResource HintTextBrush}" GutterLineBrush="{DynamicResource SeparatorBrush}"
+                                     SelectionBrush="{DynamicResource SelectedBrush}"
+                                     SyntaxCommentBrush="{DynamicResource SyntaxCommentBrush}" SyntaxStringBrush="{DynamicResource SyntaxStringBrush}"
+                                     SyntaxNumberBrush="{DynamicResource SyntaxNumberBrush}" SyntaxKeywordBrush="{DynamicResource SyntaxKeywordBrush}"
+                                     SyntaxTypeBrush="{DynamicResource SyntaxTypeBrush}" SyntaxKeyBrush="{DynamicResource SyntaxKeyBrush}" />
+            </ScrollViewer>
+            <!-- Markdown を描画した表示（読み取り専用。選択・コピーはできる） -->
+            <FlowDocumentScrollViewer x:Name="MarkdownViewer" Grid.Row="1" Visibility="Collapsed" IsToolBarVisible="False"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Background="{DynamicResource ContentBackgroundBrush}" SelectionBrush="{DynamicResource SelectedBrush}" />
+            <!-- 打ち切ったときだけ（「先頭の 20,000 行を表示」） -->
+            <Border x:Name="TextNoteBorder" Grid.Row="2" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0"
+                    Padding="10,4,10,5">
+                <TextBlock x:Name="TextNoteText" Foreground="{DynamicResource HintTextBrush}" TextTrimming="CharacterEllipsis" />
+            </Border>
+        </Grid>
+
+        <!-- 3D モデル: 回して見る表示（ModelViewport。PreviewPanel.Model3D.cs で必要になったときに作る）。余白なしで端まで使う -->
+        <Grid x:Name="ModelHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- 2 次元の図面（DXF）: 動かして・拡大して見る表示（DrawingViewport。PreviewPanel.Drawing.cs で必要になったときに作る）。余白なしで端まで使う -->
+        <Grid x:Name="DrawingHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <Grid x:Name="ContentHost" Grid.Row="1" Margin="10,10,10,10" ClipToBounds="True">
+            <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly"
+                   RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <!-- 再生画面は動画の大きさに合わせる（余白を黒く塗らない） -->
+            <Border x:Name="VideoFrame" Background="#141414" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Grid>
+                    <MediaElement x:Name="Media" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" />
+                    <!-- MediaElement で開けない動画を WinRT の再生で描く先（PreviewPlayers.cs） -->
+                    <Image x:Name="FallbackVideo" Visibility="Collapsed" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
+            </Border>
+            <!-- 音声の波形（クリック・ドラッグでその位置から再生） -->
+            <local:WaveformView x:Name="Waveform" Visibility="Collapsed" VerticalAlignment="Center" Height="160"
+                                Cursor="Hand" ToolTip="クリック・ドラッグでその位置から再生" />
+            <!-- クイックルックの、中身を出さない種類（フォルダ・サムネイルの無いファイルなど）: 大きなアイコン + 名前 -->
+            <StackPanel x:Name="IconPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Image x:Name="IconImage" Width="160" Height="160" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock x:Name="IconNameText" Margin="0,14,0,0" MaxWidth="560" FontSize="16" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border x:Name="MessageBorder" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                    Background="{DynamicResource PreviewMessageBackgroundBrush}" BorderBrush="{DynamicResource PreviewMessageBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7,10,7">
+                <DockPanel>
+                    <TextBlock FontFamily="{StaticResource GlyphFont}" FontSize="14" Foreground="{DynamicResource HintTextBrush}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" Text="&#xE946;" />
+                    <Button x:Name="MessageButton" DockPanel.Dock="Right" Visibility="Collapsed" Margin="10,0,0,0" Padding="10,3" VerticalAlignment="Center" />
+                    <TextBlock x:Name="MessageText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                </DockPanel>
+            </Border>
+            <TextBlock x:Name="PlaceholderText" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
+                       Foreground="{DynamicResource DisabledTextBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
+
+        <!-- 動画・音声の操作部 -->
+        <Border x:Name="MediaBar" Grid.Row="2" Visibility="Collapsed" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="8,4,8,6">
+            <StackPanel>
+                <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" IsMoveToPointEnabled="True" Focusable="False"
+                        ToolTip="再生位置（ドラッグでコマ送りのように表示）" Margin="0,2,0,0" />
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PlayButton" Style="{StaticResource ToolButton}" Content="&#xE768;" ToolTip="再生 / 一時停止（Space）"
+                            Click="OnPlayClick" />
+                    <!-- 経過 / 長さ は桁が増えても周りを動かさない固定幅 -->
+                    <TextBlock x:Name="TimeText" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource SecondaryTextBrush}"
+                               MinWidth="110" Text="0:00 / 0:00" />
+                    <Button x:Name="MuteButton" Grid.Column="2" Style="{StaticResource ToolButton}" Content="&#xE767;" ToolTip="ミュート"
+                            Click="OnMuteClick" />
+                    <Slider x:Name="VolumeSlider" Grid.Column="3" Width="76" Minimum="0" Maximum="1" VerticalAlignment="Center"
+                            Focusable="False" IsMoveToPointEnabled="True" ToolTip="音量" Margin="2,0,0,0" />
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

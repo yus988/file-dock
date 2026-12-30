@@ -1,4 +1,4 @@
-"""FileDock のアプリアイコン（Assets/FileDock.ico）を生成する。
+"""MiruDock のアプリアイコン（Assets/MiruDock.ico）を生成する。
 
 背景なしのフォルダだけ（2026-10-10 ユーザー指示: タイル背景と赤い点をやめる）。
 色はエクスプローラーと同じ黄色系（2026-10-15 ユーザー指示: 青だと分かりにくい）。
@@ -38,7 +38,7 @@ def render(size: int) -> Image.Image:
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    out = root / "src" / "FileDock.App" / "Assets" / "FileDock.ico"
+    out = root / "src" / "MiruDock.App" / "Assets" / "MiruDock.ico"
     images = [render(s) for s in SIZES]
     images[-1].save(out, format="ICO", sizes=[(s, s) for s in SIZES], append_images=images[:-1])
     print(f"wrote {out}")

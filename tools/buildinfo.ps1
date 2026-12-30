@@ -4,7 +4,7 @@
 
   - version.txt: 表示用の版。タグの版のビルドは "2026.12.13"、ローカルのビルドは "2026.12.13 (abc1234+)"（+ は未 commit の変更あり）。
   - source.json: 比べるための版の数字（version）と開発版かどうか（dev）、commit・ブランチ・未 commit の変更・ビルドした日時。
-    FileDock はこれを自分の exe と同じフォルダーから読み、GitHub Releases の最新の版と比べる。
+    MiruDock はこれを自分の exe と同じフォルダーから読み、GitHub Releases の最新の版と比べる。
 #>
 
 function Write-BuildInfo {

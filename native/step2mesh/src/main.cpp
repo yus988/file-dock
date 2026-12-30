@@ -1,5 +1,5 @@
 // fd-step2mesh: STEP / IGES を三角形メッシュ（FDMESH 形式）へ変換する。
-// FileDock の 3D プレビュー用。表示は C# 側で行い、ここは変換だけを受け持つ。
+// MiruDock の 3D プレビュー用。表示は C# 側で行い、ここは変換だけを受け持つ。
 // 形式は README.md を参照。
 
 // windows.h は OCCT のヘッダーより先に読む（Standard_Macro.hxx が NONLS を定義するので、後だと WideCharToMultiByte が宣言されない）。

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 文書のプレビューの読み取り・変換（DESIGN 4.14.3 以降）。画面の部品（WPF）は使わない -->
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <RootNamespace>MiruDock.Documents</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MiruDock.Documents.Tests" />
+    <InternalsVisibleTo Include="MiruDock.Office" />
+    <InternalsVisibleTo Include="MiruDock.Office.Tests" />
+  </ItemGroup>
+
+</Project>
