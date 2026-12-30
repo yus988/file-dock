@@ -64,5 +64,8 @@ public partial class PreviewPanel
         return ShowViewerAsync(_sheetView, _sheetView.LoadAsync, _sheetView.Clear, item, gen, ct, path);
     }
 
+    /// <summary>キャプチャ用: 前後のシートへ。</summary>
+    internal void MoveSheetForCapture(int delta) => _sheetView?.MoveSheet(delta);
+
     private bool IsSheetShown => _sheetView is { Visibility: Visibility.Visible };
 }

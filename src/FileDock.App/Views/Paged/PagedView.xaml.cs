@@ -169,6 +169,8 @@ public partial class PagedView : UserControl
     }
 
     /// <summary>キャプチャ用: スクロール位置を全体の比（0〜1）で移す。</summary>
+    internal double ScrollFractionForCapture => _pages.ScrollableHeight > 0 ? _pages.VerticalOffset / _pages.ScrollableHeight : 0;
+
     internal void ScrollToFraction(double fraction) => _pages.ScrollToVerticalOffset(_pages.ScrollableHeight * Math.Clamp(fraction, 0, 1));
 
     internal void SetModeForCapture(PageZoomMode mode) => _pages.SetMode(mode);

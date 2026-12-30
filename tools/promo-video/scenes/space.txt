@@ -1,0 +1,16 @@
+fps 60
+scale 1.8
+panels 0.76
+prepare ロボット.step
+cursor model:0.30,0.60
+orbit 0.2 model:0.60,0.52 model:0.80,0.60
+orbit 0.2 model:0.60,0.46 model:0.42,0.60
+rec
+mark start
+hold 0.25
+key Space
+hold 0.1
+move model:0.34,0.60 0.22
+orbit 1.3 model:0.55,0.48 model:0.70,0.60
+key Escape
+hold 0.15

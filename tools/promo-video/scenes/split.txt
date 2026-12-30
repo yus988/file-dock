@@ -1,0 +1,15 @@
+fps 60
+scale 1.8
+panels 0.44
+opentab C:\Sample\写真
+prepare ロボット.step
+view3d -55 18 0.9
+cursor 300,240
+rec
+mark start
+move tab:2 0.25
+dragtab 0.65 380,170 490,290
+move item:完成_横から.png 0.28
+click
+select 完成_横から.png
+hold 0.7

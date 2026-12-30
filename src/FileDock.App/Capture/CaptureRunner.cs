@@ -121,6 +121,12 @@ public static partial class CaptureRunner
                     Fail($"キャプチャの準備に失敗しました: {ex}");
                     return;
                 }
+                // 動画を撮り終えたら、静止画は撮らずに終わる
+                if (o.CaptureUi.Any(u => u.StartsWith("movie:", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Finish(0);
+                    return;
+                }
                 timer.Start();
             };
 
@@ -274,6 +280,7 @@ public static partial class CaptureRunner
                     if (await ResizeCapture.TryApply(window, state)) break;
                     if (await ShellWindowsCapture.TryApply(window, state)) break;
                     if (await TabStripCapture.TryApply(window, state, _output!)) break;
+                    if (await MovieCapture.TryApply(window, state)) break;
                     if (await DiagnoseCapture.TryApply(window, view, state, _output!)) break;
                     Console.Error.WriteLine($"--capture-ui: 不明な状態 {state}");
                     break;

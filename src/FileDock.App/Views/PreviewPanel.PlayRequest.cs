@@ -41,6 +41,20 @@ public partial class PreviewPanel
         UpdatePosition();
     }
 
+    /// <summary>キャプチャ用: 遅い速さで再生する（1 コマずつ描く間に、再生が先へ進まないように）。</summary>
+    internal void StartSlowPlaybackForCapture(double rate)
+    {
+        if (!_isPlaying) Play();
+        Media.SpeedRatio = rate;
+    }
+
+    /// <summary>キャプチャ用: 動画・音声を開き終えた（出していなければ true）。</summary>
+    internal bool IsMediaReadyForCapture => _mediaPath is null || _mediaOpened;
+
+    internal TimeSpan PlaybackPositionForCapture => _player.Position;
+
+    internal void UpdatePositionForCapture() => UpdatePosition();
+
     /// <summary>一覧の ■: 再生を止める（位置はそのまま）。</summary>
     internal void StopFromList() => PausePlayback();
 

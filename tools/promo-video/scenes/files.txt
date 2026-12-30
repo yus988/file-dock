@@ -1,0 +1,33 @@
+fps 60
+scale 1.8
+panels 0.76
+cursor 330,330
+rec
+mark start
+move item:完成イメージ.jpg 0.28
+click
+mark photo
+select 完成イメージ.jpg
+hold 0.45
+move item:部品表.xlsx 0.22
+click
+mark excel
+select 部品表.xlsx
+hold 0.4
+move text:予定 0.28
+click
+sheet 1
+hold 0.4
+move item:組み立て説明書.pdf 0.28
+click
+mark pdf
+select 組み立て説明書.pdf
+move preview:0.55,0.55 0.22
+scrollpages 1.1 0.62
+move item:三面図.dxf 0.28
+click
+mark dxf
+select 三面図.dxf
+move drawing:0.330,0.700 0.25
+zoomdxf 0.7 3.2
+hold 0.3
