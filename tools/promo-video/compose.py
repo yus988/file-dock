@@ -14,13 +14,14 @@ FONT = 'C:/Windows/Fonts/NotoSansJP-Black.otf'; FONTB = 'C:/Windows/Fonts/NotoSa
 TEAL, DARK, ORG = (31, 181, 168), (24, 29, 38), (255, 138, 60)
 clamp = lambda t: max(0.0, min(1.0, t))
 
-# 場面ごとの字幕（目印, 目印からの秒, (日本語, 英語), 右の札）。札は、どちらの言葉でも通じる形式の名前にする
-FILES = ('いろいろなファイルが、クリックだけで見える', 'Click a file to see what is inside. No need to open it')
-SLIDES = ('PowerPoint は、その場でめくれる', 'Flip through PowerPoint slides in place')
-MEDIA = ('動画も音声も、その場で再生', 'Play video and audio in place')
-MODEL = ('3D モデルを、ぐりぐり回せる', 'Spin 3D models with your mouse')
-SPACE = ('スペースキーで、大きく表示', 'Press Space for a larger view')
-SPLIT = ('もちろん、タブで画面分割も', 'Split the window with tabs, too')
+# 場面ごとの字幕（目印, 目印からの秒, (日本語, 英語), 右の札）。札は、どちらの言葉でも通じる形式の名前にする。
+# 日本語は読点で区切らない（区切ると、わざとらしく見える。2026-12-30 ユーザー指摘）
+FILES = ('いろいろなファイルがクリックだけで見える', 'Click a file to see what is inside. No need to open it')
+SLIDES = ('PowerPoint はその場でめくれる', 'Flip through PowerPoint slides in place')
+MEDIA = ('動画も音声もその場で再生', 'Play video and audio in place')
+MODEL = ('3D モデルは自由に回せる', 'Rotate 3D models freely')
+SPACE = ('スペースキーで大きく表示', 'Press Space for a larger view')
+SPLIT = ('もちろんタブで画面分割も', 'Split the window with tabs, too')
 SCENES = {
  'files': [('start', 0, FILES, 'JPG'), ('excel', 0, FILES, 'Excel'), ('pdf', 0, FILES, 'PDF'), ('dxf', 0, FILES, 'DXF')],
  'slides': [('start', 0, SLIDES, None)],
@@ -162,7 +163,7 @@ def render_end(a):
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
     txt = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt)
     txt.paste(ico, (110, 190), ico); d.text((336, 285), 'FileDock', font=font(150), fill='white', anchor='lm')
-    d.text((116, 455), '開かずに、中身が見える', font=font(62), fill='white', anchor='lm'); d.text((116, 543), 'Windows 用ファイラー', font=font(62), fill='white', anchor='lm')
+    d.text((116, 455), '開かずに中身が見える', font=font(62), fill='white', anchor='lm'); d.text((116, 543), 'Windows 用ファイラー', font=font(62), fill='white', anchor='lm')
     d.text((118, 622), 'A file manager for Windows with instant previews', font=font(36, False), fill=(222, 247, 244, 255), anchor='lm')
     d.rounded_rectangle((112, 690, 112 + 330, 780), 45, fill=(255, 201, 60, 255)); d.text((277, 734), '無料 / Free', font=font(48), fill=(*DARK, 255), anchor='mm')
     d.text((116, 880), 'github.com/yus988/file-dock', font=font(50, False), fill='white', anchor='lm')
