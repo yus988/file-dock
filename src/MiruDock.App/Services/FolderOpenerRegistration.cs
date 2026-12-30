@@ -30,6 +30,9 @@ public sealed class FolderOpenerRegistration
     public const string VerbName = "mirudock";
     public const string VerbLabel = "MiruDock で開く";
     internal const string BackupKey = @"Software\MiruDock\ShellBackup";
+    // 前の名前（FileDock）で登録した動詞と控え（TakeOverFormer）
+    private const string FormerVerb = "filedock";
+    private const string FormerKey = @"Software\FileDock";
     internal static readonly string[] Classes = ["Directory", "Drive"];
 
     private readonly IUserRegistry _registry;
@@ -101,6 +104,33 @@ public sealed class FolderOpenerRegistration
         }
         _registry.DeleteTree(BackupKey);
         _notifyAssociationChanged();
+    }
+
+    /// <summary>
+    /// 前の名前（FileDock）の登録を消し、オンだったなら今の名前で登録し直す（DESIGN 8.2）。元の (既定) に戻してから登録するので、
+    /// 後でオフにしたときも FileDock を入れる前の状態に戻る。前の登録が無ければ何もしない。
+    /// </summary>
+    public void TakeOverFormer(string exePath)
+    {
+        bool IsFormer(string cls) => string.Equals(_registry.GetValue(ShellKey(cls), string.Empty), FormerVerb, StringComparison.OrdinalIgnoreCase);
+        var enabled = Classes.All(IsFormer);
+        var found = false;
+        foreach (var cls in Classes)
+        {
+            var verb = $@"{ShellKey(cls)}\{FormerVerb}";
+            if (!IsFormer(cls) && _registry.GetValue($@"{verb}\command", string.Empty) is null) continue;
+            found = true;
+            if (IsFormer(cls))
+            {
+                if (_registry.GetValue($@"{FormerKey}\ShellBackup", cls) is { } original) _registry.SetValue(ShellKey(cls), string.Empty, original);
+                else _registry.DeleteValue(ShellKey(cls), string.Empty);
+            }
+            _registry.DeleteTree(verb);
+        }
+        if (!found) return;
+        _registry.DeleteTree(FormerKey);
+        if (enabled) Enable(exePath);
+        else _notifyAssociationChanged();
     }
 
     /// <summary>実際の HKCU と SHChangeNotify を使うもの。</summary>

@@ -40,6 +40,7 @@ internal sealed class SetupWindow : Window
 
         var newVersion = Installer.PayloadVersion();
         var current = Installer.InstalledVersion();
+        var former = current is null ? Installer.FormerVersion() : null;
         _desktop.IsChecked = System.IO.File.Exists(Installer.DesktopLink);
 
         var panel = new StackPanel { Margin = new Thickness(20) };
@@ -47,7 +48,9 @@ internal sealed class SetupWindow : Window
         panel.Children.Add(new TextBlock { Text = $"版: {newVersion ?? "（入れるファイルなし）"}", Margin = new Thickness(0, 4, 0, 0) });
         panel.Children.Add(new TextBlock
         {
-            Text = current is null
+            Text = former is not null
+                ? $"FileDock は MiruDock に名前が変わりました。インストール済みの FileDock（{former}）を MiruDock に更新します。設定・タグ・タブはそのまま引き継ぎます。"
+                : current is null
                 ? $"インストール先: {Installer.InstallDir}\nこのユーザーだけに入れます（管理者の権限は不要）。"
                 : $"インストール済みの版（{current}）を更新します。設定・タグ・タブはそのまま引き継ぎます。",
             TextWrapping = TextWrapping.Wrap,
@@ -62,7 +65,7 @@ internal sealed class SetupWindow : Window
         panel.Children.Add(buttons);
         Content = panel;
 
-        _primary.Content = current is null && !updateMode ? "インストール" : "更新";
+        _primary.Content = current is null && former is null && !updateMode ? "インストール" : "更新";
         _primary.Click += OnPrimary;
         _secondary.Click += (_, _) => Close();
         if (!Installer.HasPayload)

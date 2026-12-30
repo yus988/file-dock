@@ -35,6 +35,12 @@ public partial class App : Application
             Shutdown(uninstallExitCode);
             return;
         }
+        // --take-over: 前の名前（FileDock）の設定・タグ・ショートカットを引き継いで終了する（DESIGN 8.2）
+        if (FormerInstall.TryRunFromCommandLine(e.Args, out var takeOverExitCode))
+        {
+            Shutdown(takeOverExitCode);
+            return;
+        }
         _options = StartupOptions.Parse(e.Args);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
@@ -70,6 +76,8 @@ public partial class App : Application
             if (MainWindow is MainWindow w) w.OpenFromOtherInstance(received);
         }));
 
+        // インストーラーで済んでいなければ、ここで引き継ぐ（設定・タグを読む前）
+        FormerInstall.TakeOver();
         try
         {
             _services = AppServices.Create(Dispatcher, _options.DataDirectory, isCaptureMode: false);

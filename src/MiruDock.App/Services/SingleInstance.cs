@@ -28,11 +28,13 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>通常モードの MiruDock がこのユーザーで起動中か（ミューテックスがあるか）。所有権は取らない。</summary>
-    public static bool IsRunning()
+    public static bool IsRunning() => IsRunning(MutexName);
+
+    private static bool IsRunning(string mutexName)
     {
         try
         {
-            if (!Mutex.TryOpenExisting(MutexName, out var existing)) return false;
+            if (!Mutex.TryOpenExisting(mutexName, out var existing)) return false;
             existing.Dispose();
             return true;
         }
@@ -42,6 +44,9 @@ public sealed class SingleInstance : IDisposable
             return true;
         }
     }
+
+    /// <summary>前の名前（FileDock）のアプリがこのユーザーで起動中か（DESIGN 8.2）。</summary>
+    public static bool IsFormerRunning() => IsRunning(@"Local\FileDock.SingleInstance." + Suffix);
 
     /// <summary>
     /// 1 つ目のインスタンスなら所有権を取って返す。既に起動していれば null。

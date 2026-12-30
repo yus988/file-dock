@@ -26,7 +26,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         var dir = dataDirectoryOverride;
         if (string.IsNullOrWhiteSpace(dir)) dir = Environment.GetEnvironmentVariable(DataDirectoryEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(dir))
-            dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MiruDock");
+            dir = FormerName.ResolveDataDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
         DataDirectory = Path.GetFullPath(Environment.ExpandEnvironmentVariables(dir.Trim()));
     }
 

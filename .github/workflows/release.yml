@@ -61,5 +61,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create '${{ github.ref_name }}' artifacts/MiruDock-Setup.exe `
+          # 前の名前（FileDock）の「更新を確認」は FileDock-Setup.exe という名前の物を落とすので、同じ物をその名前でも付ける（DESIGN 8.2）
+          Copy-Item artifacts/MiruDock-Setup.exe artifacts/FileDock-Setup.exe
+          gh release create '${{ github.ref_name }}' artifacts/MiruDock-Setup.exe artifacts/FileDock-Setup.exe `
             --title 'MiruDock ${{ steps.version.outputs.version }}' --generate-notes --verify-tag

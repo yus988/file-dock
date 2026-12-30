@@ -19,8 +19,10 @@ $publishDir = Join-Path $root 'artifacts\publish'
 
 # インストール版が起動中なら閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）。
 # 32 ビット版の PowerShell からは 64 ビットのプロセスの Path が読めないため、CIM の ExecutablePath で照合する
-$running = Get-CimInstance Win32_Process -Filter "Name='MiruDock.exe'" |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ieq $exe } |
+# 前の名前（FileDock）で入れた物も閉じる（置き換えた後に MiruDock.exe --take-over が引き継ぐ。DESIGN 8.2）
+$formerExe = Join-Path $env:LOCALAPPDATA 'Programs\FileDock\FileDock.exe'
+$running = Get-CimInstance Win32_Process -Filter "Name='MiruDock.exe' OR Name='FileDock.exe'" |
+    Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe -or $_.ExecutablePath -ieq $formerExe) } |
     ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
 foreach ($p in $running) {
     [void]$p.CloseMainWindow()
@@ -80,6 +82,10 @@ if ($Desktop) {
     New-AppShortcut $desktopLink
     Write-Host "デスクトップ: $desktopLink"
 }
+
+# 前の名前（FileDock）の設定・タグ・ピン留めを引き継ぎ、前のプログラムを消す。無ければ何もしない
+$takeOver = Start-Process $exe -ArgumentList '--take-over' -WorkingDirectory $installDir -Wait -PassThru
+if ($takeOver.ExitCode -ne 0) { Write-Warning 'FileDock からの引き継ぎが終わっていません。次に MiruDock を起動したときにもう一度行います。' }
 
 Write-Host "インストール先: $installDir（版 $version）"
 Write-Host "タグ CLI: $(Join-Path $installDir 'mirudock-tag.exe')"

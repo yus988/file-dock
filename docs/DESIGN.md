@@ -621,3 +621,17 @@ MiruDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - **リリースの作り方**: `.github/workflows/release.yml` が `v*` のタグの push で windows-latest で `build-setup.ps1 -Version <タグの版>` を動かし、`MiruDock-Setup.exe` を付けた Release を作る。タグは、ユーザーが手元で動作を確かめてから付ける。
 - **通信はこれだけ**: MiruDock が自分から通信するのは、この確認とインストーラーのダウンロードだけ（README「通信について」）。通信の部品（HttpClient・ソケット・WebView2 など。native は WinHTTP・WinINet・Winsock など）を使ってよいのは `Services/UpdateService.cs` だけで、`NetworkAccessTests` がほかのファイルでの使用を失敗にする。新しく通信が要るときは、テストの許可の一覧と README の表を一緒に直す。release.yml はインストーラーに出どころの証明（`actions/attest-build-provenance`）を付け、利用者が `gh attestation verify` で確かめられるようにする。
 - git の fetch・pull と手元でのビルドによる更新は採らなかった（ほかの人の PC には clone も .NET SDK も無い。インストーラーの更新なら Setup と同じ道を通る）。
+
+### 8.2 前の名前（FileDock）からの引き継ぎ（2026-12-30）
+
+名前を FileDock から MiruDock に変えた（ユーザーの決定。プレビューが売りなので「見る」を名前に入れる。FileDock という名前の別の会社の Windows アプリが既にあることも理由）。FileDock を使っている PC では、更新するだけで、設定・タグ・タブ・ピン留めがそのまま続くようにする。
+
+- **引き継ぐのは、インストールした MiruDock だけ**（`Services/FormerInstall`）。`Setup` と `tools/install.ps1` が、起動中の FileDock を閉じて MiruDock を入れた直後に `MiruDock.exe --take-over`（画面なし）で呼ぶ。済んでいなければ、次の起動で設定を読む前にもう一度行う。開発中のビルドからは何も動かさない。前の FileDock が起動中（前の名前のミューテックスがある）でも動かさない。
+- 段ごとに独立で、済んでいれば何もせず、失敗してもログに書いて次へ進む（前の物はそのまま残る）。
+  1. データ: `%APPDATA%\FileDock` を `%APPDATA%\MiruDock` に名前を変える（コピーしない。途中の状態ができない）。MiruDock のデータが既にあれば上書きせず、何もしない。ログだけのフォルダーがあれば `MiruDock.before-move` によける。
+  2. 変換の控え: `%LOCALAPPDATA%\FileDock` も同じく名前を変える（作り直せる物なので、移せなければ消す）。
+  3. フォルダを開く設定（4.11）: FileDock の登録を元の (既定) に戻してから、オンだったなら MiruDock で登録し直す。後でオフにすると、FileDock を入れる前の状態に戻る。
+  4. ショートカット: FileDock を指すスタートメニューの物は消し、デスクトップの物は名前と行き先を変える。タスクバーのピン留めは、ファイルの名前を変えると外れるので、行き先だけを変える（表示名は FileDock のままになることがある。ピン留めし直せば直る）。
+  5. 前のプログラム: `Programs\FileDock` を `.old` に名前を変えてから消し、「設定 > アプリ」の登録も消す。使用中なら名前を変える所で失敗し、欠けずに残る。リンクが入っていれば消さない。
+- **移していない間も読める**: `JsonSettingsStore` は、MiruDock のデータが無く FileDock のデータがあれば、前のフォルダーをそのまま使う（`FormerName.ResolveDataDirectory`。何も動かさないので、`mirudock-tag` がどこから呼ばれてもよい）。`workspace.json` の中のパネルの Id（`FileDock.Panel.*`）は、読むときに今の Id に読み替える。
+- **前の版の「更新を確認」**: FileDock は、repo の最新のリリースの `FileDock-Setup.exe` という名前の物を落とす。release.yml が、同じインストーラーをその名前でも付ける。repo の名前を変えても、前の URL は GitHub が新しい repo へ転送する。

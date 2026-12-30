@@ -26,6 +26,10 @@ internal static class Installer
     public static string DesktopLink { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MiruDock.lnk");
 
+    // 前の名前（FileDock。2026-12-30 まで）で入れた物。中身の引き継ぎと片付けは MiruDock.exe --take-over が行う（DESIGN 8.2）
+    private static readonly string FormerDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "FileDock");
+
     private static Stream? OpenPayload() => typeof(Installer).Assembly.GetManifestResourceStream("payload.zip");
 
     public static bool HasPayload
@@ -49,17 +53,23 @@ internal static class Installer
     }
 
     /// <summary>入っている版（無ければ null。version.txt が無い古い版は「不明」）。</summary>
-    public static string? InstalledVersion()
+    public static string? InstalledVersion() => VersionIn(InstallDir, ExePath);
+
+    /// <summary>前の名前（FileDock）で入っている版。無ければ null。</summary>
+    public static string? FormerVersion() => VersionIn(FormerDir, Path.Combine(FormerDir, "FileDock.exe"));
+
+    private static string? VersionIn(string dir, string exe)
     {
-        if (!File.Exists(ExePath)) return null;
-        var file = Path.Combine(InstallDir, VersionFile);
+        if (!File.Exists(exe)) return null;
+        var file = Path.Combine(dir, VersionFile);
         return File.Exists(file) ? File.ReadAllText(file).Trim() : "不明";
     }
 
     public static void Install(bool desktopShortcut, Action<string> progress)
     {
         progress("起動中の MiruDock を終了しています…");
-        CloseRunning();
+        CloseRunning(InstallDir, "MiruDock", "mirudock-tag");
+        CloseRunning(FormerDir, "FileDock", "filedock-tag", "FileDock3D");
 
         var staging = InstallDir + ".new";
         var old = InstallDir + ".old";
@@ -88,20 +98,29 @@ internal static class Installer
         CreateShortcut(StartMenuLink);
         if (desktopShortcut) CreateShortcut(DesktopLink);
         RegisterUninstall();
+        progress("FileDock の設定・タグを引き継いでいます…");
+        TakeOver();
+    }
+
+    // 入れた MiruDock に引き継がせる。失敗しても、次に MiruDock を起動したときにもう一度行う
+    private static void TakeOver()
+    {
+        using var p = Process.Start(new ProcessStartInfo(ExePath, "--take-over") { WorkingDirectory = InstallDir });
+        p?.WaitForExit(60000);
     }
 
     public static void Launch() => Process.Start(new ProcessStartInfo(ExePath) { UseShellExecute = true, WorkingDirectory = InstallDir });
 
-    /// <summary>インストール先の MiruDock・mirudock-tag を閉じる（WM_CLOSE なので、タブとレイアウトは保存される）。</summary>
-    private static void CloseRunning()
+    /// <summary>そのフォルダーから起動しているプログラムを閉じる（WM_CLOSE なので、タブとレイアウトは保存される）。</summary>
+    private static void CloseRunning(string dir, params string[] names)
     {
-        foreach (var name in new[] { "MiruDock", "mirudock-tag" })
+        foreach (var name in names)
         {
             foreach (var p in Process.GetProcessesByName(name))
             {
                 using (p)
                 {
-                    if (!IsInInstallDir(p)) continue;
+                    if (!IsIn(dir, p)) continue;
                     if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow();
                     if (!p.WaitForExit(15000))
                         throw new InvalidOperationException($"{name} が終了しませんでした。閉じてから、もう一度インストールしてください。");
@@ -110,12 +129,12 @@ internal static class Installer
         }
     }
 
-    private static bool IsInInstallDir(Process p)
+    private static bool IsIn(string dir, Process p)
     {
         try
         {
             var path = p.MainModule?.FileName;
-            return path is not null && string.Equals(Path.GetDirectoryName(path), InstallDir, StringComparison.OrdinalIgnoreCase);
+            return path is not null && string.Equals(Path.GetDirectoryName(path), dir, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {

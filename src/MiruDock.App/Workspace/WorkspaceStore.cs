@@ -65,7 +65,7 @@ internal static class WorkspaceStore
         if (!File.Exists(path)) return null;
         try
         {
-            var data = DockLayoutSerializer.FromJson(File.ReadAllText(path));
+            var data = DockLayoutSerializer.FromJson(Core.Settings.FormerName.UpdatePanelIds(File.ReadAllText(path)));
             if (data is null) AppLog.Error("workspace.json を解釈できません（既定レイアウトで起動します）");
             return data;
         }
