@@ -1,0 +1,44 @@
+# STEP・IGES の変換プログラム（native/step2mesh/out）を用意する。
+#
+# Open CASCADE のビルドに 1〜2 時間かかるので、できた out をキャッシュに残し、元のファイルが同じなら使い回す。
+# キャッシュは「自分のブランチ・タグ」と「既定のブランチ（master）」で作ったものしか読めない（別のタグのものは読めない）。
+# そのため master で先に作っておき（step2mesh.yml）、リリース（タグ）はそれを読む。無ければその場で作る。
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+name: STEP の変換プログラムを用意
+description: native/step2mesh/out をキャッシュから取り出す。無ければビルドする
+runs:
+  using: composite
+  steps:
+    - name: できたもののキャッシュ
+      id: out
+      uses: actions/cache@v4
+      with:
+        path: native/step2mesh/out
+        key: step2mesh-x64-windows-${{ hashFiles('native/step2mesh/vcpkg.json', 'native/step2mesh/CMakeLists.txt', 'native/step2mesh/build.ps1', 'native/step2mesh/src/**') }}
+
+    # 自前のソースだけを変えたときに、OCCT のビルドを飛ばすためのもの
+    - name: vcpkg のキャッシュ
+      if: steps.out.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg-cache
+        key: vcpkg-x64-windows-${{ hashFiles('native/step2mesh/vcpkg.json') }}
+
+    - name: ビルド
+      if: steps.out.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        # ランナーに入っている vcpkg は vcpkg.json の baseline より古いことがあるので、新しく取ってくる（bootstrap は build.ps1 が行う）
+        git clone --quiet https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP/vcpkg"
+        ./native/step2mesh/build.ps1 -VcpkgRoot "$env:RUNNER_TEMP/vcpkg" -BinaryCache "$env:RUNNER_TEMP/vcpkg-cache"
+
+    # 取り出したものも、作ったものも、STEP・IGES を実際に変換してみてから使う
+    - name: 動作の確認
+      shell: pwsh
+      run: |
+        $exe = Resolve-Path native/step2mesh/out/fd-step2mesh.exe
+        $dir = Join-Path $env:RUNNER_TEMP 'step2mesh-check'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        & $exe --selftest $dir
+        if ($LASTEXITCODE -ne 0) { throw "--selftest に失敗しました（$LASTEXITCODE）" }
+        if (-not (Test-Path native/step2mesh/out/THIRD-PARTY-NOTICES.txt)) { throw 'THIRD-PARTY-NOTICES.txt がありません' }

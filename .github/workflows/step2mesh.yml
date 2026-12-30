@@ -1,0 +1,29 @@
+# STEP・IGES の変換プログラムを master で作り、キャッシュに残す。リリース（release.yml）はそれを取り出すだけで済む。
+# 元のファイルが変わったときだけ 1〜2 時間かかり、それ以外は数分で終わる。
+# 7 日使われないキャッシュは消えるので、3 日ごとに取り出して残す（消えていれば作り直す）。
+name: step2mesh
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'native/step2mesh/**'
+      - '.github/actions/step2mesh/**'
+      - '.github/workflows/step2mesh.yml'
+  schedule:
+    - cron: '17 18 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: step2mesh-${{ github.ref }}
+
+jobs:
+  step2mesh:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/step2mesh

@@ -52,7 +52,7 @@ pwsh native/step2mesh/build.ps1
 
 1. OCCT は vcpkg の manifest モード（`vcpkg.json`、`builtin-baseline` で版を固定）で入れます。トリプレットは `x64-windows`（DLL）。初回は OCCT のビルドに時間がかかります。
 2. vcpkg の場所は `-VcpkgRoot` → `VCPKG_ROOT` → `VCPKG_INSTALLATION_ROOT`（GitHub Actions の windows-latest に入っている）→ `C:\dev\vcpkg` の順に探します。
-3. vcpkg のバイナリキャッシュは `-BinaryCache <フォルダー>` か環境変数 `FD_VCPKG_BINARY_CACHE` で渡します（`VCPKG_BINARY_SOURCES` が既に決まっていればそちらを使います）。CI ではこのフォルダーを `actions/cache` で保存すると、2 回目から OCCT のビルドを飛ばせます。キャッシュのキーには `vcpkg.json` の中身（baseline を含む）とトリプレットを入れてください。
+3. vcpkg のバイナリキャッシュは `-BinaryCache <フォルダー>` か環境変数 `FD_VCPKG_BINARY_CACHE` で渡します（`VCPKG_BINARY_SOURCES` が既に決まっていればそちらを使います）。CI では、できた `out/` とこのフォルダーを `actions/cache` で残しています（`.github/actions/step2mesh`）。別のタグで残したキャッシュは読めないので、`master` で作って残し（`.github/workflows/step2mesh.yml`）、リリースはそれを取り出します。
 4. 出力は `native/step2mesh/out/` に、`fd-step2mesh.exe`、要る DLL、`THIRD-PARTY-NOTICES.txt` をまとめます。中間物は `native/step2mesh/build/` です（どちらも git に入れません）。
 
 ## ライセンス
