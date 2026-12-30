@@ -12,6 +12,7 @@ mark video
 select 印刷タイムラプス.mp4
 move play 0.28
 click
+mark playvideo
 play 2.3 0.15
 pause
 move item:起動音.wav 0.28
@@ -20,4 +21,5 @@ mark audio
 select 起動音.wav
 move play 0.25
 click
-play 1.1 0.15
+mark playaudio
+play 1.5 0.15

@@ -152,8 +152,21 @@ for k, (f, at, ln) in enumerate(((523.25, 0.05, 0.9), (659.25, 0.32, 0.9), (783.
         t = i/sr; e = min(1, t/0.008)*math.exp(-t*(3.2 if k < 3 else 1.9)); buf[j] += e*(math.sin(2*math.pi*f*t) + 0.35*math.sin(4*math.pi*f*t) + 0.12*math.sin(6*math.pi*f*t))*0.30
 with wave.open(f'{OUT}/起動音.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v))*30000)) for v in buf))
 
-# ---- 動画（印刷のタイムラプス。30 fps で 9 秒） ----
-subprocess.run([FF, '-y', '-loglevel', 'error', '-framerate', '90', '-i', f'{P}/render/print/%04d.png', '-r', '30', '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', f'{OUT}/印刷タイムラプス.mp4'], check=True)
+# ---- 動画（印刷のタイムラプス。30 fps で 3 秒）。音は、3D プリンターのモーター風の音を作って付ける（1.75 秒で刷り終わり、最後に「チン」） ----
+import numpy as np
+def printer_sound(path, sr=48000, length=3.0, done=1.75):
+    n = int(sr*length); t = np.arange(n)/sr; out = np.zeros(n); rng = np.random.default_rng(7)
+    notes = [220, 277.18, 329.63, 440, 329.63, 277.18, 246.94, 293.66, 369.99, 493.88, 369.99, 293.66]; step = done/20
+    for k in range(20):                                        # 往復するモーター: 短い音を、少しずつ高くしながら並べる
+        a = int(k*step*sr); m = int(step*0.92*sr); u = np.arange(m)/sr; f = notes[k % 12]*(1 + 0.012*k)*(1 + 0.004*np.sin(2*np.pi*31*u))
+        ph = 2*np.pi*np.cumsum(f)/sr; w = sum(np.sin(ph*h)/h**1.25 for h in (1, 2, 3, 5, 7)); env = np.minimum(1, np.minimum(u/0.006, (m/sr - u)/0.012)); out[a:a + m] += 0.13*w*env
+    fan = np.convolve(rng.standard_normal(n), np.hanning(60)/30, 'same'); out += 0.05*fan*np.clip((done + 0.25 - t)/0.25, 0, 1)
+    b = t - done - 0.06; bell = np.where(b > 0, np.exp(-np.maximum(b, 0)*4.5)*np.minimum(1, np.maximum(b, 0)/0.002), 0)
+    out += 0.30*bell*(np.sin(2*np.pi*1567.98*b) + 0.45*np.sin(2*np.pi*3135.96*b) + 0.2*np.sin(2*np.pi*4704*b))
+    out *= np.minimum(1, (length - t)/0.05)
+    with wave.open(path, 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((np.clip(out, -1, 1)*32000).astype('<i2').tobytes())
+printer_sound(f'{P}/render/printer.wav')
+subprocess.run([FF, '-y', '-loglevel', 'error', '-framerate', '90', '-i', f'{P}/render/print/%04d.png', '-i', f'{P}/render/printer.wav', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', f'{OUT}/印刷タイムラプス.mp4'], check=True)
 
 # ---- 図面・立体・メモ ----
 dxf = open(f'{P}/src/robot.dxf', encoding='cp1252', newline='').read().replace('\r\n', '\n')

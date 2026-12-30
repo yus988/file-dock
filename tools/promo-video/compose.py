@@ -1,7 +1,7 @@
 """撮ったコマ（ウィンドウ全体。拡大はしない）に、カーソル・字幕を重ねて 1 本の動画にする。
-使い方: python compose.py <promo のフォルダ> [--only a,b] [--fps 60] [--still 秒,秒…] [--out 名前]
+使い方: python compose.py <作業フォルダ> [--only a,b] [--fps 60] [--still 秒,秒…] [--out 名前] [--reuse] [--samples 見本のフォルダ]
 """
-import sys, json, math, subprocess, os
+import sys, json, math, subprocess, os, wave
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -29,7 +29,8 @@ SCENES = {
  'e': [('start', 0, SPACE, None)],
  'f': [('tabs', 0, SPLIT, None)],
 }
-ORDER = ['a', 'b', 'c', 'd', 'e', 'f']; END = 2.6
+ORDER = ['a', 'b', 'c', 'd', 'e', 'f']; TITLE, SLIDE_IN, END = 2.3, 0.4, 2.6      # 最初のタイトル、そこから窓が出てくる間、最後のカード
+SAMPLES = opt('--samples', 'C:/Sample/卓上ロボット')                              # 再生の音は、見本のファイルそのものから取る
 
 def font(size, black=True): return ImageFont.truetype(FONT if black else FONTB, size)
 
@@ -60,8 +61,7 @@ def endcard():
     ov = Image.new('RGBA', (W*2, H*2), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
     d.ellipse((2180, 60, 4300, 2180), fill=(255, 255, 255, 26)); d.ellipse((2480, 340, 4020, 1880), fill=(255, 255, 255, 30)); im = Image.alpha_composite(im, ov.resize((W, H), Image.LANCZOS))
     r = Image.open(f'{P}/render/cut/front-c.png'); r = r.resize((int(r.width*900/r.height), 900), Image.LANCZOS)
-    ico = Image.open(f'{REPO}/src/FileDock.App/Assets/FileDock.ico'); ico.size = max(ico.info['sizes']); ico = ico.convert('RGBA').resize((190, 190), Image.LANCZOS)
-    return im, r, ico
+    return im, r, app_icon(190)
 
 SQUEEZE = {'d': 0.12}                          # 何も動かない間を、この秒数までに詰める（読み込みを待った所）
 def load(name):
@@ -83,8 +83,7 @@ def render_scene(a):
     dec = subprocess.Popen([FF, '-loglevel', 'error', '-i', f'{P}/out/{name}.mkv', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, bufsize=w*h*3)
     enc = None
     if out: enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
-    bg = background(); mask = stage_mask(); cur, pad = cursor_sprite()
-    sh = Image.new('L', (W, H), 0); sh.paste(120, (SX, SY + 10, SX + SW, SY + SH + 8)); bg.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(18)))
+    bg = stage_background(); mask = stage_mask(); cur, pad = cursor_sprite()
     caps = [(mark(j, m) + d, caption(tx, ch), tx) for m, d, tx, ch in SCENES[name]]
     presses = [i for i in range(1, len(j['frames'])) if j['frames'][i][3] and not j['frames'][i - 1][3]]
     have, img, last = -1, None, None
@@ -121,6 +120,74 @@ def render_scene(a):
     if enc: enc.stdin.close(); enc.wait()
     return name, n/fps
 
+ICONS = (('STEP', '1fb5a8'), ('STL', '1fb5a8'), ('DXF', '5b7cfa'), ('PDF', 'd64545'), ('XLSX', '2ea05a'), ('PPTX', 'e86a33'), ('JPG', 'e5a000'), ('MP4', '9b5de5'), ('WAV', '9b5de5'))
+def file_icon(name, color, w=176, s=3):
+    """一覧のアイコン（PlainIconProvider）と同じ形の、大きい紙の絵"""
+    h = int(w*1.22); im = Image.new('RGBA', (w*s, h*s), (0, 0, 0, 0)); d = ImageDraw.Draw(im); c = int(w*0.30*s); W_, H_ = w*s - 1, h*s - 1; m = 14*s
+    d.rounded_rectangle((m, 0, W_ - m, H_), 16*s, fill=(242, 244, 246, 255)); d.polygon([(W_ - m - c, 0), (W_ + 1, 0), (W_ + 1, c + 1), (W_ - m, c)], fill=(0, 0, 0, 0)); d.polygon([(W_ - m - c, 0), (W_ - m - c, c), (W_ - m, c)], fill=(195, 202, 210, 255))
+    rgb = tuple(int(color[i:i + 2], 16) for i in (0, 2, 4)); d.rounded_rectangle((0, int(h*0.47*s), W_, int(h*0.86*s)), 14*s, fill=(*rgb, 255)); d.text((W_/2, h*0.665*s), name, font=font(54*s), fill='white', anchor='mm')
+    return im
+def app_icon(size):
+    ico = Image.open(f'{REPO}/src/FileDock.App/Assets/FileDock.ico'); ico.size = max(ico.info['sizes']); return ico.convert('RGBA').resize((size, size), Image.LANCZOS)
+def stage_shadow(dy=0):
+    sh = Image.new('L', (W, H), 0); sh.paste(120, (SX, SY + 10 + dy, SX + SW, SY + SH + 8 + dy)); return sh.filter(ImageFilter.GaussianBlur(18))
+def stage_background():
+    bg = background(); bg.paste((0, 0, 0), (0, 0), stage_shadow()); return bg
+
+def render_title(a):
+    """何のアプリかを先に見せる。止まった絵でも読めるように最初のコマから全部出し、形式の絵だけを順に弾ませて、最後に窓が下から入る"""
+    out, fps = a; bg = background(); mask = stage_mask()
+    raw = subprocess.run([FF, '-loglevel', 'error', '-i', f'{P}/comp/{ORDER[0]}.mkv', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, check=True).stdout
+    first = Image.frombytes('RGB', (W, H), raw); stage = first.crop((SX, SY, SX + SW, SY + SH)); head = first.crop((0, 0, W, SY))
+    txt = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt); ico = app_icon(200); txt.paste(ico, (108, 262), ico)
+    d.text((344, 362), 'FileDock', font=font(156), fill='white', anchor='lm'); d.text((116, 566), '開かずに、中身が見える', font=font(70), fill='white', anchor='lm'); d.text((116, 664), 'Windows 用ファイラー', font=font(70), fill='white', anchor='lm')
+    d.text((118, 756), 'A file manager for Windows with instant previews', font=font(38, False), fill=(176, 206, 214, 255), anchor='lm')
+    icons = [file_icon(*x) for x in ICONS]
+    enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
+    for i in range(round((TITLE + SLIDE_IN)*fps)):
+        t = i/fps; f = bg.copy(); q = txt.copy()
+        for k, ic in enumerate(icons):
+            u = clamp((t - 0.25 - 0.13*k)/0.42); z = 1 + 0.20*math.sin(math.pi*u)*(1 - 0.35*u); w, h = int(176*z), int(214*z); x, y = 1252 + 246*(k % 3), 250 + 290*(k//3)
+            g = ic.resize((w, h), Image.LANCZOS); q.alpha_composite(g, (x - w//2, y - h//2))
+        e = 1 - (1 - clamp((t - TITLE)/SLIDE_IN))**3
+        if e: q.putalpha(q.getchannel('A').point(lambda v: int(v*max(0, 1 - 1.8*e))))
+        f.paste(q, (0, int(-90*e)), q)
+        if e:
+            dy = round((H - SY)*(1 - e)); f.paste((0, 0, 0), (0, 0), stage_shadow(dy)); f.paste(stage, (SX, SY + dy), mask); f.paste(Image.blend(f.crop((0, 0, W, SY)), head, e), (0, 0))
+        enc.stdin.write(f.tobytes())
+    enc.stdin.close(); enc.wait(); return 'title', TITLE + SLIDE_IN
+
+# ---- 音: 押す・離すの「カチッ」と、動画・音声を再生している間の本物の音だけ ----
+SR = 48000
+def tick(kind, seed):
+    rng = np.random.default_rng(seed); n = int(SR*(0.09 if kind == 'key' else 0.045)); t = np.arange(n)/SR; k = 1 + 0.05*rng.standard_normal()
+    noise = rng.standard_normal(n); noise -= np.convolve(noise, np.ones(9)/9, 'same')          # 低い成分を抜いた、ごく短い雑音
+    if kind == 'key': return 0.10*noise*np.exp(-t*420) + 0.30*np.sin(2*np.pi*190*k*t)*np.exp(-t*70) + 0.10*np.sin(2*np.pi*610*k*t)*np.exp(-t*160)
+    f, g = (2350, 1.0) if kind == 'down' else (3050, 0.62)
+    return g*(0.16*noise*np.exp(-t*900) + 0.13*np.sin(2*np.pi*f*k*t)*np.exp(-t*330) + 0.05*np.sin(2*np.pi*f*0.43*k*t)*np.exp(-t*240))
+def sound_of(path):
+    return np.frombuffer(subprocess.run([FF, '-loglevel', 'error', '-i', path, '-vn', '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout, '<f4').astype(float)
+def build_sound(names, out):
+    clips = [load(n) for n in names]; total = TITLE + SLIDE_IN + sum(len(j['frames'])/j['fps'] for j in clips) + END; mix = np.zeros(int(total*SR) + SR); at = TITLE + SLIDE_IN; seed = 0
+    def add(t, x): i = int(t*SR); mix[i:i + len(x)] += x[:max(0, len(mix) - i)]
+    for name, j in zip(names, clips):
+        fr = j['frames']; before = 0
+        for i, f in enumerate(fr):
+            if f[3] != before: seed += 1; add(at + i/j['fps'], 1.1*tick('down' if f[3] else 'up', seed)); before = f[3]
+        for m in j['marks']:
+            t = m['frame']/j['fps']
+            if m['name'] == 'key': seed += 1; add(at + t, 0.35*tick('key', seed))
+            for mark_, file, gain in (('playvideo', '印刷タイムラプス.mp4', 0.60), ('playaudio', '起動音.wav', 0.65)):
+                if m['name'] != mark_: continue
+                x = gain*sound_of(f'{SAMPLES}/{file}')
+                stop = next((k for k in range(m['frame'] + 1, len(fr)) if all(fr[min(k + q, len(fr) - 1)][0] == fr[k][0] for q in range(10))), len(fr))/j['fps'] - t   # 絵が止まる所 = 再生を止めた所
+                n = int(stop*SR); fade = int(0.18*SR); x = x[:n + fade].copy()
+                if len(x) > n: x[n:] *= np.linspace(1, 0, len(x) - n)**2
+                add(at + t, x); print('音', mark_, round(at + t, 2), '〜', round(at + t + stop, 2), '秒')
+        at += len(fr)/j['fps']
+    mix = mix[:int(total*SR)]; peak = np.abs(mix).max(); assert peak < 0.95, f'音が割れる: {peak}'; print('音の最大', round(20*math.log10(peak), 1), 'dBFS')
+    with wave.open(out, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(np.repeat((np.clip(mix, -1, 1)*32767).astype('<i2'), 2).tobytes())
+
 def render_end(a):
     out, fps = a; im, robot, ico = endcard(); n = int(END*fps)
     enc = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-qp', '8', '-pix_fmt', 'yuv444p', out], stdin=subprocess.PIPE)
@@ -144,10 +211,12 @@ if __name__ == '__main__':
         for n in names: print(render_scene((n, None, fps, stills)))
         sys.exit()
     with ProcessPoolExecutor(4) as ex:
-        jobs = [ex.submit(render_scene, (n, f'{P}/comp/{n}.mkv', fps, None)) for n in names] + ([ex.submit(render_end, (f'{P}/comp/end.mkv', fps))] if '--only' not in A else [])
+        fresh = lambda n: '--reuse' in A and os.path.exists(f'{P}/comp/{n}.mkv') and os.path.getmtime(f'{P}/comp/{n}.mkv') > os.path.getmtime(f'{P}/out/{n}.json')   # --reuse: 撮り直していない場面は、前に合成したものを使う
+        jobs = [ex.submit(render_scene, (n, f'{P}/comp/{n}.mkv', fps, None)) for n in names if not fresh(n)] + ([ex.submit(render_end, (f'{P}/comp/end.mkv', fps))] if '--only' not in A else [])
         for q in jobs: print(q.result())
     if '--only' in A: sys.exit()
-    lst = f'{P}/comp/list.txt'; open(lst, 'w').write(''.join(f"file '{n}.mkv'\n" for n in names + ['end']))
+    print(render_title((f'{P}/comp/title.mkv', fps))); build_sound(names, f'{P}/comp/sound.wav')
+    lst = f'{P}/comp/list.txt'; open(lst, 'w').write(''.join(f"file '{n}.mkv'\n" for n in ['title'] + names + ['end']))
     out = f"{P}/{opt('--out', 'FileDock紹介')}.mp4"
-    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out], check=True)
+    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-i', f'{P}/comp/sound.wav', '-shortest', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], check=True)
     print(out, os.path.getsize(out)/1e6, 'MB')
