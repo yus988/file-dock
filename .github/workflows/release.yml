@@ -33,19 +33,9 @@ jobs:
           if ($tag -notmatch '^v(\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,5})?)$') { throw "タグは vYYYY.M.D か vYYYY.M.D.N の形にします: $tag" }
           "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
 
-      # STEP・IGES の変換プログラム（Open CASCADE）。OCCT のビルドは長いので vcpkg のバイナリキャッシュを残す
-      - name: vcpkg のキャッシュ
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-x64-windows-${{ hashFiles('native/step2mesh/vcpkg.json') }}
-
-      - name: STEP の変換プログラムを作る
-        shell: pwsh
-        run: |
-          # ランナーに入っている vcpkg は vcpkg.json の baseline より古いことがあるので、新しく取ってくる（bootstrap は build.ps1 が行う）
-          git clone --quiet https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP/vcpkg"
-          ./native/step2mesh/build.ps1 -VcpkgRoot "$env:RUNNER_TEMP/vcpkg" -BinaryCache '${{ runner.temp }}/vcpkg-cache'
+      # STEP・IGES の変換プログラム（Open CASCADE）。master で作ってあるもの（step2mesh.yml）を取り出す。無ければここで作る
+      - name: STEP の変換プログラムを用意
+        uses: ./.github/actions/step2mesh
 
       - name: インストーラーを作る
         shell: pwsh
