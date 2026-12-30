@@ -153,7 +153,7 @@ for k, (f, at, ln) in enumerate(((523.25, 0.05, 0.9), (659.25, 0.32, 0.9), (783.
 with wave.open(f'{OUT}/起動音.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v))*30000)) for v in buf))
 
 # ---- 動画（印刷のタイムラプス。30 fps で 9 秒） ----
-subprocess.run([FF, '-y', '-loglevel', 'error', '-framerate', '30', '-i', f'{P}/render/print/%04d.png', '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', f'{OUT}/印刷タイムラプス.mp4'], check=True)
+subprocess.run([FF, '-y', '-loglevel', 'error', '-framerate', '90', '-i', f'{P}/render/print/%04d.png', '-r', '30', '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', f'{OUT}/印刷タイムラプス.mp4'], check=True)
 
 # ---- 図面・立体・メモ ----
 dxf = open(f'{P}/src/robot.dxf', encoding='cp1252', newline='').read().replace('\r\n', '\n')

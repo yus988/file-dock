@@ -21,7 +21,7 @@ namespace FileDock.App.Capture;
 /// --capture-ui movie:&lt;台本&gt;|&lt;出力の頭&gt;: 台本どおりに操作し、1 コマずつ描いて動画にする（紹介動画用。作り方は tools/promo-video/README.md）。
 /// ウィンドウは画面の外にあり、マウス・キーは使わない。操作はアプリの中の同じ処理を呼ぶ。時間は台本の秒数で決まり、描く速さには左右されない。
 /// 出力: &lt;頭&gt;.mkv（違うコマだけを並べた、可逆に近い動画）と &lt;頭&gt;.json（時間のコマごとの、使うコマの番号・カーソルの位置・ボタン・目印）。
-/// カーソル・拡大・字幕は、後で tools/promo-video/compose.py が重ねる。環境変数 FILEDOCK_FFMPEG に ffmpeg のパスが要る。
+/// カーソル・字幕は、後で tools/promo-video/compose.py が重ねる。環境変数 FILEDOCK_FFMPEG に ffmpeg のパスが要る。
 /// </summary>
 internal sealed class MovieCapture : IDisposable
 {
@@ -393,6 +393,8 @@ internal sealed class MovieCapture : IDisposable
         Panel.StartSlowPlaybackForCapture(rate);
         var start = Panel.PlaybackPositionForCapture;
         var n = Math.Max(1, (int)Math.Round(seconds * _fps));
+        // 再生を始めた直後は、最初の絵が届くまで黒い。届いてから撮る
+        await Task.Delay(800);
         var watch = Stopwatch.StartNew();
         for (var i = 1; i <= n; i++)
         {
@@ -425,7 +427,7 @@ internal sealed class MovieCapture : IDisposable
         }
         if (item is null) throw new InvalidOperationException("カーソルの下にタブがありません");
         _down = true;
-        Emit(6);
+        Emit(3);
         DockDropTarget? target = null;
         await Move([_cursor, .. a.Skip(2).Select(Target)], Number(a[1]), _ =>
         {
@@ -435,7 +437,7 @@ internal sealed class MovieCapture : IDisposable
             host.ShowPreview(resolved?.Preview ?? new DockPreview(Rect.Empty, Rect.Empty, p, item.Title, item.Icon));
             return Task.CompletedTask;
         }, render: true);
-        Emit((int)(_fps * 0.35));
+        Emit((int)(_fps * 0.15));
         _down = false;
         host.ShowPreview(null);
         if (target is { } t) dock.Drop(item, t, host.Layout, default);
@@ -536,8 +538,10 @@ internal sealed class MovieCapture : IDisposable
         _unique++;
     }
 
+    /// <summary>今の絵を、その数のコマだけ続ける。撮り始める前（rec の前）は何もしない（前の場面の終わりの状態を、同じ命令で作れるように）。</summary>
     private void Emit(int count)
     {
+        if (_encoder is null) return;
         for (var i = 0; i < count; i++) _frames.Add([_unique - 1, Math.Round(_cursor.X, 2), Math.Round(_cursor.Y, 2), _down ? 1 : 0]);
     }
 

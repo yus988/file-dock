@@ -1,21 +1,16 @@
 fps 60
-scale 3
-panels 0.66
+scale 1.8
+panels 0.76
 prepare ロボット.step
-view3d -62 16 0.84
+view3d -62 16 1.0
 cursor model:0.30,0.60
 rec
-mark hook
-orbit 2.6 model:0.62,0.52 model:0.86,0.60
-orbit 1.7 model:0.60,0.44 model:0.36,0.56
-mark reveal
-orbit 1.2 model:0.52,0.62
-hold 0.25
-move item:歯車.stl 0.65
+mark step
+orbit 1.5 model:0.60,0.52 model:0.80,0.60
+orbit 1.0 model:0.60,0.46 model:0.42,0.60
+move item:歯車.stl 0.3
 click
 mark stl
 select 歯車.stl
-hold 0.1
-move model:0.34,0.62 0.45
-orbit 1.7 model:0.60,0.50 model:0.76,0.66
-hold 0.15
+move model:0.36,0.62 0.25
+orbit 1.0 model:0.58,0.50 model:0.72,0.66

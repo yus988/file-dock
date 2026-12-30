@@ -1,24 +1,22 @@
 fps 60
-scale 3
-panels 0.40
+scale 1.8
+panels 0.44
 opentab C:\Sample\写真
 opentab "C:\Sample\3D モデル"
 prepare ロボット.step
-view3d -55 18
-cursor 400,300
+view3d -55 18 0.9
+cursor 300,240
 rec
 mark tabs
-move tab:2 0.5
-dragtab 1.1 470,200 650,330
-hold 0.2
-move item:完成_横から.png 0.4
+move tab:2 0.25
+dragtab 0.65 380,170 490,290
+move item:完成_横から.png 0.28
 click
 select 完成_横から.png
-hold 0.45
-move tab:2 0.55
-dragtab 1.1 330,260 200,520
-hold 0.15
-move item:歯車_組立.stl 0.4
+hold 0.3
+move tab:2 0.3
+dragtab 0.65 220,250 140,430
+move item:歯車_組立.stl 0.28
 click
 select 歯車_組立.stl
-hold 1.0
+hold 0.6
