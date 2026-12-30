@@ -1,6 +1,12 @@
 # MiruDock
 
-タブ型の Windows 用ファイラー。Tablacus Explorer の置き換え用。
+https://github.com/user-attachments/assets/311e854f-067e-45a9-a480-f056d3996eee
+
+**ファイルをクリックするだけで中身が見える、Windows 用のファイラー（無料）。** 画像・Excel・PDF・PowerPoint・図面・動画・音声・3D モデルを、元のソフトを開かずに確かめられる。
+
+**[⬇ 最新版をダウンロード](https://github.com/yus988/mirudock/releases/latest)**（開いたページの `MiruDock-Setup.exe` をダブルクリックしてインストール）
+
+タブ型で、画面を自由に分割できる。Tablacus Explorer の置き換え用。
 
 前の名前は FileDock（2026-12-30 に変更）。FileDock からは「ヘルプ > 更新を確認」か `MiruDock-Setup.exe` で更新でき、設定・タグ・タブはそのまま引き継ぐ。
 
