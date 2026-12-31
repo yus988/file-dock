@@ -227,7 +227,11 @@ public enum LocationKind
 public sealed record LocationEntry(string DisplayName, string Path, LocationKind Kind, string? Detail = null, DriveSpace? Space = null);
 
 /// <summary>ドライブの空き容量・合計（バイト）とファイル システム名（"NTFS" など。取れなければ null）。</summary>
-public sealed record DriveSpace(long FreeBytes, long TotalBytes, string? FileSystem);
+public sealed record DriveSpace(long FreeBytes, long TotalBytes, string? FileSystem)
+{
+    /// <summary>使用量（合計 − 空き）。</summary>
+    public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
+}
 
 public interface IKnownLocations
 {

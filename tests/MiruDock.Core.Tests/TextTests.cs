@@ -191,6 +191,7 @@ public class SizeFormatterTests
 
     [Theory]
     [InlineData(15_990_000_000_000, 16_000_000_000_000, "14.5/14.6 TB")] // 16 TB の HDD
+    [InlineData(10_000_000_000, 16_000_000_000_000, "0.01/14.6 TB")] // ほとんど空の 16 TB の HDD
     [InlineData(1_066_000_000_000, 8_001_000_000_000, "0.97/7.3 TB")]
     [InlineData(143 * Gb, 931 * Gb, "143/931 GB")]
     [InlineData(143 * Gb, 1_863 * Gb, "0.14/1.8 TB")] // 1 TB 以上は TB
@@ -199,8 +200,8 @@ public class SizeFormatterTests
     [InlineData(0, 2 * Tb, "0/2.0 TB")]
     [InlineData(300L * 1024 * 1024, 900L * 1024 * 1024, "300/900 MB")]
     [InlineData(-1, -1, "0/0 MB")]
-    public void FreeOfTotal(long free, long total, string expected)
-        => Assert.Equal(expected, SizeFormatter.FormatFreeOfTotal(free, total));
+    public void UsedOfTotal(long used, long total, string expected)
+        => Assert.Equal(expected, SizeFormatter.FormatUsedOfTotal(used, total));
 }
 
 public class DriveLabelTests
