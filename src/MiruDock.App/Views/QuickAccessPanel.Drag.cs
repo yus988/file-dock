@@ -27,7 +27,12 @@ public partial class QuickAccessPanel
     private static PanelItemPayload PayloadOf(LocationItem item) => new(item.Name, item.Icon, FolderPath: item.Path);
 
     /// <summary>キャプチャ用: 区分（quick / favorites / drives）の index 番目（0 始まり）の項目。</summary>
-    internal PanelItemPayload? PayloadAt(string section, int index)
+    internal PanelItemPayload? PayloadAt(string section, int index) => RowAt(section, index) is { } row ? PayloadOf(row) : null;
+
+    /// <summary>キャプチャ用: 区分の index 番目の行の右クリックのメニュー（表示はしない）。</summary>
+    internal ContextMenu? MenuAt(string section, int index) => RowAt(section, index) is { } row ? BuildRowMenu(row) : null;
+
+    private LocationItem? RowAt(string section, int index)
     {
         var list = section switch
         {
@@ -36,7 +41,7 @@ public partial class QuickAccessPanel
             DrivesSectionKey => _drives,
             _ => null,
         };
-        return list is not null && index >= 0 && index < list.Count ? PayloadOf(list[index]) : null;
+        return list is not null && index >= 0 && index < list.Count ? list[index] : null;
     }
 
     /// <summary>キャプチャ用: 非同期の読み込み（ピン留め・ドライブ）が済んだか。</summary>

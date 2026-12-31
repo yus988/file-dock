@@ -9,13 +9,13 @@ public class QuickAccessDriveTests
     private const long Gb = 1024L * 1024 * 1024;
 
     [Fact]
-    public void LetterFirst_CompactFreeOfTotal_FullTextInToolTip()
+    public void LetterFirst_CompactUsedOfTotal_FullTextInToolTip()
     {
         var entry = new LocationEntry("ローカル ディスク (C:)", @"C:\", LocationKind.Drive, Space: new DriveSpace(143 * Gb, 931 * Gb, "NTFS"));
         var item = QuickAccessPanel.DriveItem(entry);
         Assert.Equal("C: ローカル ディスク", item.Name);
-        Assert.Equal("143/931 GB", item.Detail);
-        Assert.Equal("C: ローカル ディスク\n空き 143 GB / 合計 931 GB\nファイル システム: NTFS\nC:\\", item.ToolTipText);
+        Assert.Equal("788/931 GB", item.Detail);
+        Assert.Equal("C: ローカル ディスク\n使用 788 GB / 全体 931 GB（空き 143 GB）\nファイル システム: NTFS\nC:\\", item.ToolTipText);
     }
 
     [Fact]

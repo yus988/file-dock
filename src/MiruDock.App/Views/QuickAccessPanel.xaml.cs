@@ -182,15 +182,15 @@ public partial class QuickAccessPanel : UserControl
         }
     }
 
-    /// <summary>ドライブの行: 「C: ローカル ディスク」+ 右端に「143/931 GB」（空き/合計）。ツールチップに詳しい内容（DESIGN 4.8）。</summary>
+    /// <summary>ドライブの行: 「C: ローカル ディスク」+ 右端に「788/931 GB」（使用量/全体）。ツールチップに詳しい内容（DESIGN 4.8）。</summary>
     internal static LocationItem DriveItem(LocationEntry d)
     {
         var name = DriveLabel.Build(d.Path, d.DisplayName);
         if (d.Space is not { } space) return new LocationItem(name, d.Path, null, null);
-        var tip = $"{name}\n空き {SizeFormatter.FormatShort(space.FreeBytes)} / 合計 {SizeFormatter.FormatShort(space.TotalBytes)}";
+        var tip = $"{name}\n使用 {SizeFormatter.FormatShort(space.UsedBytes)} / 全体 {SizeFormatter.FormatShort(space.TotalBytes)}（空き {SizeFormatter.FormatShort(space.FreeBytes)}）";
         if (space.FileSystem is { } fs) tip += $"\nファイル システム: {fs}";
         tip += $"\n{d.Path}";
-        return new LocationItem(name, d.Path, SizeFormatter.FormatFreeOfTotal(space.FreeBytes, space.TotalBytes), null, tip);
+        return new LocationItem(name, d.Path, SizeFormatter.FormatUsedOfTotal(space.UsedBytes, space.TotalBytes), null, tip);
     }
 
     private LocationItem WithIcon(LocationItem item)
@@ -262,6 +262,14 @@ public partial class QuickAccessPanel : UserControl
     {
         if (ItemOf(sender) is not { } item) return;
         e.Handled = true;
+        var menu = BuildRowMenu(item);
+        menu.PlacementTarget = (UIElement)sender;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>行の右クリックのメニュー（お気に入り・ドライブで共通。DESIGN 4.8）。</summary>
+    internal ContextMenu BuildRowMenu(LocationItem item)
+    {
         var menu = new ContextMenu();
         MenuItem Add(string header, Action action, bool enabled = true)
         {
@@ -291,8 +299,15 @@ public partial class QuickAccessPanel : UserControl
         menu.Items.Add(new Separator());
         Add("エクスプローラーで開く", () => _services.Launcher.RevealInExplorer(item.Path));
         Add("ターミナルで開く", () => _services.Launcher.OpenTerminal(item.Path));
-        menu.PlacementTarget = (UIElement)sender;
-        menu.IsOpen = true;
+        menu.Items.Add(new Separator());
+        Add("プロパティ", () => ShowProperties(item.Path));
+        return menu;
+    }
+
+    /// <summary>エクスプローラーと同じプロパティの窓（一覧の右クリックと同じ処理）。</summary>
+    private void ShowProperties(string path)
+    {
+        if (Window.GetWindow(this) is { } owner) _services.Launcher.ShowProperties(owner, [path]);
     }
 
     private void CopyPath(string path)

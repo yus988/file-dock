@@ -117,19 +117,25 @@ public static partial class CaptureRunner
             var tag = window.Services.TagStore.FindTagByName(arg) ?? throw new ArgumentException($"--capture-panel-drag のタグがありません: {spec}");
             return new PanelItemPayload(tag.Name, null, TagId: tag.Id);
         }
+        var (panel, section, index) = await PanelRowFor(dock, kind, arg, spec);
+        return panel.PayloadAt(section, index) ?? throw new ArgumentException($"パネルの項目がありません: {spec}");
+    }
+
+    /// <summary>"qa" "fav" "drive" + 番号（1 始まり）の行。ピン留め・ドライブは非同期に読むので、読み終わるまで待つ。</summary>
+    private static async Task<(QuickAccessPanel Panel, string Section, int Index)> PanelRowFor(DockManager dock, string kind, string arg, string spec)
+    {
         var section = kind.ToLowerInvariant() switch
         {
             "qa" => QuickAccessPanel.QuickSectionKey,
             "fav" => QuickAccessPanel.FavoritesSectionKey,
             "drive" => QuickAccessPanel.DrivesSectionKey,
-            _ => throw new ArgumentException($"--capture-panel-drag の項目は qa / fav / drive / tag です: {spec}"),
+            _ => throw new ArgumentException($"パネルの項目は qa / fav / drive です: {spec}"),
         };
-        if (!int.TryParse(arg, out var index) || index < 1) throw new ArgumentException($"--capture-panel-drag の番号が不正です: {spec}");
+        if (!int.TryParse(arg, out var number) || number < 1) throw new ArgumentException($"パネルの項目の番号が不正です: {spec}");
         var panel = dock.AllItems.FirstOrDefault(i => i.Id == DefaultLayout.QuickAccessId)?.Content as QuickAccessPanel
-                    ?? throw new ArgumentException("--capture-panel-drag: クイックアクセス パネルがありません");
-        // ピン留め・ドライブは非同期に読む
+                    ?? throw new ArgumentException("クイックアクセス パネルがありません");
         for (var i = 0; i < 50 && !panel.IsSectionLoaded(section); i++) await Task.Delay(100);
-        return panel.PayloadAt(section, index - 1) ?? throw new ArgumentException($"--capture-panel-drag の項目がありません: {spec}");
+        return (panel, section, number - 1);
     }
 
     /// <summary>"N" = メインウィンドウの N 番目のグループ、"fK.N" = K 番目のフローティングウィンドウの N 番目、"-" = グループなし（メイン）。</summary>

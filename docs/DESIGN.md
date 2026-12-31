@@ -288,7 +288,7 @@ mirudock/
 ### 4.8 クイックアクセス パネル（P0）
 
 - 「クイックアクセス」（エクスプローラーでピン留めしたフォルダをそのまま映す。取得できなければ既知フォルダ）、お気に入り（`AppSettings.Favorites`）、`GetDrives()` の 3 区分。各区分の見出しをクリックで折りたたみ（状態は `AppSettings.CollapsedQuickAccessSections`）。
-- ドライブの行（2026-10-15 ユーザー指示）: ドライブ文字を先に、続けてラベル（「C: ローカル ディスク」「B: HDD_16TB」。シェルの表示名から末尾の「(C:)」とネットワークドライブのサーバー部分「(\\…)」を外す。`DriveLabel.Build`）。右端に空き/合計を 1 つの単位で短く（「14.5/14.6 TB」「0.97/7.3 TB」「143/931 GB」。単位は合計から決め、1 TB 以上は TB。`SizeFormatter.FormatFreeOfTotal`）。この列は全ドライブで同じ幅の右寄せにして、ラベルに幅を回す。ツールチップに表示名・空きと合計（単位付き）・ファイル システム・パス。
+- ドライブの行（2026-10-15 ユーザー指示）: ドライブ文字を先に、続けてラベル（「C: ローカル ディスク」「B: HDD_16TB」。シェルの表示名から末尾の「(C:)」とネットワークドライブのサーバー部分「(\\…)」を外す。`DriveLabel.Build`）。右端に使用量/全体を 1 つの単位で短く（「0.28/14.6 TB」「6.3/7.3 TB」「788/931 GB」。単位は全体から決め、1 TB 以上は TB。`SizeFormatter.FormatUsedOfTotal`）。2026-12-31 までは空き/合計だったが、空きの「14.3」を使用量と読み違えたため、使用量に替えた（ユーザー指示。空きはツールチップに出す）。この列は全ドライブで同じ幅の右寄せにして、ラベルに幅を回す。ツールチップに表示名・使用量と全体と空き（単位付き）・ファイル システム・パス。
   - エクスプローラーのピン留め: シェルのクイックアクセス（ホーム）を列挙し、ピン留めされた項目だけを並び順どおりに出す（よく使うフォルダ・最近のファイルは出さない）。アプリがアクティブになった時と、MiruDock の右クリックメニューで「クイック アクセスにピン留めする / ピン留めを外す」を選んだ後に読み直す。ピン留めが 0 件なら説明を出す。初版は「デスクトップ・ダウンロード… の固定リスト」だったため、エクスプローラーのピン留めと食い違っていた（2026-10-10 のユーザー指摘）。
 - お気に入りの取り込み: 「ファイル > お気に入りを取り込む > Tablacus Explorer から…」。起動中の TE64/TE32 のフォルダや既定の場所から config\menus.xml を探し（見つからなければファイル選択）、`<Favorites>` の項目を追加する（重複は飛ばす。"ダウンロード" "Dropbox" のような名前だけの項目は shell: 解決・既知の場所で実パスにし、"17"（PC）など実体の無い特殊項目は飛ばす）。
 - コマンドラインからの取り込み: `MiruDock.exe --import-tablacus-favorites [menus.xml またはフォルダ] [--data-dir <フォルダ>]`。UI を出さずに settings.json へ追加して終了する。終了コード: 0 成功 / 1 引数・読み込み・保存の失敗（settings.json を読めないときは書かない）/ 2 menus.xml が見つからない / 3 MiruDock が起動中。
@@ -296,6 +296,7 @@ mirudock/
   - `MiruDock.exe` は GUI アプリなので、PowerShell・cmd から直接呼ぶと終了を待たず、終了コードも取れない。`Start-Process -Wait -PassThru`（`.ExitCode`）か、出力をパイプでつなぐ（`| Out-String`）。
 - クリックで現在のタブを移動、中クリック / Ctrl+クリックで新しいタブ。
 - お気に入りへの追加: フォルダの右クリック「お気に入りに追加」、タブの右クリック、フォルダーのドロップ（2026-10-23 ユーザー指示。MiruDock の一覧・エクスプローラーから、お気に入りの見出し・一覧のどこへでも。フォルダーだけで、ファイルが混ざる・全部お気に入りにあるときは受け付けない（カーソルで分かる）。末尾に足す。ドロップの効果はリンク（無ければコピー）で、移動は返さない＝元のフォルダーは動かない）。お気に入りの右クリックで削除・名前変更・上へ・下へ（P1）。
+- お気に入り・ドライブの行の右クリックの一番下に「プロパティ」（2026-12-31 ユーザー指示）。エクスプローラーと同じプロパティの窓を開く（一覧の右クリックと同じ `IShellLauncher.ShowProperties`）。
 - フォルダツリー パネル（遅延読み込みの TreeView）（P2）。
 
 ### 4.9 キーボード操作（P0）
@@ -575,6 +576,7 @@ MiruDock.exe --capture <out.png> [--data-dir <dir>] [--open <path>]... [--open-t
 - 描画・操作の確認用の `--capture-ui`（`DiagnoseCapture`）: `diag:名前`（レイアウトの未処理の要素・行の数と、画面の絵と要素の木の差）、`cloakonscreen`（見えないまま画面内へ移す。画面外のウィンドウは WPF が描かないため）、`uiaclient`（UI オートメーションのクライアントが聞いている状態）、`monitor`（UI スレッドの遅い処理を出す）、`watchgoto:` / `watchsort:` / `watchtab:`（操作後の画面の変化を別スレッドから見る）、`tab:N`、`gotohidden:N:パス`、`sortby:列`、`size:WxH`、`theme:light|dark`、`droptarget:名前`、`selsizehold`、`autoscroll[:dy]`。枠のドラッグの計測は `resizesteps[:N[:x:y:w:h]]`（`ResizeCapture`。WM_ENTERSIZEMOVE → 左の辺を 10 px ずつ N 段動かす SetWindowPos → WM_EXITSIZEMOVE を送り、1 段ごとの WM_SIZE→LayoutUpdated と SetWindowPos 全体の時間を出す。マウスは使わない。x:y:w:h は物理ピクセルで、画面に出すときの置き場所）。間引き（4.1）の確認は `resizerate[:N[:x:y:w:h]]`（実際のループと同じ WM_SIZING → SetWindowPos を約 60 Hz で N 段送り、実際に大きさが変わった回数/秒、止まった後にタイマーで最後の矩形へ追いつくか、間隔内に WM_EXITSIZEMOVE を送ったときに最後の矩形がすぐ当たるかを出す。`resizesteps` は WM_SIZING を送らないので間引かれず、1 段の重さを測る）。列の見出しのドラッグ中の見た目は `headerdrag:from:to`（`ColumnsCapture`）。タブ帯（4.1、`TabStripCapture`）は `tabstrip`（各グループの行数・タブの幅を出力）、`tabsearch[:文字]`（Ctrl+E の一覧を開いて絞り込む）、`overflow[:文字]`（「▾」の一覧を絞り込んで `<出力名>-overflow.png` に保存。Popup なので画面の (-1000,-1300) 物理ピクセルに出す）。
 - ShellWindows（4.11）の確認用の `--capture-ui shellwindows[:x:y:w:h]`: 設定に関係なくタブを ShellWindows に載せ、シェルから選択させられたら 1.5 秒後のそのタブの選択を標準出力へ出す。生かす時間は `--capture-delay-ms`。
 - 更新（8.1）の確認用の `--capture-ui`: `updatenotice`（タイトルバーの「更新があります」）、`updatewindow`（見本のリリースを出した更新の窓を `<出力名>-update.png` に保存。ネットワークは使わない）。
+- 左の欄の右クリック（4.8）の確認用の `--capture-ui`: `panelmenu:<fav|drive>:N[:properties]`（メニューを `<出力名>-panelmenu.png` に保存。`properties` は「プロパティ」を実際に押し、開いた窓の文字を標準出力へ出して閉じる。窓が前に出るので、使っている画面ではなく別のデスクトップで走らせる）。
 - クイックルック（4.15）の確認用の `--capture-ui`: `qlspace`（一覧で Space）、`qlspace:filter`（絞り込みの入力欄で Space）、`previewspace`（プレビュー パネルで Space）、`qlkey:キー名`、`qlstate`（状態を出力）。保存する絵には中身に重ねた表示（`AdornerLayer`）も含める。
 - 指定時間後に MainWindow を `RenderTargetBitmap` で PNG に保存して終了（終了コード 0。失敗は 1 と stderr）。
 

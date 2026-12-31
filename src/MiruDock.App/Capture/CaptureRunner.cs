@@ -185,6 +185,10 @@ public static partial class CaptureRunner
             await ApplyUiState(window, "settings");
             _settingsScroll = 0;
         }
+        else if (state.StartsWith("panelmenu:", StringComparison.OrdinalIgnoreCase))
+        {
+            await ApplyPanelMenu(window, state["panelmenu:".Length..]);
+        }
         else if (state.StartsWith("goto:", StringComparison.OrdinalIgnoreCase))
         {
             // ロック中のタブなら右隣の新しいタブで開く（DESIGN 4.1）
