@@ -17,20 +17,6 @@ $installDir = Join-Path $env:LOCALAPPDATA 'Programs\MiruDock'
 $exe = Join-Path $installDir 'MiruDock.exe'
 $publishDir = Join-Path $root 'artifacts\publish'
 
-# インストール版が起動中なら閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）。
-# 32 ビット版の PowerShell からは 64 ビットのプロセスの Path が読めないため、CIM の ExecutablePath で照合する
-# 前の名前（FileDock）で入れた物も閉じる（置き換えた後に MiruDock.exe --take-over が引き継ぐ。DESIGN 8.2）
-$formerExe = Join-Path $env:LOCALAPPDATA 'Programs\FileDock\FileDock.exe'
-$running = Get-CimInstance Win32_Process -Filter "Name='MiruDock.exe' OR Name='FileDock.exe'" |
-    Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe -or $_.ExecutablePath -ieq $formerExe) } |
-    ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
-foreach ($p in $running) {
-    [void]$p.CloseMainWindow()
-    if (-not $p.WaitForExit(15000)) {
-        throw 'MiruDock が終了しませんでした。手動で閉じてから、もう一度実行してください。'
-    }
-}
-
 # 前回の publish の残り（消したファイル）を配置先へ持ち込まないよう、毎回空にしてから出力する
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 
@@ -57,6 +43,20 @@ if (Test-Path (Join-Path $stepOut 'fd-step2mesh.exe')) {
 # 版の情報（version.txt・source.json。DESIGN 8.1）。ローカルのビルドは開発版として書く
 . (Join-Path $PSScriptRoot 'buildinfo.ps1')
 $version = Write-BuildInfo -Root $root -OutDir $publishDir
+
+# インストール版が起動中なら閉じる。閉じている間に開き直されると置き換えられないので、ビルドが全部終わってから、置き換える直前に閉じる（WM_CLOSE で閉じるので、タブとレイアウトは保存される）。
+# 32 ビット版の PowerShell からは 64 ビットのプロセスの Path が読めないため、CIM の ExecutablePath で照合する
+# 前の名前（FileDock）で入れた物も閉じる（置き換えた後に MiruDock.exe --take-over が引き継ぐ。DESIGN 8.2）
+$formerExe = Join-Path $env:LOCALAPPDATA 'Programs\FileDock\FileDock.exe'
+$running = Get-CimInstance Win32_Process -Filter "Name='MiruDock.exe' OR Name='FileDock.exe'" |
+    Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe -or $_.ExecutablePath -ieq $formerExe) } |
+    ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+foreach ($p in $running) {
+    [void]$p.CloseMainWindow()
+    if (-not $p.WaitForExit(15000)) {
+        throw 'MiruDock が終了しませんでした。手動で閉じてから、もう一度実行してください。'
+    }
+}
 
 # 配置先を publish の内容に揃える（/XJ: ジャンクションを辿らない）。
 # 使用中のファイルがあると robocopy の既定（100 万回・30 秒間隔）では事実上止まるので、短く再試行して失敗させる
